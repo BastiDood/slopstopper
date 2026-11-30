@@ -6,22 +6,32 @@ OXLINT_RULE_TESTER.run('handle-or-rethrow', HANDLE_OR_RETHROW, {
 	valid: [
 		// Narrowing with `instanceof` and rethrowing unexpected errors.
 		'function f() { try { g(); } catch (error) { if (!(error instanceof NotFound)) throw error; return fallback; } }',
-		// Wrapping with `cause`: a call inside the thrown expression is not recording.
+		// Checking with `Error.isError`, then suppressing the expected error and rethrowing the rest.
+		"async function f() { try { return await import('x'); } catch (error) { if (Error.isError(error) && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND') return; throw error; } }",
+		// Wrapping with `cause`.
 		"try { g(); } catch (error) { throw new AppError('x', { cause: error }); }",
+		// Recording and recovering.
+		'function f() { try { return g(); } catch (error) { logger.warn(error); return fallback; } }',
+		// Recording and rethrowing.
+		'try { g(); } catch (error) { logger.error({ error }); throw error; }',
 		// Referenced only inside a nested function.
 		'try { g(); } catch (error) { setTimeout(() => report(error)); }',
-		// A call in a nested function does not count as recording next to a throw.
-		'try { g(); } catch (error) { queue.push(() => logger.error(error)); throw error; }',
+		// Rethrowing without referencing the error.
+		"try { g(); } catch (error) { throw new AppError('x'); }",
 		// A throw inside a `try` without a `catch` still leaves the clause.
 		'try { g(); } catch (error) { try { throw new Error(); } finally { cleanup(); } }',
-		// Destructured parameters are never treated as recorded.
-		'try { g(); } catch ({ message }) { logger.warn(message); throw new AppError(message); }',
+		// A throw inside the inner catch body leaves the outer clause too.
+		'try { g(); } catch (error) { try { h(); } catch (inner) { throw inner; } }',
+		// An unbound catch is left to `preserve-caught-error` with `requireCatchParameter`.
+		'function f() { try { return g(); } catch { return fallback; } }',
+		// A destructured binding that is used.
+		'try { g(); } catch ({ message }) { logger.warn(message); }',
 	],
 	invalid: [
-		// Unbound catch, even when it throws.
+		// Neither referenced nor rethrown.
 		{
-			code: 'try { g(); } catch { throw new AppError(); }',
-			errors: [{ messageId: 'unboundCatch' }],
+			code: 'function f() { try { return g(); } catch (error) { return fallback; } }',
+			errors: [{ messageId: 'swallowed', data: { error: 'error' } }],
 		},
 		// A throw only inside a nested function does not rethrow.
 		{
@@ -31,22 +41,12 @@ OXLINT_RULE_TESTER.run('handle-or-rethrow', HANDLE_OR_RETHROW, {
 		// A throw caught by an inner try does not leave the outer clause.
 		{
 			code: 'try { g(); } catch (error) { try { throw new Error(); } catch (inner) { logger.warn(inner); } }',
-			errors: [{ messageId: 'swallowed' }],
+			errors: [{ messageId: 'swallowed', data: { error: 'error' } }],
 		},
-		// Log and rethrow, also with the error forwarded through wrappers such as object literals.
+		// A destructured binding that is never used.
 		{
-			code: 'try { g(); } catch (error) { logger.error({ error }); throw error; }',
-			errors: [
-				{
-					messageId: 'logAndRethrow',
-					data: { call: 'logger.error({ error })', error: 'error' },
-				},
-			],
-		},
-		// A throw inside the inner catch body leaves the outer clause too.
-		{
-			code: 'try { g(); } catch (error) { logger.error(error); try { h(); } catch (inner) { throw inner; } }',
-			errors: [{ messageId: 'logAndRethrow' }],
+			code: 'try { g(); } catch ({ message }) { cleanup(); }',
+			errors: [{ messageId: 'swallowed', data: { error: '{ message }' } }],
 		},
 	],
 });
