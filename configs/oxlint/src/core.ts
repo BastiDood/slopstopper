@@ -271,7 +271,7 @@ export const CORE = {
 			'prefer-rest-params': 'error',
 			'prefer-spread': 'error',
 			'prefer-template': 'error',
-			'preserve-caught-error': 'error',
+			'preserve-caught-error': ['error', { requireCatchParameter: true }],
 			'promise/always-return': 'off',
 			'promise/avoid-new': 'error',
 			'promise/no-callback-in-promise': 'off',
