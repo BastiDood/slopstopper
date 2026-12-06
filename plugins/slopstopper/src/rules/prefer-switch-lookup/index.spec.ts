@@ -97,6 +97,9 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'const v = Object.hasOwn(k, { a: 1, b: 2 });',
 		// A value that builds a new object on every evaluation does not fit a `case`.
 		'const T = { a: { v: 1 }, b: 2 }; const v = T[k];',
+		// A template or operation that converts an object runs its `toString` on every evaluation.
+		`const O = {}; const T = { a: \`\${O}\`, b: 'y' }; const v = T[k];`,
+		"const O = {}; const T = { a: 'x' + O, b: 'y' }; const v = T[k];",
 		// A static read uses the table as a namespace of constants.
 		"const K = { A: 'a', B: 'b' }; const v = K.A + K[k];",
 		// A write changes the table, also as a destructuring or loop target.
@@ -168,6 +171,11 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		{
 			code: 'const T = { a: 1, b: 2 }; const v = T[k];',
+			errors: table('switchValues', 'object', 2),
+		},
+		// A template or a nested operation of constant primitives reads the same string on every evaluation.
+		{
+			code: `const LIMIT = 256; enum E { A } const T = { a: \`at most \${LIMIT} of \${E.A}\`, b: 'x' + LIMIT + \`y\` }; const v = T[k];`,
 			errors: table('switchValues', 'object', 2),
 		},
 		{

@@ -118,7 +118,11 @@ export function caseValuesOf(isCaseComparand: CaseComparand, shape: TableShape) 
 		case 'map':
 			for (const element of shape.list.elements) {
 				const pair = pairOf(element);
-				if (pair === null || !isCaseComparand(pair.key) || !isCaseValue(pair.value)) {
+				if (
+					pair === null ||
+					!isCaseComparand(pair.key) ||
+					!isCaseValue(isCaseComparand, pair.value)
+				) {
 					return null;
 				}
 				values.push(pair.value);
@@ -148,16 +152,17 @@ function casePropertyValue(
 	const name = propertyName(key, computed);
 	if (name === null || name === '__proto__') return null;
 	const caseKey = !computed || (key.type !== 'PrivateIdentifier' && isCaseComparand(key));
-	return caseKey && isCaseValue(value) ? value : null;
+	return caseKey && isCaseValue(isCaseComparand, value) ? value : null;
 }
 
 /**
  * Whether a table value fits a `case` that returns it: a function, or an expression that reads the same value on
- * every evaluation. Such an expression is a literal other than a regular expression, a template literal without
- * expressions, a negated number, an identifier, or a static member of an identifier. An object or array literal, a
- * call, or `new` builds a new value on every evaluation, so it does not fit.
+ * every evaluation. Such an expression is a literal other than a regular expression, a negated number, an identifier,
+ * a static member of an identifier, or a template literal or binary operation of constant primitives (see
+ * `isConstantPrimitive`). An object or array literal, a call, or `new` builds a new value on every evaluation, so it
+ * does not fit.
  */
-function isCaseValue(expression: ESTree.Expression) {
+function isCaseValue(isCaseComparand: CaseComparand, expression: ESTree.Expression) {
 	const node = unwrap(expression);
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only functions and a few constant forms fit, so `default` covers the rest.
 	switch (node.type) {
@@ -168,7 +173,8 @@ function isCaseValue(expression: ESTree.Expression) {
 		case 'Literal':
 			return !('regex' in node);
 		case 'TemplateLiteral':
-			return node.expressions.length === 0;
+		case 'BinaryExpression':
+			return isConstantPrimitive(isCaseComparand, node);
 		case 'UnaryExpression':
 			return negatedNumber(node) !== null;
 		case 'MemberExpression': {
@@ -178,6 +184,32 @@ function isCaseValue(expression: ESTree.Expression) {
 		}
 		default:
 			return false;
+	}
+}
+
+/**
+ * Whether an expression gives the same primitive on every evaluation: a case comparand, or a template literal or binary
+ * operation whose every operand is such an expression. Converting or combining primitives runs no user code. An
+ * operator that throws on its primitive operands, such as `in` or `1n + 1`, throws once the table is built, so no table
+ * that a module can load holds one.
+ */
+function isConstantPrimitive(
+	isCaseComparand: CaseComparand,
+	expression: ESTree.Expression,
+): boolean {
+	const node = unwrap(expression);
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only templates and binary operations combine constants, so `default` covers the rest.
+	switch (node.type) {
+		case 'TemplateLiteral':
+			return node.expressions.every(part => isConstantPrimitive(isCaseComparand, part));
+		case 'BinaryExpression':
+			return (
+				node.left.type !== 'PrivateIdentifier' &&
+				isConstantPrimitive(isCaseComparand, node.left) &&
+				isConstantPrimitive(isCaseComparand, node.right)
+			);
+		default:
+			return isCaseComparand(node);
 	}
 }
 

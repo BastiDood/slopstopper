@@ -105,8 +105,8 @@ A table is one of these literals with at least one entry, written where it is us
 
 A value of a `Map` or object must fit a `case` that returns it:
 
-- **Fits:** a literal other than a regular expression, a template literal without expressions, a negated number, an identifier, a static member of an identifier, or a function.
-- **Does not fit:** an object or array literal, a call, or `new`. Each builds a new value on every evaluation, which a `case` would do on every call. A table that holds one is not reported.
+- **Fits:** a literal other than a regular expression, a negated number, an identifier, a static member of an identifier, or a function. A template literal or binary operation fits when every operand is a [case comparand](#case-comparands) or another such template or operation, as in `` `at most ${LIMIT}` `` or `'x' + LIMIT + 'y'`.
+- **Does not fit:** an object or array literal, a call, or `new`. Each builds a new value on every evaluation, which a `case` would do on every call. Neither does a template or operation with any other operand, such as `` `${O}` `` for an object `O`, which runs its `toString` on every call. A table that holds one is not reported.
 
 ### Reads
 
