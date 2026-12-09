@@ -21,6 +21,19 @@ TYPED_RULE_TESTER.run('prefer-early-return', eslintRule(PREFER_EARLY_RETURN), {
 		),
 	],
 	invalid: [
+		// The type checker proves that two strings compare without `NaN`, so `s > t` flips. That tips the chain into
+		// reading better inverted.
+		{
+			code: 'function f(a: number, b: boolean, s: string, t: string) { if (a !== 1 || !b || s > t) return 1; return 2; }',
+			output: 'function f(a: number, b: boolean, s: string, t: string) { return a === 1 && b && s <= t ? 2 : 1; }',
+			errors: [ternary('a !== 1 || !b || s > t')],
+		},
+		// Two numbers can be `NaN`, so `x > y` keeps its place and the chain is not inverted.
+		{
+			code: 'function f(a: number, b: boolean, x: number, y: number) { if (a !== 1 || !b || x > y) return 1; return 2; }',
+			output: 'function f(a: number, b: boolean, x: number, y: number) { return a !== 1 || !b || x > y ? 1 : 2; }',
+			errors: [ternary('a !== 1 || !b || x > y')],
+		},
 		// With type information, a call that returns `never` exits. A guard that ends in one gets no fix. TypeScript narrows
 		// after the call only when the function has an explicit type annotation.
 		{
@@ -64,6 +77,10 @@ TYPED_RULE_TESTER.run('prefer-early-return', eslintRule(PREFER_EARLY_RETURN), {
 		},
 	],
 });
+
+function ternary(test: string) {
+	return { messageId: 'ternaryExit', data: { test, keyword: 'return' } };
+}
 
 function lines(...parts: string[]) {
 	return parts.join('\n');

@@ -7,11 +7,11 @@ import {
 	readsOf,
 	resolvedVariable,
 } from '#ast/bindings.ts';
-import { caseComparandsOf } from '#ast/case-comparand.ts';
-import { type CaseComparand, unwrap } from '#ast/discriminant.ts';
+import { unwrap } from '#ast/discriminant.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { isEmptyLiteral, isEmptyObject, isNullLiteral, isUndefined } from '#ast/literals.ts';
 import { isAndOr } from '#ast/logical-operands.ts';
+import { type Negation, negationOf } from '#ast/negation.ts';
 import { runsOnce } from '#ast/runs.ts';
 import { isSvelteComponent } from '#ast/svelte.ts';
 import { typeServicesOf } from '#type-services.ts';
@@ -27,12 +27,12 @@ interface Collection {
 }
 
 /**
- * What reading a spread operand needs from its file: the source, the case comparands of its conditions, and whether a
+ * What reading a spread operand needs from its file: the source, how its conditions negate (see `Negation`), and whether a
  * same-file `const` may be followed (see `followedConst`).
  */
 interface FileContext {
 	sourceCode: SourceCode;
-	isCaseComparand: CaseComparand;
+	negation: Negation;
 	followsConsts: boolean;
 }
 
@@ -124,7 +124,7 @@ export const NO_CONDITIONAL_SPREAD = defineRule({
 		const services = typeServicesOf(sourceCode);
 		const file = {
 			sourceCode,
-			isCaseComparand: caseComparandsOf(sourceCode),
+			negation: negationOf(sourceCode),
 			// A template can read a `const` where the scope analysis cannot see it.
 			followsConsts: !hasTemplate(context.filename),
 		} satisfies FileContext;
@@ -208,7 +208,7 @@ function syntacticOmission(
 	argument: ESTree.Expression,
 	spread: ESTree.SpreadElement,
 ) {
-	const { sourceCode, isCaseComparand } = file;
+	const { sourceCode, negation } = file;
 	const written = argument === spread.argument;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only conditionals and logical expressions choose a temporary literal, so `default` covers the rest.
 	switch (argument.type) {
@@ -225,7 +225,7 @@ function syntacticOmission(
 			const allocates =
 				(fresh && isEmptyLiteral(placeholder)) || isCollectionLiteral(unwrap(value));
 			if (!allocates) return null;
-			const condition = branchCondition(sourceCode, isCaseComparand, argument, value);
+			const condition = branchCondition(sourceCode, negation, argument, value);
 			// A placeholder that comes through a `const` or an assertion gets no suggestion. The rewrite would drop the assertion
 			// or leave the `const` unread.
 			return temporaryLiteral(condition, value, written && placeholder === branch);

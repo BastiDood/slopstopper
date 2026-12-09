@@ -93,6 +93,12 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 			output: 'function f(a, b) { return a === 1 && b ? y : x; }',
 			errors: [ternary('a !== 1 || !b')],
 		},
+		// A chain whose distribution would leave several `!(…)` keeps its test.
+		{
+			code: 'function f() { if (!a || !b || !c || !d || x > y || z > w) return 1; return 2; }',
+			output: 'function f() { return !a || !b || !c || !d || x > y || z > w ? 1 : 2; }',
+			errors: [ternary('!a || !b || !c || !d || x > y || z > w')],
+		},
 		// A test or branch that binds more loosely than the conditional keeps its parentheses.
 		{
 			code: 'function f() { if ((x = read())) return x; return 0; }',
@@ -205,6 +211,28 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 				'}',
 			),
 			errors: [shorter('x', 3, 1)],
+		},
+		// A test that binds looser than `!` gets parentheses.
+		{
+			code: lines(
+				'function f(c) {',
+				'\tif (c ? d : e) {',
+				'\t\ta();',
+				'\t\tb();',
+				'\t\treturn 1;',
+				'\t}',
+				'\treturn 0;',
+				'}',
+			),
+			output: lines(
+				'function f(c) {',
+				'\tif (!(c ? d : e)) return 0;',
+				'\ta();',
+				'\tb();',
+				'\treturn 1;',
+				'}',
+			),
+			errors: [shorter('c ? d : e', 3, 1)],
 		},
 		// Several statements after the branch go into a block. The negation distributes over a chain.
 		{

@@ -18,6 +18,9 @@ OXLINT_RULE_TESTER.run('prefer-de-morgan', PREFER_DE_MORGAN, {
 		'if ((!a || !b) && c) {} else {}',
 		// `!==` comparisons against different values do not become one `===` run.
 		'const v = x !== 1 && y !== 2;',
+		// `!!a` becomes `!a` and `!(b !== c)` becomes `b !== c`, so neither loses its negation.
+		'const v = !!a && !!b && !(c !== d) && e ? 1 : 2;',
+		'const v = !!a && b != c ? 1 : 2;',
 	],
 	invalid: [
 		// Constants that name cases count like literals.
@@ -32,11 +35,16 @@ OXLINT_RULE_TESTER.run('prefer-de-morgan', PREFER_DE_MORGAN, {
 			output: 'const v = !(x === 1 || x === 2);',
 			errors: on(2, 1),
 		},
-		// `!!x` loses one `!`, and `!=` flips to `==`.
+		// `!!x` cancels out, so `!!(x === 1)` flips to `x !== 1`, and `!=` flips to `==`.
 		{
-			code: 'const v = !!a && b != c ? 1 : 2;',
-			output: 'const v = !(!a || b == c) ? 1 : 2;',
-			errors: on(2, 1),
+			code: 'const v = !!a && !b && !(x === 1) && c != d ? 1 : 2;',
+			output: 'const v = !(!a || b || (x === 1) || c == d) ? 1 : 2;',
+			errors: on(4, 2),
+		},
+		{
+			code: 'const v = !b && !c && !!(x === 1) ? 1 : 2;',
+			output: 'const v = !(b || c || (x !== 1)) ? 1 : 2;',
+			errors: on(3, 2),
 		},
 		// Nested chains with the same operator form one chain, keeping their parentheses and comments.
 		{
@@ -60,11 +68,27 @@ OXLINT_RULE_TESTER.run('prefer-de-morgan', PREFER_DE_MORGAN, {
 		{
 			code: 'if (!a && !b && !c && !d && x < 1 && (e as boolean)) {} else {}',
 			output: 'if (!(a || b || c || d || !(x < 1) || !(e as boolean))) {} else {}',
-			errors: on(4, 3),
+			errors: flipping(
+				4,
+				3,
+				'if (!(a || b || c || d || x >= 1 || !(e as boolean))) {} else {}',
+			),
+		},
+		// Only the flip of `a > b` reduces the negations, so the suggestion is the only rewrite.
+		{
+			code: 'const v = !c && !d && a > b ? 1 : 2;',
+			output: null,
+			errors: flipping(2, 1, 'const v = !(c || d || a <= b) ? 1 : 2;'),
 		},
 	],
 });
 
 function on(before: number, after: number) {
 	return [{ messageId: 'preferDeMorgan', data: { before, after } }];
+}
+
+/** The errors of `on` with a suggestion that flips every relational comparison. */
+function flipping(before: number, after: number, output: string) {
+	const suggestions = [{ messageId: 'flipRelational', output }];
+	return [{ messageId: 'preferDeMorgan', data: { before, after }, suggestions }];
 }

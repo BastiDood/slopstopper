@@ -58,12 +58,12 @@ function keyOf(key: Key, services: Services | null) {
 
 The ternary is a fix. It keeps the evaluation order and every exit:
 
-- A test that reads better negated is inverted. The two values swap. That covers `!x`, `a !== b`, and an `&&` or `||` chain whose negated operands outnumber what De Morgan's law leaves behind. The result then draws neither `no-negated-condition` nor `prefer-de-morgan`.
+- A test that reads better negated is inverted. The two values swap. That covers `!x`, `a !== b`, and an `&&` or `||` chain whose negated operands outnumber what De Morgan's law leaves behind, as `prefer-de-morgan` counts them for its fix. The result then draws neither `no-negated-condition` nor `prefer-de-morgan`.
 - A test or value that binds more loosely than the conditional keeps its parentheses.
 
 The inversion is a fix too:
 
-- The test is negated. The negation distributes over an `&&` or `||` chain, as `no-negated-group` asks.
+- The test is negated. The negation distributes over an `&&` or `||` chain, as `no-negated-group` asks, and flips a relational comparison only where its fix does.
 - The statements after the branch move into the `if`. A single statement on one line needs no block. Its guard ends in a semicolon, so that the next statement cannot continue it.
 - The statements of the branch follow the `if` one level less indented. A line in the text of a template literal keeps its indentation, which is part of the string.
 

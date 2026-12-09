@@ -11,6 +11,8 @@ OXLINT_RULE_TESTER.run('no-negated-group', NO_NEGATED_GROUP, {
 		'const v = !(x === 1 || x === 2);',
 		// `no-negated-condition` swaps the branches of an `if`-`else` instead.
 		'if (!(a && b)) {} else {}',
+		// Distributing would leave two `!(…)`, which read worse than the one around the group.
+		"const v = !(x instanceof A && 'k' in x);",
 	],
 	invalid: [
 		{ code: 'if (!(a && b)) {}', output: 'if (!a || !b) {}', errors },
@@ -22,14 +24,51 @@ OXLINT_RULE_TESTER.run('no-negated-group', NO_NEGATED_GROUP, {
 		},
 		// Outside a condition, `!x` becomes `!!x`, so that the result stays a `boolean`.
 		{ code: 'const v = !(!a && b);', output: 'const v = !!a || !b;', errors },
+		// A negated comparison is already a `boolean`, so its `!` goes away everywhere.
+		{
+			code: 'const v = !(a || !(b > c) || !(d === e));',
+			output: 'const v = !a && (b > c) && (d === e);',
+			errors,
+		},
+		// `!!` cancels out, so a comparison under it flips instead of keeping a `!`.
+		{
+			code: 'if (!(a && !!(b === c) && !!!d)) {}',
+			output: 'if (!a || (b !== c) || d) {}',
+			errors,
+		},
 		// An `&&` parent binds tighter than the new `||`.
 		{ code: 'const v = !(a && b) && c;', output: 'const v = (!a || !b) && c;', errors },
 		// A nested group with the same operator joins the chain and keeps its parentheses.
 		{ code: 'while (!(a && (b && c))) {}', output: 'while (!a || (!b || !c)) {}', errors },
+		// Without type information, a relational comparison keeps its `!` in the fix and flips only in the suggestion.
+		{
+			code: 'const v = !(a > b && c);',
+			output: 'const v = !(a > b) || !c;',
+			errors: flipping('const v = a <= b || !c;'),
+		},
+		// Only the flips leave at most one `!(…)`, so the suggestion is the only rewrite.
+		{
+			code: 'const v = !(a > b && a < k);',
+			output: null,
+			errors: flipping('const v = a <= b || a >= k;'),
+		},
+		// A nested group that stays negated counts as one `!(…)`.
+		{
+			code: 'if (!(a && (b instanceof C || d instanceof E))) {}',
+			output: 'if (!a || !(b instanceof C || d instanceof E)) {}',
+			errors,
+		},
 		// The rewrite would drop the comment between the parentheses and the group.
 		{ code: 'if (!(/* keep */ a && b)) {}', output: null, errors },
 	],
 });
+
+/** The error of a group whose suggestion flips every relational comparison. */
+function flipping(output: string) {
+	return [
+		{ messageId: 'noNegatedGroup', suggestions: [{ messageId: 'flipRelational', output }] },
+	];
+}
 
 UNTYPED_RULE_TESTER.run('no-negated-group', eslintRule(NO_NEGATED_GROUP), {
 	valid: [],

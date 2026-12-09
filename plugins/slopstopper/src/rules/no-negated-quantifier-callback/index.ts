@@ -1,7 +1,7 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { negate } from '#ast/negation.ts';
+import { negate, type NegatedFormOf, provenFormsOf } from '#ast/negation.ts';
 import { dropsComment } from '#ast/ranges.ts';
 import { isDefaultLibraryMember, type TypeServices, typeServicesOf } from '#type-services.ts';
 
@@ -11,6 +11,12 @@ interface Quantifier {
 	property: ESTree.IdentifierName;
 	dual: 'some' | 'every';
 	negation: ESTree.UnaryExpression;
+}
+
+/** What reporting a quantifier needs from its file: its type services, and the form that negates the callback's result. */
+interface FileContext {
+	services: TypeServices | null;
+	formOf: NegatedFormOf;
 }
 
 /**
@@ -39,10 +45,13 @@ export const NO_NEGATED_QUANTIFIER_CALLBACK = defineRule({
 	},
 	create(context) {
 		const services = typeServicesOf(context.sourceCode);
+		const formOf = provenFormsOf(context.sourceCode);
 		return {
 			CallExpression(node) {
 				const quantifier = quantifierOf(node);
-				if (quantifier !== null) reportQuantifier(context, services, quantifier);
+				if (quantifier !== null) {
+					reportQuantifier(context, { services, formOf }, quantifier);
+				}
 			},
 		};
 	},
@@ -139,7 +148,11 @@ function returnedValue({ body }: ESTree.FunctionBody) {
  * the rewrite then drops. The rewrite is a fix when the method is proven standard, a suggestion otherwise, and absent
  * when a comment between the outer `!` and the call would be dropped.
  */
-function reportQuantifier(context: Context, services: TypeServices | null, quantifier: Quantifier) {
+function reportQuantifier(
+	context: Context,
+	{ services, formOf }: FileContext,
+	quantifier: Quantifier,
+) {
 	const { sourceCode } = context;
 	const { call, property, dual } = quantifier;
 	const { parent } = call;
@@ -152,7 +165,7 @@ function reportQuantifier(context: Context, services: TypeServices | null, quant
 		return;
 	}
 
-	const rewritten = dualCall(sourceCode, quantifier);
+	const rewritten = dualCall(sourceCode, formOf, quantifier);
 	const text = outer === null ? negatedCall(call, rewritten) : rewritten;
 
 	if (services !== null && isDefaultLibraryMember(services, isStandardReceiver, property)) {
@@ -183,11 +196,19 @@ function reportQuantifier(context: Context, services: TypeServices | null, quant
  * The text of the call with the dual method, whose callback returns the operand of its `!`. Both quantifiers read only
  * the truthiness of the callback's result, so the `!` goes away without a `!!` in its place (see `negate`).
  */
-function dualCall(sourceCode: SourceCode, { call, property, dual, negation }: Quantifier) {
+function dualCall(
+	sourceCode: SourceCode,
+	formOf: NegatedFormOf,
+	{ call, property, dual, negation }: Quantifier,
+) {
 	const { text } = sourceCode;
 	const [start, end] = call.range;
 	const [propertyStart, propertyEnd] = property.range;
-	const { start: editStart, end: editEnd, text: edit } = negate(sourceCode, true, negation);
+	const {
+		start: editStart,
+		end: editEnd,
+		text: edit,
+	} = negate(sourceCode, formOf, true, negation);
 	return (
 		text.slice(start, propertyStart) +
 		dual +

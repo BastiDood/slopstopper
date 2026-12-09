@@ -42,6 +42,26 @@ export function flipEquality(operator: ESTree.BinaryOperator) {
 	}
 }
 
+/**
+ * The relational operator with the opposite result when neither operand is `NaN`, or `null` for any other operator.
+ * Any comparison with `NaN` is `false`, so `!(a > b)` and `a <= b` differ there.
+ */
+export function flipRelational(operator: ESTree.BinaryOperator) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the four relational operators have an opposite operator, so `default` covers the rest.
+	switch (operator) {
+		case '<':
+			return '>=';
+		case '<=':
+			return '>';
+		case '>':
+			return '<=';
+		case '>=':
+			return '<';
+		default:
+			return null;
+	}
+}
+
 /** Whether an operator compares for inequality: `!==` or `!=`. */
 export function isInequality(operator: ESTree.BinaryOperator) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the two inequality operators matter, so `default` covers the rest.

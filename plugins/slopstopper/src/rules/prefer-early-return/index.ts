@@ -8,19 +8,25 @@ import {
 
 import { assertDefined } from '#assert.ts';
 import { isBound } from '#ast/bindings.ts';
-import { caseComparandsOf } from '#ast/case-comparand.ts';
 import { alwaysExits } from '#ast/decisions.ts';
-import { type CaseComparand, unwrap } from '#ast/discriminant.ts';
+import { unwrap } from '#ast/discriminant.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { indentation } from '#ast/layout.ts';
 import { logicalOperands } from '#ast/logical-operands.ts';
-import { isNegated, negatedText } from '#ast/negation.ts';
+import {
+	distributableGroup,
+	isNegated,
+	type Negation,
+	negatedText,
+	negationOf,
+	negationsAfter,
+} from '#ast/negation.ts';
 import { dropsComment, isWithin } from '#ast/ranges.ts';
 import { type TypeServices, typeAtLocation, typeServicesOf } from '#type-services.ts';
 
-/** What checking a statement list needs from its file: the case comparands of its tests and its type services. */
+/** What checking a statement list needs from its file: how its tests negate (see `Negation`) and its type services. */
 interface FileContext {
-	isCaseComparand: CaseComparand;
+	negation: Negation;
 	services: TypeServices | null;
 }
 
@@ -75,7 +81,7 @@ export const PREFER_EARLY_RETURN = defineRule({
 	create(context) {
 		const { sourceCode } = context;
 		const file = {
-			isCaseComparand: caseComparandsOf(sourceCode),
+			negation: negationOf(sourceCode),
 			services: typeServicesOf(sourceCode),
 		} satisfies FileContext;
 		return {
@@ -92,7 +98,7 @@ export const PREFER_EARLY_RETURN = defineRule({
 /** Reports each `if` without `else` of a statement list that a ternary, a chain, or an inversion would simplify. */
 function checkList(
 	context: Context,
-	{ isCaseComparand, services }: FileContext,
+	{ negation, services }: FileContext,
 	statements: readonly ESTree.Statement[],
 ) {
 	for (const [index, statement] of statements.entries()) {
@@ -100,11 +106,11 @@ function checkList(
 		const tail = statements.slice(index + 1);
 		const pair = exitPairOf(statement, tail);
 		if (pair !== null) {
-			reportPair(context, isCaseComparand, pair);
+			reportPair(context, negation, pair);
 			continue;
 		}
 		const split = splitOf(services, statement, tail);
-		if (split !== null) reportSplit(context, isCaseComparand, split);
+		if (split !== null) reportSplit(context, negation, split);
 	}
 }
 
@@ -157,7 +163,7 @@ function exitOf(statement: ESTree.Statement | null) {
  * alone, as `no-nested-ternary` asks. Any other pair gets the ternary as a fix. A negated test is inverted with its
  * branches swapped, as `no-negated-condition` asks.
  */
-function reportPair(context: Context, isCaseComparand: CaseComparand, pair: ExitPair) {
+function reportPair(context: Context, negation: Negation, pair: ExitPair) {
 	const { sourceCode } = context;
 	const { keyword, statement, test, consequent, alternate } = pair;
 	const data = { test: messageLabel(sourceCode.getText(test)) };
@@ -175,7 +181,7 @@ function reportPair(context: Context, isCaseComparand: CaseComparand, pair: Exit
 					messageId: 'chainReturn',
 					data: { operator },
 					fix(fixer) {
-						const text = chainText(sourceCode, isCaseComparand, pair, operator);
+						const text = chainText(sourceCode, negation, pair, operator);
 						return text === null
 							? null
 							: fixer.replaceTextRange([statement.range[0], pair.end], text);
@@ -191,7 +197,7 @@ function reportPair(context: Context, isCaseComparand: CaseComparand, pair: Exit
 		messageId: 'ternaryExit',
 		data: { ...data, keyword },
 		fix(fixer) {
-			const text = ternaryText(sourceCode, isCaseComparand, pair);
+			const text = ternaryText(sourceCode, negation, pair);
 			return text === null
 				? null
 				: fixer.replaceTextRange([statement.range[0], pair.end], text);
@@ -207,7 +213,7 @@ function reportPair(context: Context, isCaseComparand: CaseComparand, pair: Exit
  */
 function chainText(
 	sourceCode: SourceCode,
-	isCaseComparand: CaseComparand,
+	negation: Negation,
 	pair: ExitPair,
 	operator: '||' | '&&',
 ) {
@@ -219,7 +225,7 @@ function chainText(
 	const condition =
 		literalInBranch === (operator === '||')
 			? chainOperand(sourceCode.getText(test), test.type)
-			: chainOperand(negatedText(sourceCode, isCaseComparand, test), negationType(test));
+			: chainOperand(negatedText(sourceCode, negation, test), negationType(test));
 	return `return ${condition} ${operator} ${chainOperand(sourceCode.getText(other), other.type)};`;
 }
 
@@ -265,28 +271,34 @@ function bindsLooserThanAnd(type: ESTree.Expression['type']) {
  * The text of `return test ? a : b;`, or `null` when the rewrite would drop a comment. A test that reads better
  * inverted (see `readsNegated`) is inverted. Its branches swap, so that the ternary reads affirmatively.
  */
-function ternaryText(sourceCode: SourceCode, isCaseComparand: CaseComparand, pair: ExitPair) {
+function ternaryText(sourceCode: SourceCode, negation: Negation, pair: ExitPair) {
 	const { keyword, statement, test, consequent, alternate, end } = pair;
 	const kept = [test.range, consequent.range, alternate.range];
 	if (dropsComment(sourceCode, { range: [statement.range[0], end], kept })) return null;
-	const inverted = readsNegated(test);
+	const inverted = readsNegated(negation, test);
 	const condition = inverted
-		? negatedText(sourceCode, isCaseComparand, test)
+		? negatedText(sourceCode, negation, test)
 		: conditionText(sourceCode, test);
 	const [first, second] = inverted ? [alternate, consequent] : [consequent, alternate];
 	return `${keyword} ${condition} ? ${branchText(sourceCode, first)} : ${branchText(sourceCode, second)};`;
 }
 
 /**
- * Whether a ternary test reads better inverted: a negation, as `no-negated-condition` sees it, or an `&&` or `||` chain
- * whose negated operands outnumber what De Morgan's law leaves behind, as `prefer-de-morgan` counts them.
+ * Whether a ternary test reads better inverted: a negation, as `no-negated-condition` sees it, or a chain that
+ * `negatedText` distributes (see `distributableGroup`) whose negated operands outnumber what De Morgan's law leaves
+ * behind, as `prefer-de-morgan` counts them.
  */
-function readsNegated(test: ESTree.Expression) {
+function readsNegated(negation: Negation, test: ESTree.Expression) {
 	if (isNegated(test)) return true;
 	if (test.type !== 'LogicalExpression' || test.operator === '??') return false;
 	const operands = logicalOperands(test, test.operator);
-	const { length: negated } = operands.filter(operand => isNegated(operand));
-	return negated > 1 + operands.length - negated;
+	const { length: before } = operands.filter(operand => isNegated(operand));
+	// The outer `!` alone matches one negated operand, so only two or more can outnumber what the rewrite leaves.
+	return (
+		before > 1 &&
+		distributableGroup(negation, test) !== null &&
+		before > negationsAfter(negation.formOf, operands)
+	);
 }
 
 /** The text of a ternary test, in parentheses when it binds more loosely than the conditional operator. */
@@ -372,7 +384,7 @@ function callsNever(services: TypeServices | null, expression: ESTree.Expression
  * without its block. The fix is skipped when the move would change a binding (see `movesSafely`). It is also skipped
  * when the guard would end in a call that returns `never` (see `endsInCall`).
  */
-function reportSplit(context: Context, isCaseComparand: CaseComparand, split: Split) {
+function reportSplit(context: Context, negation: Negation, split: Split) {
 	const { sourceCode } = context;
 	const { statement, branch, tail } = split;
 	context.report({
@@ -387,7 +399,7 @@ function reportSplit(context: Context, isCaseComparand: CaseComparand, split: Sp
 			const tailRange = spanOf(tail);
 			const last = assertDefined(tail.at(-1));
 			if (!movesSafely(sourceCode, statement, tailRange) || endsInCall(last)) return null;
-			const text = invertedText(sourceCode, isCaseComparand, split);
+			const text = invertedText(sourceCode, negation, split);
 			return text === null
 				? null
 				: fixer.replaceTextRange([statement.range[0], tailRange[1]], text);
@@ -453,7 +465,7 @@ function endsInCall(statement: ESTree.Statement): boolean {
  * level less indented. A single following statement on one line needs no block. Its guard ends in a semicolon, so
  * that the next statement cannot continue it. Returns `null` when the rewrite would drop a comment.
  */
-function invertedText(sourceCode: SourceCode, isCaseComparand: CaseComparand, split: Split) {
+function invertedText(sourceCode: SourceCode, negation: Negation, split: Split) {
 	const { statement, branch, tail } = split;
 	const branchRange = spanOf(branch);
 	const tailRange = spanOf(tail);
@@ -461,7 +473,7 @@ function invertedText(sourceCode: SourceCode, isCaseComparand: CaseComparand, sp
 	if (dropsComment(sourceCode, { range: [statement.range[0], tailRange[1]], kept })) return null;
 	const indent = indentation(sourceCode, statement);
 	const unit = indentation(sourceCode, assertDefined(branch[0])).slice(indent.length);
-	const condition = negatedText(sourceCode, isCaseComparand, statement.test);
+	const condition = negatedText(sourceCode, negation, statement.test);
 	const tailText = reindented(sourceCode, tailRange, line => (line === '' ? line : unit + line));
 	const branchText = reindented(sourceCode, branchRange, line =>
 		line.startsWith(unit) ? line.slice(unit.length) : line,

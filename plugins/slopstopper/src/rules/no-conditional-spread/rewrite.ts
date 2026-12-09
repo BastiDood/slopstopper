@@ -2,10 +2,9 @@ import type { ESTree, Fix, Range, SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
 import { holdsStatements } from '#ast/decisions.ts';
-import type { CaseComparand } from '#ast/discriminant.ts';
 import { indentation } from '#ast/layout.ts';
 import { BINDABLE_NAME_REGEX } from '#ast/names.ts';
-import { negatedText } from '#ast/negation.ts';
+import { type Negation, negatedText } from '#ast/negation.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { dropsComment } from '#ast/ranges.ts';
 import {
@@ -452,7 +451,7 @@ function literalText(
  */
 export function branchCondition(
 	sourceCode: SourceCode,
-	isCaseComparand: CaseComparand,
+	negation: Negation,
 	node: ESTree.ConditionalExpression,
 	branch: ESTree.Expression,
 ) {
@@ -460,7 +459,7 @@ export function branchCondition(
 	const text =
 		branch === consequent
 			? movedText(sourceCode, test)
-			: negatedText(sourceCode, isCaseComparand, test);
+			: negatedText(sourceCode, negation, test);
 	return { text, kept: [test.range] } satisfies Copied;
 }
 

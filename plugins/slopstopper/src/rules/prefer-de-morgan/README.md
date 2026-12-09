@@ -1,6 +1,6 @@
 # `slopstopper/prefer-de-morgan`
 
-Reports an `&&` or `||` chain whose negated operands outnumber what De Morgan's law leaves behind. A negated operand is `!x`, `a !== b`, or `a != b`. The rewrite `!a && !b && c` → `!(a || b || !c)` leaves one outer `!` plus one negation per positive operand, and the rule reports when that count is strictly smaller.
+Reports an `&&` or `||` chain whose negated operands outnumber what De Morgan's law leaves behind. A negated operand is `!x`, `a !== b`, or `a != b`. The rewrite `!a && !b && c` → `!(a || b || !c)` leaves one outer `!` plus one negation per operand whose negation still negates, and the rule reports when that count is strictly smaller. A positive operand gains a negation. So do `!!x` and `!(a !== b)`, which become `!x` and `a !== b`, and a relational comparison that does not flip (see [Autofix](#autofix)).
 
 ## Positions
 
@@ -51,13 +51,19 @@ if (!a && !b) {
 
 The fix wraps the chain in `!(...)`, swaps `&&` and `||`, and negates each operand in place:
 
-- `!x` becomes `x`, so `!!x` becomes `!x`.
+- `!x` becomes `x`.
+- `!!x` cancels out and becomes the negation of `x`, so `!!y` becomes `!y` and `!!(a === b)` becomes `a !== b`.
 - `!==`, `!=`, `===`, and `==` become `===`, `==`, `!==`, and `!=`.
+- `<`, `<=`, `>`, and `>=` become `>=`, `>`, `<=`, and `<` when typescript-eslint type information proves that both operands are `string`, or both are `bigint`. Neither can be `NaN`.
 - Any other operand gets a `!`, outside its own parentheses, or with added parentheses when it binds looser than `!`, as in `!(x < 1)`.
 
 Comments, grouping parentheses, and line breaks survive. The rewrite keeps the operand order, so it evaluates the same operands and short-circuits at the same point.
 
 The rewrite produces a `boolean`, where `!a && p` can return `p` itself. In every reported position the result stays the same: a test reads only the truthiness of the chain, and a chain of `!==` comparisons already produces a `boolean`.
+
+## Suggestions
+
+A comparison with `NaN` is always `false`, so `!(a > b)` and `a <= b` differ when an operand is `NaN` or converts to it, as `undefined` does. Without the proof above, the fix keeps `!(a > b)`, and a suggestion flips every relational comparison instead. Oxlint provides no type information, so there the flip is always a suggestion. When only the flips reduce the negations, as in `!a && !b && x > y ? 1 : 2` → `!(a || b || x <= y) ? 1 : 2`, the suggestion is the only rewrite. Apply it when no operand can be `NaN`. Otherwise, suppress the diagnostic.
 
 ## Limitations
 
