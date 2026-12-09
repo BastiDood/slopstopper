@@ -8,7 +8,7 @@ import { isUndefined } from '#ast/literals.ts';
 import { isAndOr } from '#ast/logical-operands.ts';
 import { outermostWrapper } from '#ast/members.ts';
 import { readsTruthiness } from '#ast/negation.ts';
-import { isLogicalAssignment } from '#ast/operators.ts';
+import { isComparison, isLogicalAssignment } from '#ast/operators.ts';
 import { type TypeServices, typeAtLocation, typeServicesOf } from '#type-services.ts';
 
 /**
@@ -186,7 +186,7 @@ function isVisiblyNonBoolean(sourceCode: SourceCode, node: ESTree.Expression): b
 		case 'UnaryExpression':
 			return yieldsNonBoolean(node.operator);
 		case 'BinaryExpression':
-			return computesNonBoolean(node.operator);
+			return !isComparison(node.operator);
 		case 'ConditionalExpression':
 			return (
 				isVisiblyNonBoolean(sourceCode, unwrap(node.consequent)) ||
@@ -207,29 +207,6 @@ function yieldsNonBoolean(operator: ESTree.UnaryOperator) {
 	switch (operator) {
 		case '!':
 		case 'delete':
-			return false;
-		default:
-			return true;
-	}
-}
-
-/**
- * Whether a binary operator yields no boolean: every arithmetic and bitwise one. Comparisons, `in`, and `instanceof`
- * yield one.
- */
-function computesNonBoolean(operator: ESTree.BinaryOperator) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only comparisons, `in`, and `instanceof` yield a boolean, so `default` covers the rest.
-	switch (operator) {
-		case '==':
-		case '!=':
-		case '===':
-		case '!==':
-		case '<':
-		case '<=':
-		case '>':
-		case '>=':
-		case 'in':
-		case 'instanceof':
 			return false;
 		default:
 			return true;

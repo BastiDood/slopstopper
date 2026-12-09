@@ -1,5 +1,25 @@
 import type { ESTree } from '@oxlint/plugins';
 
+/** Whether a binary operator always produces a `boolean`: an equality, a relational comparison, `instanceof`, or `in`. */
+export function isComparison(operator: ESTree.BinaryOperator) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the comparison operators produce a `boolean`, so `default` covers the rest.
+	switch (operator) {
+		case '===':
+		case '!==':
+		case '==':
+		case '!=':
+		case '<':
+		case '<=':
+		case '>':
+		case '>=':
+		case 'instanceof':
+		case 'in':
+			return true;
+		default:
+			return false;
+	}
+}
+
 /** Whether an operator compares for equality or inequality: `===`, `!==`, `==`, or `!=`. */
 export function isEquality(operator: ESTree.BinaryOperator) {
 	return flipEquality(operator) !== null;
