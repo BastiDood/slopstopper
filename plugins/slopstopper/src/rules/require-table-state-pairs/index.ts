@@ -73,8 +73,10 @@ export const REQUIRE_TABLE_STATE_PAIRS = defineRule({
  * `null` when it holds no literal. The property holds the literal as its value or, as a getter, through a body that
  * returns only the literal.
  */
-function nestedKeys(property: ESTree.ObjectProperty | undefined) {
-	if (typeof property === 'undefined') return new Map<string, ESTree.ObjectProperty>();
+function nestedKeys(property: ESTree.ObjectMethodProperty | ESTree.ObjectProperty | undefined) {
+	if (typeof property === 'undefined') {
+		return new Map<string, ESTree.ObjectMethodProperty | ESTree.ObjectProperty>();
+	}
 	const object = heldObject(property.value);
 	return object === null ? null : staticKeys(object);
 }
@@ -110,7 +112,7 @@ function returnedValue({ body }: ESTree.Function) {
  * later property of the same name replaces an earlier one, as at runtime.
  */
 function staticKeys({ properties }: ESTree.ObjectExpression) {
-	const keys = new Map<string, ESTree.ObjectProperty>();
+	const keys = new Map<string, ESTree.ObjectMethodProperty | ESTree.ObjectProperty>();
 	for (const property of properties) {
 		if (property.type === 'SpreadElement') return null;
 		const name = propertyName(property.key, property.computed);

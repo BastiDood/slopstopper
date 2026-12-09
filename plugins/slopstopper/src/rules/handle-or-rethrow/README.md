@@ -49,4 +49,4 @@ try {
 
 - A `throw` counts when it leaves the `catch` body: not inside a nested function or class, and not inside the `try` block of a nested `try` that catches it. The thrown value does not matter, so `throw other` counts as a rethrow.
 - Any reference to the binding counts as using it, so passing `error.message` or using the error inside a callback (`setTimeout(() => report(error))`) is not reported.
-- An unbound `catch` is not reported. Enable `preserve-caught-error` with `requireCatchParameter: true` to require a binding.
+- An unbound `catch` is not reported. `preserve-caught-error` with `requireCatchParameter: true` requires a binding only when the `catch` throws a new error, so an unbound `catch` that recovers without throwing passes both rules.

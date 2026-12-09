@@ -22,7 +22,7 @@ OXLINT_RULE_TESTER.run('handle-or-rethrow', HANDLE_OR_RETHROW, {
 		'try { g(); } catch (error) { try { throw new Error(); } finally { cleanup(); } }',
 		// A throw inside the inner catch body leaves the outer clause too.
 		'try { g(); } catch (error) { try { h(); } catch (inner) { throw inner; } }',
-		// An unbound catch is left to `preserve-caught-error` with `requireCatchParameter`.
+		// An unbound catch is not reported, even when it recovers without throwing.
 		'function f() { try { return g(); } catch { return fallback; } }',
 		// A destructured binding that is used.
 		'try { g(); } catch ({ message }) { logger.warn(message); }',

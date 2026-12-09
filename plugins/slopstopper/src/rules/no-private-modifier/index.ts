@@ -19,6 +19,7 @@ type PatternProperty =
 	| ESTree.AssignmentTargetPropertyIdentifier
 	| ESTree.AssignmentTargetPropertyProperty
 	| ESTree.BindingProperty
+	| ESTree.ObjectMethodProperty
 	| ESTree.ObjectProperty;
 
 /** A pending text replacement. Each report applies all of its group's edits as one fix. */
