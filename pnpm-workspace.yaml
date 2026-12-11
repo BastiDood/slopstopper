@@ -31,4 +31,7 @@ minimumReleaseAgeStrict: true
 
 saveTypes: true
 
+skills:
+  dirs: []
+
 trustPolicy: no-downgrade
