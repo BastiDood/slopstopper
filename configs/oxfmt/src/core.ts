@@ -11,6 +11,6 @@ export const CORE = {
 	useTabs: true,
 	overrides: [
 		{ files: ['**/*.yaml', '**/*.yml'], options: { useTabs: false, tabWidth: 2 } },
-		{ files: ['**/*.md'], options: { tabWidth: 2 } },
+		{ files: ['**/*.md', '**/*.mdx'], options: { tabWidth: 2 } },
 	],
 } satisfies OxfmtConfig;
