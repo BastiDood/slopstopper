@@ -91,14 +91,14 @@ Each option is the largest number of entries that the rule turns into a `switch`
 | ------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `membership` | Tests whether a value is one of the keys | `\|\|` chains, `A.includes(k)`, `A.indexOf(k)` compared for equality with `-1` or by `> -1`, `<= -1`, `>= 0`, or `< 0`, `S.has(k)`, `M.has(k)`, `k in O`, `Object.hasOwn(O, k)` |
 | `values`     | Looks up the value of a key              | `O[k]`, `M.get(k)`, or `A.indexOf(k)` read as a position, including a test of the value, as in `if (O[k])`                                                                      |
-| `dispatch`   | Calls the function found for a key       | `O[k](…)`, `O[k]?.(…)`, `M.get(k)?.(…)`, or `const h = O[k]` that is called and otherwise only tested                                                                           |
+| `dispatch`   | Calls the function found for a key       | `O[k](input)`, `O[k]?.(input)`, `M.get(k)?.(input)`, or `const h = O[k]` that is called and otherwise only tested                                                               |
 
 ## Tables
 
 A table is one of these literals with at least one entry, written where it is used or bound to a `const`:
 
 - An array literal whose every element is a [case comparand](#case-comparands), with or without `as const`.
-- `new Set([...])` of case comparands, or `new Map([[key, value], ...])` whose every key is a case comparand. The array argument and each `[key, value]` pair can carry `as const` or `satisfies`. A local class that shadows `Set` or `Map` does not count.
+- `new Set([a, b])` of case comparands, or `new Map([[key, value]])` whose every key is a case comparand. The array argument and each `[key, value]` pair can carry `as const` or `satisfies`. A local class that shadows `Set` or `Map` does not count.
 - An object literal with static keys and no spreads, accessors, or `__proto__` key. A computed key counts when it is a string or number literal, as in `{ ['a']: 1 }`, since it names the same key as a plain one. Any other computed key, such as `[E.A]`, rules the table out.
 
 ### Values
@@ -122,7 +122,7 @@ The reads decide which operation a table performs:
 
 - **Dispatch:** one of the found values is called, and every value can be a function. A function expression, a name, or a static member can hold a function. This covers a declared function, an imported or undeclared name, an alias, and a wrapper call such as `const g = memoize(f)`.
 - **No dispatch:** a literal holds no function, and neither does a `const` whose initializer is a literal, a template, an operator, or an object or array literal. A table that holds such a value and is called is not reported. Neither is a table whose found value is called and also read some other way.
-- **Guards:** an `in` or `has` test guards a dispatch call. So does a found value that is only tested: the test of an `if`, a loop, or a conditional, the operand of `!`, the left side of `&&`, a comparison with `null` or `undefined`, or a `typeof` compared with a string. For example, `H[k] && H[k]()` and `const h = H[k]; if (!h) throw …; h()` both dispatch.
+- **Guards:** an `in` or `has` test guards a dispatch call. So does a found value that is only tested: the test of an `if`, a loop, or a conditional, the operand of `!`, the left side of `&&`, a comparison with `null` or `undefined`, or a `typeof` compared with a string. For example, `H[k] && H[k]()` and `const h = H[k]; if (!h) throw new Error('Missing handler'); h()` both dispatch.
 - **Values:** any other value read or test makes the table a value table.
 - **Membership:** a table with only membership tests is a membership table.
 
@@ -149,7 +149,7 @@ const rank = (c: Class) => CLASSES.indexOf(c);
 ## Above the Limit
 
 - An `||` chain longer than the `membership` limit is reported as a `Set` of the values with one `.has` call.
-- A bound array above the `membership` limit is reported as a `Set`. The autofix wraps the initializer in `new Set(…)` and renames each `.includes` to `.has`, keeping the quotes of a computed key such as `['includes']`. Both methods compare with `SameValueZero`, and no other name holds the literal, so the fix preserves behavior. It needs all of these:
+- A bound array above the `membership` limit is reported as a `Set`. The autofix wraps the initializer in `new Set(items)` and renames each `.includes` to `.has`, keeping the quotes of a computed key such as `['includes']`. Both methods compare with `SameValueZero`, and no other name holds the literal, so the fix preserves behavior. It needs all of these:
   - Every read is an `.includes` call.
   - The binding has no type annotation.
   - No local or imported value named `Set` shadows the global.

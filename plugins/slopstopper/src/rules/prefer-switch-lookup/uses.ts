@@ -337,7 +337,7 @@ function isComparedWithString(typeofExpression: ESTree.UnaryExpression) {
 
 /**
  * Whether a member is written, which a `switch` cannot replace: assigned, as a destructuring target too, the target of
- * a `for…in` or `for…of` loop, updated, or deleted.
+ * a `for (const key in object)` or `for (const item of items)` loop, updated, or deleted.
  */
 function isWritten(member: ESTree.MemberExpression) {
 	const wrapper = outermostWrapper(member);

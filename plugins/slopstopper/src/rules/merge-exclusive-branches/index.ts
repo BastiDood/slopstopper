@@ -25,7 +25,7 @@ type Reads = 'fixed' | 'members' | 'mutable';
 /**
  * Reports two adjacent `if` statements without `else` whose tests split on one condition: one test holds a condition
  * `C` (as the whole test or as a top-level `&&` operand), and the other holds its negation, `!C` or the inverse
- * equality comparison. The fix merges them into `if (C) { … } else …` when nothing can change `C` between the tests
+ * equality comparison. The fix merges them into `if (C) { a(); } else { b(); }` when nothing can change `C` between the tests
  * and both tests start with the split, so the merge evaluates the same operands. When the first `if` may change `C`, a
  * suggestion snapshots `C` into a `const` before merging.
  */
@@ -40,7 +40,7 @@ export const MERGE_EXCLUSIVE_BRANCHES = defineRule({
 		},
 		messages: {
 			exclusiveBranches:
-				'These `if` statements are mutually exclusive on `{{condition}}`. Merge them into one `if ({{condition}}) { … } else { … }` so the split reads as one decision.',
+				'These `if` statements are mutually exclusive on `{{condition}}`. Merge them into one `if ({{condition}}) { a(); } else { b(); }` so the split reads as one decision.',
 			exclusiveBranchesMayChange:
 				'These `if` statements look mutually exclusive on `{{condition}}`, but the first branch may change it. Snapshot the condition into a `const` and merge the branches. If the first branch is meant to change it, suppress this diagnostic.',
 			snapshotCondition:
@@ -237,7 +237,7 @@ function isInert(node: ESTree.Expression): boolean {
 }
 
 /**
- * The merged `if (<condition>) { … } else …` statement, with the branch that holds the condition first. Returns `null`
+ * The merged `if (<condition>) { a(); } else { b(); }` statement, with the branch that holds the condition first. Returns `null`
  * unless both tests start with the split, so that the merge skips no operand that the original tests evaluate before
  * it, or when a comment would be dropped. Comments between the statements stay before the `else`.
  */

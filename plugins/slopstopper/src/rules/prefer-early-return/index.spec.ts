@@ -94,7 +94,7 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 			output: 'function f(a, b) { return a === 1 && b ? y : x; }',
 			errors: [ternary('a !== 1 || !b')],
 		},
-		// A chain whose distribution would leave several `!(…)` keeps its test.
+		// A chain whose distribution would leave several `!(condition)` keeps its test.
 		{
 			code: 'function f() { if (!a || !b || !c || !d || x > y || z > w) return 1; return 2; }',
 			output: 'function f() { return !a || !b || !c || !d || x > y || z > w ? 1 : 2; }',

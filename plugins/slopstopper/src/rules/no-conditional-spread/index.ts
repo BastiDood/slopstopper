@@ -111,7 +111,7 @@ export const NO_CONDITIONAL_SPREAD = defineRule({
 		},
 		messages: {
 			temporaryLiteral:
-				'`...{{spread}}` allocates a literal only to copy it into {{receiver}}. Build the {{collection}} {{build}}, then {{insertion}} in `if ({{condition}}) { … }`{{rest}}.',
+				'`...{{spread}}` allocates a literal only to copy it into {{receiver}}. Build the {{collection}} {{build}}, then {{insertion}} in an `if ({{condition}})` block{{rest}}.',
 			emptyFallback:
 				'`...{{spread}}` allocates `{{placeholder}}` only to copy nothing when `{{value}}` is absent. Build the {{collection}} {{build}}, then {{insertion}} in an `if` that checks `{{value}}`{{rest}}.',
 			insertMembers:

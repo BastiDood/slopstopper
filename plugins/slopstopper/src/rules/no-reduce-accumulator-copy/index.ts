@@ -29,7 +29,7 @@ interface Reducer {
 
 /**
  * Reports a copy of the accumulator inside the callback of `.reduce` or `.reduceRight`, which copies a growing value on
- * every step and makes the reduction quadratic. Copies are `Object.assign({}, ..., acc, ...)`, `Array.from(acc)`, and
+ * every step and makes the reduction quadratic. Copies are `Object.assign({}, acc, patch)`, `Array.from(acc)`, and
  * `acc.concat`, `slice`, `toSpliced`, `toSorted`, `toReversed`, or `with` on an array accumulator: the initial value is
  * a known array (see `isKnownArrayExpression`), or the type checker resolves the method to the standard one of `Array`
  * or `ReadonlyArray`. The accumulator also matches through never-reassigned `const` aliases. Spreads are left to
@@ -47,7 +47,7 @@ export const NO_REDUCE_ACCUMULATOR_COPY = defineRule({
 			objectCopy:
 				'`{{call}}` copies the accumulator `{{accumulator}}` on every `.{{reducer}}` step. Assign the new properties onto `{{accumulator}}` itself and return it, starting from a fresh initial object.',
 			arrayMethodCopy:
-				'`{{call}}` copies the accumulator `{{accumulator}}` on every `.{{reducer}}` step. Call `{{accumulator}}.{{mutator}}(…)` instead and return `{{accumulator}}`, starting from a fresh initial array.',
+				'`{{call}}` copies the accumulator `{{accumulator}}` on every `.{{reducer}}` step. Call `{{accumulator}}.{{mutator}}(item)` instead and return `{{accumulator}}`, starting from a fresh initial array.',
 			withCopy:
 				'`{{call}}` copies the accumulator `{{accumulator}}` on every `.{{reducer}}` step. Assign `{{accumulator}}[index] = value` instead and return `{{accumulator}}`, starting from a fresh initial array.',
 			arrayCopy:

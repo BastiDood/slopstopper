@@ -28,19 +28,19 @@ const { length: size } = Object.keys(map);
 The fix applies when the read is the whole of one of these positions, so that the call runs exactly once and first in its statement:
 
 - The initializer of the only declarator of a `const` declaration without a type annotation. The fix destructures the result in place: `const x = f().y` becomes `const { y: x } = f()`, and `const y = f().y` becomes `const { y } = f()`.
-- The iterable of a `for…of` statement, the argument of a `return` or `throw` statement, or the test of an `if` statement. The fix declares `const { y } = f();` on its own line before the statement, at its indentation, and replaces the read with `y`. The statement must sit directly in a block or the program, so not in a `switch` case, a label, an `else if`, or a braceless body. The name must not be a reserved word, must not resolve in the scope that the declaration joins or in the statement's own scope, such as a `for…of` variable, and must not name a global that code in that scope reads. Two fixes in one pass never declare the same name in one scope.
+- The iterable of a `for (const item of items)` statement, the argument of a `return` or `throw` statement, or the test of an `if` statement. The fix declares `const { y } = f();` on its own line before the statement, at its indentation, and replaces the read with `y`. The statement must sit directly in a block or the program, so not in a `switch` case, a label, an `else if`, or a braceless body. The name must not be a reserved word, must not resolve in the scope that the declaration joins or in the statement's own scope, such as a `for (const item of items)` variable, and must not name a global that code in that scope reads. Two fixes in one pass never declare the same name in one scope.
 
 In both cases the field must have a static name that is an ASCII identifier, as in `.y` or `['y']`, and no comment may lie in the text that the fix drops. Destructuring reads the field once, through the same getter, and throws on `null` and `undefined` exactly like the read, so the fix preserves behavior.
 
 Everywhere else the rule reports without a fix, and the message names the refactor:
 
-- In a `while` or `do…while` condition, or the condition or update of a `for` loop, the call runs on every iteration: bind the result inside a `while (true)` loop body and `break` on the condition.
+- In a `while` or `do-while` condition, or the condition or update of a `for` loop, the call runs on every iteration: bind the result inside a `while (true)` loop body and `break` on the condition.
 - On the right side of `&&`, `||`, `??`, or their assignment forms such as `??=`, in a conditional branch, or in a default value, the call runs only sometimes: bind the result inside the branch where the call runs.
 - In an arrow function's expression body: turn the body into a block and bind the result there.
 - In an optional read, as in `f()?.x`: bind `f()` to a `const`, then check it for `undefined`.
 - Anywhere else, such as a private name, a computed key, a name clash, or a `let` declaration: bind `f()` to a `const` first.
 
-The message shows the call text with whitespace runs collapsed, cut to 40 characters with a trailing `…`.
+The message shows the call text with whitespace runs collapsed, cut to 40 characters including three trailing periods when truncated.
 
 ## Limitations
 

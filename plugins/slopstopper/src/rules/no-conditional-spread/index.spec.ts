@@ -119,7 +119,7 @@ OXLINT_RULE_TESTER.run('no-conditional-spread', NO_CONDITIONAL_SPREAD, {
 				{
 					// A declaration without a type annotation gets no suggestion.
 					...temporaryLiteral(OBJECT, {
-						spread: '(summary !== undefined ? { summary } : …',
+						spread: '(summary !== undefined ? { summary } ...',
 						condition: 'summary !== undefined',
 					}),
 					suggestions: [],
@@ -196,7 +196,7 @@ OXLINT_RULE_TESTER.run('no-conditional-spread', NO_CONDITIONAL_SPREAD, {
 			errors: [
 				{
 					...temporaryLiteral(OBJECT, {
-						spread: '(summary !== undefined ? { summary } : …',
+						spread: '(summary !== undefined ? { summary } ...',
 						condition: 'summary !== undefined',
 					}),
 					suggestions: [

@@ -2,7 +2,7 @@ import type { ESTree } from '@oxlint/plugins';
 
 import { propertyName } from '#ast/property-keys.ts';
 
-/** The longest source text that a message shows, including the `…` that ends a cut text. */
+/** The longest source text that a message shows, including the truncation marker. */
 const MAX_LABEL_LENGTH = 40;
 
 /**
@@ -14,14 +14,14 @@ const LABEL_HEAD_LENGTH = 4 * MAX_LABEL_LENGTH;
 
 const WHITESPACE_RUN_REGEX = /\s+/gu;
 
-/** A source text for a message: whitespace runs collapse to one space, and a longer text is cut to end in `…`. */
+/** A source text for a message: whitespace runs collapse to one space, and longer labels end in three periods. */
 export function messageLabel(text: string) {
 	const head = text.slice(0, LABEL_HEAD_LENGTH).replaceAll(WHITESPACE_RUN_REGEX, ' ');
 	const flat =
 		head.length > MAX_LABEL_LENGTH || text.length <= LABEL_HEAD_LENGTH
 			? head
 			: text.replaceAll(WHITESPACE_RUN_REGEX, ' ');
-	return flat.length > MAX_LABEL_LENGTH ? `${flat.slice(0, MAX_LABEL_LENGTH - 1)}…` : flat;
+	return flat.length > MAX_LABEL_LENGTH ? `${flat.slice(0, MAX_LABEL_LENGTH - 3)}...` : flat;
 }
 
 /**

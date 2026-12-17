@@ -26,7 +26,7 @@ type Registry = Record<string, { readonly payload: unknown }>;
 type Cache = Map<string, unknown>;
 
 function merge<T extends Record<string, unknown>>(target: T, source: Partial<T>) {
-	// ...
+	return Object.assign(target, source);
 }
 ```
 

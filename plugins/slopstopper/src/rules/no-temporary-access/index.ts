@@ -24,7 +24,7 @@ type Refactor =
  * Binding the result to a `const` gives it an explicit lifetime, so that code reuses the result instead of calling the
  * function again. A method call, such as `f().g()`, reads no field, and a field read that receives a method call, such
  * as `expect(x).not.toThrow()`, is allowed. The fix destructures the result when the read is
- * the whole initializer of a lone `const` declarator, and declares the destructuring before a `for…of`, `return`,
+ * the whole initializer of a lone `const` declarator, and declares the destructuring before a `for (const item of items)`, `return`,
  * `throw`, or `if` statement whose iterable, argument, or test is the whole read.
  */
 export const NO_TEMPORARY_ACCESS = defineRule({
@@ -113,7 +113,7 @@ function isReceiver(wrapper: ESTree.Expression) {
 /**
  * The edits that bind the call result, or `null` when no rewrite provably keeps the behavior. The read must spell out
  * a bindable name and hold no comment that the rewrite would drop. A lone `const` declarator destructures the result in
- * place. A `for…of`, `return`, `throw`, or `if` statement gets the destructuring on its own line before it, under a
+ * place. A `for (const item of items)`, `return`, `throw`, or `if` statement gets the destructuring on its own line before it, under a
  * name that it can claim (see `claimName`).
  */
 function rewriteOf(
@@ -185,7 +185,7 @@ function constTarget(node: ESTree.MemberExpression) {
 }
 
 /**
- * The statement before which the fix declares the result: a `for…of` statement whose iterable is the read, or a
+ * The statement before which the fix declares the result: a `for (const item of items)` statement whose iterable is the read, or a
  * `return`, `throw`, or `if` statement whose argument or test is the read. The statement must sit directly in a block
  * or program, so that the declaration runs right before it and nowhere else. A `switch` case does not count, because
  * its declarations belong to the whole `switch`.
@@ -201,7 +201,7 @@ function hoistingStatement(node: ESTree.MemberExpression) {
 		: null;
 }
 
-/** Whether a statement evaluates the read first and once: as a `for…of` iterable, or as an argument or `if` test. */
+/** Whether a statement evaluates the read first and once: as a `for (const item of items)` iterable, or as an argument or `if` test. */
 function isHoistingHead(statement: ESTree.Node, node: ESTree.MemberExpression) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these four statements can declare the result before them, so `default` covers the rest.
 	switch (statement.type) {
@@ -218,7 +218,7 @@ function isHoistingHead(statement: ESTree.Node, node: ESTree.MemberExpression) {
 
 /**
  * Claims a name for a declaration before a statement, in the scope that the declaration joins. Fails when the name
- * resolves in that scope or in the statement's own scope, such as a `for…of` variable, when code there reads a global
+ * resolves in that scope or in the statement's own scope, such as a `for (const item of items)` variable, when code there reads a global
  * of that name, or when another fix in the file already claims the name in that scope.
  */
 function claimName(

@@ -25,21 +25,21 @@ OXLINT_RULE_TESTER.run('no-render-scoped-table-schema', NO_RENDER_SCOPED_TABLE_S
 		{
 			code: `${IMPORTS} function Table() { const features = tableFeatures({}); return <DataTable features={features} />; }`,
 			...TSX,
-			errors: [render('tableFeatures(…)', 'Table')],
+			errors: [render('tableFeatures', 'Table')],
 		},
 		// An undeclared global counts, and a hook is an owner too.
 		{
 			code: 'const useTableSchema = () => { const helper = createColumnHelper(); return helper.columns([]); };',
 			errors: [
-				render('createColumnHelper(…)', 'useTableSchema'),
-				render('helper.columns(…)', 'useTableSchema'),
+				render('createColumnHelper', 'useTableSchema'),
+				render('helper.columns', 'useTableSchema'),
 			],
 		},
-		// The helper is found through a `const` alias, and the owner through a `memo(…)` wrapper, past a callback that is
+		// The helper is found through a `const` alias, and the owner through a `memo` wrapper, past a callback that is
 		// not a `useMemo` callback.
 		{
 			code: `${IMPORTS} const helper = createColumnHelper(); const alias = helper; const Table = memo(function () { const columns = useCallback(() => alias.columns([]), []); });`,
-			errors: [render('alias.columns(…)', 'Table')],
+			errors: [render('alias.columns', 'Table')],
 		},
 	],
 });
@@ -53,7 +53,7 @@ UNTYPED_RULE_TESTER.run(
 			{
 				code: `${IMPORTS} function Table() { const features = tableFeatures({}); return <DataTable features={features} />; }`,
 				filename: 'Table.tsx',
-				errors: [render('tableFeatures(…)', 'Table')],
+				errors: [render('tableFeatures', 'Table')],
 			},
 		],
 	},
@@ -72,7 +72,7 @@ SVELTE_RULE_TESTER.run('no-render-scoped-table-schema', eslintRule(NO_RENDER_SCO
 		{
 			code: `<script module lang="ts">${IMPORTS} const helper = createColumnHelper<Person>();</script>\n<script lang="ts">const columns = helper.columns([]); const table = createTable({ columns });</script>`,
 			filename: 'Table.svelte',
-			errors: [instance('helper.columns(…)')],
+			errors: [instance('helper.columns')],
 		},
 	],
 });

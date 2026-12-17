@@ -18,8 +18,8 @@ export function runsOnce({ identifier, from }: Reference, scope: Scope) {
 }
 
 /**
- * Whether `parent` is a loop that runs `child` on every iteration: any child except a `for` init or a `for…in` or
- * `for…of` iterable. Any other parent runs `child` at most once.
+ * Whether `parent` is a loop that runs `child` on every iteration: any child except a `for` init or a `for (const key in object)` or
+ * `for (const item of items)` iterable. Any other parent runs `child` at most once.
  */
 function repeats(parent: ESTree.Node, child: ESTree.Node) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only loops run a child more than once, so `default` covers the rest.

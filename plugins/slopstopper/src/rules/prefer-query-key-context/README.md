@@ -1,6 +1,6 @@
 # `slopstopper/prefer-query-key-context`
 
-Reports a value that the inline `queryFn` of a TanStack Query captures from its closure while the sibling `queryKey` holds it too. TanStack Query passes the key to `queryFn` in the query function context, so reading the value from there keeps the fetch in step with the cache entry that the key names. The rule checks every object literal with a `queryKey` property and a `queryFn` property whose value is an inline function, such as the options of `queryOptions`, `useQuery`, or Svelte's `createQuery(() => ({ ... }))`.
+Reports a value that the inline `queryFn` of a TanStack Query captures from its closure while the sibling `queryKey` holds it too. TanStack Query passes the key to `queryFn` in the query function context, so reading the value from there keeps the fetch in step with the cache entry that the key names. The rule checks every object literal with a `queryKey` property and a `queryFn` property whose value is an inline function, such as the options of `queryOptions`, `useQuery`, or Svelte's `createQuery(() => ({ queryKey, queryFn }))`.
 
 Inside `queryFn`, the rule looks at each value read that resolves outside of `queryFn` and reports it when it reads:
 

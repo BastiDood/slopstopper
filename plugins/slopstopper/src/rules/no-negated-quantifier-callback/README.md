@@ -6,7 +6,7 @@ Reports a `.some` or `.every` call whose callback returns a `!` negation, which 
 - `xs.some(x => !p)` becomes `!xs.every(x => p)`.
 - `!xs.some(x => !p)` becomes `xs.every(x => p)`, and `!xs.every(x => !p)` becomes `xs.some(x => p)`, which drops both negations.
 
-The callback is an arrow with an expression body, or a function or arrow whose block body is a single `return !…;`.
+The callback is an arrow with an expression body, or a function or arrow whose block body is a single `return !test(item);`.
 
 For `Array`, `ReadonlyArray`, tuples, typed arrays, and the iterator helpers, each rewrite is an exact identity: both forms visit the same elements, stop at the same element, and return a `boolean`. Both quantifiers read only the truthiness of the callback's result, so the `!` goes away without a `!!` in its place.
 
@@ -56,7 +56,7 @@ A user-defined `some` or `every` method can mean something else, so the rewrite 
 ## Limitations
 
 - A callback with a second or third parameter, such as the index or the array, a rest parameter, a `thisArg` argument, an `async` or generator callback, and a callback with a type predicate return type are not reported.
-- An optional call such as `xs?.some(…)` or `a?.xs.some(…)` is not reported, because a `!` outside the call would turn a short-circuited `undefined` into `true`.
+- An optional call such as `xs?.some(test)` or `a?.xs.some(test)` is not reported, because a `!` outside the call would turn a short-circuited `undefined` into `true`.
 - Only a callback that returns `!p` counts. `x => x !== y` and other negated comparisons do not.
-- A method name in brackets, such as `xs['some'](…)`, is not reported.
+- A method name in brackets, such as `xs['some'](test)`, is not reported.
 - When TypeScript infers a type predicate from the callback, `.every` narrows the receiver and the rewrite does not, so code that relies on that narrowing stops type-checking.

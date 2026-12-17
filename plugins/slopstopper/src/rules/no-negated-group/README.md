@@ -4,7 +4,7 @@ Reports a `!` applied to an `&&` or `||` group, as in `!(a && b)` or `!(a || b)`
 
 The rule leaves to `prefer-de-morgan` the `!(a && b)` that is the whole test of a ternary or of an `if` whose `else` is no `else if`, where `no-negated-condition` swaps the branches instead, and a negated `||` chain of `===` comparisons of one value against literals or constants, as in `!(x === 1 || x === 2)`, which `prefer-switch-lookup` extracts into a named function.
 
-The rule also leaves a group whose distribution would put more than one `!(…)` around its operands, as in `!(x instanceof A && 'k' in x)`. One `!(…)` around the group reads better. A nested group that stays negated counts as one.
+The rule also leaves a group whose distribution would put more than one `!(condition)` around its operands, as in `!(x instanceof A && 'k' in x)`. One `!(condition)` around the group reads better. A nested group that stays negated counts as one.
 
 ## Examples
 
@@ -35,7 +35,7 @@ if (!(a && b)) {
 // `prefer-switch-lookup` extracts the chain into a named function.
 const w = !(x === 1 || x === 2);
 
-// Distributing would leave two `!(…)`.
+// Distributing would leave two `!(condition)`.
 const u = !(x instanceof A && 'k' in x);
 ```
 
@@ -55,7 +55,7 @@ The rewrite keeps the operand order, so it evaluates the same operands and short
 
 ## Suggestions
 
-A comparison with `NaN` is always `false`, so `!(a > b)` and `a <= b` differ when an operand is `NaN` or converts to it, as `undefined` does. Without the proof above, the fix keeps `!(a > b)`, and a suggestion flips every relational comparison instead. Oxlint provides no type information, so there the flip is always a suggestion. When only the flips leave at most one `!(…)`, as in `!(a > b && a < k)` → `a <= b || a >= k`, the suggestion is the only rewrite. Apply it when no operand can be `NaN`. Otherwise, suppress the diagnostic.
+A comparison with `NaN` is always `false`, so `!(a > b)` and `a <= b` differ when an operand is `NaN` or converts to it, as `undefined` does. Without the proof above, the fix keeps `!(a > b)`, and a suggestion flips every relational comparison instead. Oxlint provides no type information, so there the flip is always a suggestion. When only the flips leave at most one `!(condition)`, as in `!(a > b && a < k)` → `a <= b || a >= k`, the suggestion is the only rewrite. Apply it when no operand can be `NaN`. Otherwise, suppress the diagnostic.
 
 ## Limitations
 

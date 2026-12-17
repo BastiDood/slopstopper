@@ -19,7 +19,7 @@ const COMPONENT_NAME_REGEX = /^[A-Z][\dA-Za-z]*$/u;
 const HOOK_NAME_REGEX = /^use[\dA-Z]/u;
 
 /**
- * Reports a TanStack Table schema, built by `tableFeatures(…)`, `createColumnHelper(…)`, or `helper.columns(…)`, inside
+ * Reports a TanStack Table schema, built by `tableFeatures`, `createColumnHelper`, or `helper.columns`, inside
  * a React component or hook or the instance `<script>` of a Svelte component, where it is rebuilt on every render or for
  * every instance. There is no rewrite: hoisting the schema moves code across scopes.
  */
@@ -79,7 +79,7 @@ export const NO_RENDER_SCOPED_TABLE_SCHEMA = defineRule({
 	},
 });
 
-/** Whether a call builds a part of the table schema: `tableFeatures(…)`, `createColumnHelper(…)`, or `.columns(…)` on a column helper. */
+/** Whether a call builds a part of the table schema: `tableFeatures`, `createColumnHelper`, or `.columns` on a column helper. */
 function isSchemaCall(sourceCode: SourceCode, call: ESTree.CallExpression) {
 	const name = methodName(call.callee);
 	if (name === null) {
@@ -94,7 +94,7 @@ function isSchemaCall(sourceCode: SourceCode, call: ESTree.CallExpression) {
 }
 
 /**
- * Whether an expression is a column helper: a `createColumnHelper(…)` call, or a `const` that one
+ * Whether an expression is a column helper: a `createColumnHelper` call, or a `const` that one
  * initializes, directly or through `const` aliases. `visited` holds the aliases already followed, so that a cycle of
  * aliases ends.
  */
@@ -126,9 +126,9 @@ function isLibraryCall(sourceCode: SourceCode, { callee }: ESTree.CallExpression
 	return variable === null || variable.defs.every(({ type }) => type === 'ImportBinding');
 }
 
-/** The callee of a call followed by `(…)`, for a message. */
+/** The callee shown in a diagnostic. */
 function callLabel(sourceCode: SourceCode, { callee }: ESTree.CallExpression) {
-	return `${messageLabel(sourceCode.getText(callee))}(…)`;
+	return messageLabel(sourceCode.getText(callee));
 }
 
 /**
@@ -146,7 +146,7 @@ function renderingOwner(node: ESTree.Node) {
 	return null;
 }
 
-/** Whether a function is the first argument of a `useMemo(…)` or `React.useMemo(…)` call. */
+/** Whether a function is the first argument of a `useMemo` or `React.useMemo` call. */
 function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	const { parent } = fn;
 	if (parent.type !== 'CallExpression' || parent.arguments[0] !== fn) return false;
@@ -158,7 +158,7 @@ function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 
 /**
  * The name that a function goes by: its own name, or the name of the variable that it initializes, directly or as an
- * argument of wrapper calls such as `memo(…)` and `forwardRef(…)`. Returns `null` when it has none.
+ * argument of wrapper calls such as `memo` and `forwardRef`. Returns `null` when it has none.
  */
 function functionName(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	if (fn.type !== 'ArrowFunctionExpression' && fn.id !== null) return fn.id.name;

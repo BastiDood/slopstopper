@@ -7,7 +7,7 @@ import { messageLabel } from '#ast/labels.ts';
 /** Matches a line feed or a carriage return. */
 const LINE_BREAK_REGEX = /[\n\r]/u;
 
-/** Matches a placeholder `${…}` with a non-empty body. */
+/** Matches a placeholder `${name}` with a non-empty body. */
 const PLACEHOLDER_REGEX = /\$\{[^}]+\}/u;
 
 /** Matches raw template text that a single-quoted string cannot keep: an escaped backtick, `$`, or `{`, or a `'`. */

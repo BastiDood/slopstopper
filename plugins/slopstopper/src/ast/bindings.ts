@@ -115,7 +115,7 @@ export function constReads(sourceCode: SourceCode, declarator: ESTree.VariableDe
 }
 
 /**
- * Whether a variable is exported: declared by an exported variable declaration, as in `export const x = …;`, or named
+ * Whether a variable is exported: declared by an exported variable declaration, as in `export const x = 1;`, or named
  * by `export { x }` or `export default x`. An exported function or class declaration is not detected.
  */
 export function isExportedVariable({ defs, references }: Variable) {

@@ -103,7 +103,7 @@ OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 		{
 			code: `${PRELUDE} const commands = (${VALUE} as Record<string, Command>) as object;`,
 			errors: [
-				assertion('object', `${VALUE} as Record<strin…`, [
+				assertion('object', `${VALUE} as Record<str...`, [
 					`${PRELUDE} const commands = (${VALUE} as Record<string, Command>) satisfies object;`,
 				]),
 			],

@@ -20,9 +20,7 @@ type Payload = { readonly id: string };
 type Box<T> = { readonly value: T };
 type Response = Box<unknown>;
 
-function parse(input: unknown): Payload {
-	// ...
-}
+declare function parse(input: unknown): Payload;
 ```
 
 ## No Autofix

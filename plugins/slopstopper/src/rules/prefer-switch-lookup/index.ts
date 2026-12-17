@@ -459,7 +459,7 @@ function includesMembers(uses: readonly TableUse[]) {
 }
 
 /**
- * Reports an array that should be a `Set`. The rewrite wraps the initializer in `new Set(…)` and renames every
+ * Reports an array that should be a `Set`. The rewrite wraps the initializer in `new Set(items)` and renames every
  * `.includes` to `.has`, which compares the same way (SameValueZero). It exists only when every read is an `.includes`
  * call, the binding has no type annotation, which would no longer fit, and `Set` names the global. It is an autofix
  * for an array that no other name holds, and a suggestion when the initializer can be a string or another name's
@@ -500,7 +500,7 @@ function reportSet(
 }
 
 /**
- * Wraps an array initializer in `new Set(…)` and renames each `.includes` to `.has`. A computed key such as
+ * Wraps an array initializer in `new Set(items)` and renames each `.includes` to `.has`. A computed key such as
  * `['includes']` keeps its quotes.
  */
 function setRewrite(

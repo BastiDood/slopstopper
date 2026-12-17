@@ -24,8 +24,8 @@ function load(): User {
 type Loader = () => Promise<User>;
 
 // `unknown` nested in a field stays visible to the caller.
-function fail(): { cause: unknown } {
-	// ...
+function fail(cause: unknown): { cause: unknown } {
+	return { cause };
 }
 ```
 

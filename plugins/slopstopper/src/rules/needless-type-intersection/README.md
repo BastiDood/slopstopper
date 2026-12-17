@@ -1,6 +1,6 @@
 # `slopstopper/needless-type-intersection`
 
-Reports a type alias of an intersection whose constituents are all object type literals or extendable type references. Declare an `interface ... extends` instead: interfaces report conflicting members instead of collapsing them to `never`, and the type checker caches them.
+Reports a type alias of an intersection whose constituents are all object type literals or extendable type references. Declare an interface with `extends`. Interfaces report conflicting members instead of collapsing them to `never`, and the type checker caches them.
 
 ## Examples
 

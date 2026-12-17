@@ -69,7 +69,7 @@ export const PREFER_EARLY_RETURN = defineRule({
 		},
 		messages: {
 			ternaryExit:
-				'`if ({{test}}) {{keyword}} …;` and the `{{keyword}}` after it choose one value. Write `{{keyword}} {{test}} ? … : …` instead.',
+				'`if ({{test}}) {{keyword}} a;` and the `{{keyword}}` after it choose one value. Write `{{keyword}} {{test}} ? a : b` instead.',
 			booleanReturn:
 				'`if ({{test}}) return {{literal}};` and the `return` after it form a boolean. Return an `{{operator}}` chain of the test and the other value instead.',
 			chainReturn:

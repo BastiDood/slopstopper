@@ -4,10 +4,10 @@ Reports an `&&` or `||` chain whose negated operands outnumber what De Morgan's 
 
 ## Positions
 
-A bare `!(...)` reads no better than the negated operands, so the rule reports only where another rule removes the outer `!` afterwards:
+A bare `!(a && b)` reads no better than the negated operands, so the rule reports only where another rule removes the outer `!` afterwards:
 
-- The whole test of an `if` with an `else` that is no `else if`. `no-negated-condition` then swaps the branches of `if (!(...)) {} else {}`.
-- The whole test of a ternary. `no-negated-condition` then swaps the branches of `!(...) ? a : b`.
+- The whole test of an `if` with an `else` that is no `else if`. `no-negated-condition` then swaps the branches of `if (!(a && b)) {} else {}`.
+- The whole test of a ternary. `no-negated-condition` then swaps the branches of `!(a && b) ? a : b`.
 - An `&&` chain of `!==` comparisons of one value against literals or constants, anywhere. Constants include local literal-valued `const` bindings, enum members, and literal properties of local `const` objects. With type information, imported or declared constants also qualify when their type is a single literal or enum member. The rewrite `x !== 1 && x !== 2` → `!(x === 1 || x === 2)` holds a positive chain that `prefer-switch-lookup` then extracts into a named function, as in `!isSmall(x)`.
 
 Guards without `else`, `if` tests followed by `else if`, loop conditions, values, returns, arguments, and chains nested in other chains are not reported. Parentheses around the whole test do not matter.
@@ -49,7 +49,7 @@ if (!a && !b) {
 
 ## Autofix
 
-The fix wraps the chain in `!(...)`, swaps `&&` and `||`, and negates each operand in place:
+The fix wraps the chain in `!(a && b)`, swaps `&&` and `||`, and negates each operand in place:
 
 - `!x` becomes `x`.
 - `!!x` cancels out and becomes the negation of `x`, so `!!y` becomes `!y` and `!!(a === b)` becomes `a !== b`.

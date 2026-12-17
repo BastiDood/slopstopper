@@ -61,7 +61,7 @@ export const NO_UNTYPED_EMPTY_INITIALIZER = defineRule({
 });
 
 /**
- * Reports a variable without an initializer or an annotation. The declarators in the head of a `for…in` or `for…of` loop
+ * Reports a variable without an initializer or an annotation. The declarators in the head of a `for (const key in object)` or `for (const item of items)` loop
  * take their values from the loop, and an ambient `declare` declaration has no value.
  */
 function checkUninitialized(context: Context, node: ESTree.VariableDeclarator) {
@@ -81,7 +81,7 @@ function checkUninitialized(context: Context, node: ESTree.VariableDeclarator) {
 
 function isLoopHead(declaration: ESTree.VariableDeclaration) {
 	const { parent } = declaration;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only `for…in` and `for…of` loops assign their head, so `default` covers the rest.
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only `for (const key in object)` and `for (const item of items)` loops assign their head, so `default` covers the rest.
 	switch (parent.type) {
 		case 'ForInStatement':
 		case 'ForOfStatement':

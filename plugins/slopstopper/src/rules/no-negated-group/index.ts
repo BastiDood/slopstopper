@@ -20,7 +20,7 @@ import { flipSuggestions } from '#ast/relational-flips.ts';
  * `!a || !b`. The rule leaves two forms to `prefer-de-morgan`, which produces them on purpose: the whole test of a
  * ternary or of an `if` whose `else` is no `else if`, where `no-negated-condition` swaps the branches instead, and a
  * negated `===` run of one discriminant, which `prefer-switch-lookup` extracts into a named function. It also leaves a
- * group whose distribution would put several `!(…)` around its operands (see `distributableGroup`).
+ * group whose distribution would put several `!(condition)` around its operands (see `distributableGroup`).
  *
  * The fix flips a relational comparison only where the type checker proves it free of `NaN` (see `provenForm`). A
  * suggestion flips every relational comparison (see `negatedForm`). It is the only rewrite when only those flips make
@@ -54,7 +54,7 @@ export const NO_NEGATED_GROUP = defineRule({
 				if (operator !== '!' || isSwappableTest(node)) return;
 				const group = deMorganChain(negation.isCaseComparand, argument);
 				if (group === null) return;
-				// Flipping every relational comparison leaves the fewest `!(…)`, and needs no type information.
+				// Flipping every relational comparison leaves the fewest `!(condition)`, and needs no type information.
 				const flippedWrappers = distributedWrappers(suggested, group);
 				if (flippedWrappers > 1) return;
 
@@ -74,7 +74,7 @@ export const NO_NEGATED_GROUP = defineRule({
 					return;
 				}
 
-				// The rewrite edits only the top-level operands, and an unproven relational one adds one `!(…)`. So equal counts leave the same text.
+				// The rewrite edits only the top-level operands, and an unproven relational one adds one `!(condition)`. So equal counts leave the same text.
 				const fixed =
 					fixedWrappers === flippedWrappers
 						? flipped

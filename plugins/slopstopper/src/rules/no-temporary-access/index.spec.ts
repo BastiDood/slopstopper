@@ -24,7 +24,7 @@ OXLINT_RULE_TESTER.run('no-temporary-access', NO_TEMPORARY_ACCESS, {
 			output: 'const { y: x } = f();',
 			errors: bind('f()'),
 		},
-		// A `for…of` iterable gets the destructuring on its own line before the loop.
+		// A `for (const item of items)` iterable gets the destructuring on its own line before the loop.
 		{
 			code: 'function g(thing: Thing) {\n\tfor (const ref of thing.references().reference) use(ref);\n}',
 			output: 'function g(thing: Thing) {\n\tconst { reference } = thing.references();\n\tfor (const ref of reference) use(ref);\n}',
@@ -75,7 +75,7 @@ OXLINT_RULE_TESTER.run('no-temporary-access', NO_TEMPORARY_ACCESS, {
 			errors: [
 				{
 					messageId: 'bindInArrowBody',
-					data: { call: 'compute(alpha, beta, gamma, delta, epsi…' },
+					data: { call: 'compute(alpha, beta, gamma, delta, ep...' },
 				},
 			],
 		},

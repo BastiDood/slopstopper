@@ -231,8 +231,8 @@ export function distributeNegation(
 
 /**
  * The chain that `no-negated-group` asks to distribute a `!` over, or `null` for any other expression. That is a chain
- * that `deMorganChain` accepts, whose distribution leaves at most one `!(…)` behind (see `distributedWrappers`). One
- * `!(…)` around the chain reads better than several around its operands, as in `!(a > b) || !(c in d)`.
+ * that `deMorganChain` accepts, whose distribution leaves at most one `!(condition)` behind (see `distributedWrappers`). One
+ * `!(condition)` around the chain reads better than several around its operands, as in `!(a > b) || !(c in d)`.
  */
 export function distributableGroup(negation: Negation, node: ESTree.Expression) {
 	const chain = deMorganChain(negation.isCaseComparand, node);
@@ -240,7 +240,7 @@ export function distributableGroup(negation: Negation, node: ESTree.Expression) 
 }
 
 /**
- * The number of `!(…)` that distributing a `!` over a chain leaves around its operands: one per operand that gets a
+ * The number of `!(condition)` that distributing a `!` over a chain leaves around its operands: one per operand that gets a
  * prefixed `!` and binds looser than `!` (see `negatedForm`). A nested chain leaves what its own distribution leaves,
  * or one when it stays a negated group (see `distributableGroup`).
  */
@@ -252,7 +252,7 @@ export function distributedWrappers(negation: Negation, chain: ESTree.LogicalExp
 	return wrappers;
 }
 
-/** The number of `!(…)` that `negate` or a nested distribution leaves around one operand (see `distributedWrappers`). */
+/** The number of `!(condition)` that `negate` or a nested distribution leaves around one operand (see `distributedWrappers`). */
 function operandWrappers(negation: Negation, operand: ESTree.Expression): number {
 	const form = negation.formOf(operand);
 	if (form.kind !== 'prefix') return 0;

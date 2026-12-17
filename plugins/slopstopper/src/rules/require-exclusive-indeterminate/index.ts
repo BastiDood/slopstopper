@@ -7,7 +7,7 @@ import { outermostWrapper } from '#ast/members.ts';
 import { propertyName } from '#ast/property-keys.ts';
 
 /**
- * Matches the nodes around the value of a Svelte `indeterminate={…}` attribute or `bind:indeterminate={…}` directive in
+ * Matches the nodes around the value of a Svelte `indeterminate={partial}` attribute or `bind:indeterminate={partial}` directive in
  * the AST of `svelte-eslint-parser`: the mustache tag of the attribute, the directive, and the getter and setter pair of
  * a function binding `bind:indeterminate={get, set}`. ESLint visits these before the value, so a list of them is
  * complete by the time a call in the value is visited.
@@ -158,7 +158,7 @@ function excludesFullSelection(
 	}
 }
 
-/** Whether an expression is the value of a JSX `indeterminate={…}` attribute or of an `indeterminate: …` property. */
+/** Whether an expression is the value of a JSX `indeterminate={partial}` attribute or of an `indeterminate: partial` property. */
 function isIndeterminateValue(value: ESTree.Expression) {
 	const { parent } = value;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only attributes and properties carry an indeterminate value, so `default` covers the rest.

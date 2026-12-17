@@ -11,7 +11,7 @@ OXLINT_RULE_TESTER.run('no-negated-group', NO_NEGATED_GROUP, {
 		'const v = !(x === 1 || x === 2);',
 		// `no-negated-condition` swaps the branches of an `if`-`else` instead.
 		'if (!(a && b)) {} else {}',
-		// Distributing would leave two `!(…)`, which read worse than the one around the group.
+		// Distributing would leave two `!(condition)`, which read worse than the one around the group.
 		"const v = !(x instanceof A && 'k' in x);",
 	],
 	invalid: [
@@ -46,13 +46,13 @@ OXLINT_RULE_TESTER.run('no-negated-group', NO_NEGATED_GROUP, {
 			output: 'const v = !(a > b) || !c;',
 			errors: flipping('const v = a <= b || !c;'),
 		},
-		// Only the flips leave at most one `!(…)`, so the suggestion is the only rewrite.
+		// Only the flips leave at most one `!(condition)`, so the suggestion is the only rewrite.
 		{
 			code: 'const v = !(a > b && a < k);',
 			output: null,
 			errors: flipping('const v = a <= b || a >= k;'),
 		},
-		// A nested group that stays negated counts as one `!(…)`.
+		// A nested group that stays negated counts as one `!(condition)`.
 		{
 			code: 'if (!(a && (b instanceof C || d instanceof E))) {}',
 			output: 'if (!a || !(b instanceof C || d instanceof E)) {}',

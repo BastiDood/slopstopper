@@ -1,8 +1,8 @@
 # `slopstopper/no-render-scoped-table-schema`
 
-Reports a TanStack Table v9 call that builds the table schema on every render: `tableFeatures(…)`, `createColumnHelper(…)`, or `helper.columns(…)` on a column helper. The features, the column helper, and the columns are static, so build them once at module scope and pass them to the table. A column helper is a `createColumnHelper(…)` call or a never-reassigned `const` that it initializes, directly or through `const` aliases. `tableFeatures` and `createColumnHelper` count when they are imported or undeclared, not when a local binding shadows them.
+Reports a TanStack Table v9 call that builds the table schema on every render: `tableFeatures`, `createColumnHelper`, or `helper.columns` on a column helper. The features, the column helper, and the columns are static, so build them once at module scope and pass them to the table. A column helper is a `createColumnHelper` call or a never-reassigned `const` that it initializes, directly or through `const` aliases. `tableFeatures` and `createColumnHelper` count when they are imported or undeclared, not when a local binding shadows them.
 
-In a Svelte component, a call in the instance `<script>` is reported, and a call in the module script, `<script module>` or the legacy `<script context="module">`, is not. In any other file, a call inside a function named like a React component (`Table`) or hook (`useColumns`) is reported, unless a `useMemo` or `React.useMemo` callback between them holds the call. The function goes by its own name or by the variable that it initializes, through wrapper calls such as `memo(…)` and `forwardRef(…)`.
+In a Svelte component, a call in the instance `<script>` is reported, and a call in the module script, `<script module>` or the legacy `<script context="module">`, is not. In any other file, a call inside a function named like a React component (`Table`) or hook (`useColumns`) is reported, unless a `useMemo` or `React.useMemo` callback between them holds the call. The function goes by its own name or by the variable that it initializes, through wrapper calls such as `memo` and `forwardRef`.
 
 ## Examples
 
