@@ -4,6 +4,7 @@ import { PREFER_SWITCH } from './index.ts';
 
 OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 	valid: [
+		'function f(x) { if (x === 1 && ready()) return; if (x === 1 || x === 2) emit(); }',
 		// Too few cases: an `if` inside an `else` block does not continue the chain.
 		'if (x === 1) {} else { if (x === 2) {} }',
 		// Tests that do not compare one discriminant with `===`.
@@ -16,8 +17,10 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		'if (a.b === 1) {} else if (a.c === 2) {}',
 		// An unlabeled `break` would target the new `switch`.
 		'while (true) { if (x === 1) {} else if (x === 2) { if (y) break; } }',
-		// A sequence continues only past a consequent that always exits.
-		'function f() { if (x === 1) g(); if (x === 2) return; }',
+		// An independent sibling's `else` can also run after the preceding case.
+		'function f(x: number) { if (x === 1) a(); if (x === 2) b(); else c(); }',
+		// An independent case must remain separate when one of its alternatives can match an earlier case.
+		'function f(x: number) { if (x === -0) a(); if (x === 0 || x === 1) b(); }',
 		// A split on one value belongs to `merge-exclusive-branches`.
 		'function f() { if (x === 1) return; if (x !== 1) return; g(); }',
 		'function f() { if (x === 1 && p) return; if (x !== 1) return; g(); }',
@@ -25,6 +28,81 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		"if (x === 'a') {} else if (x === `a`) {}",
 	],
 	invalid: [
+		{
+			code: lines(
+				'export function collect(decision: string) {',
+				"\tif (decision === 'failed') failed.push(item);",
+				"\tif (decision === 'unresolved') unresolved.push(item);",
+				'}',
+			),
+			output: lines(
+				'export function collect(decision: string) {',
+				'\tswitch (decision) {',
+				"\t\tcase 'failed':",
+				'\t\t\tfailed.push(item);',
+				'\t\t\tbreak;',
+				"\t\tcase 'unresolved':",
+				'\t\t\tunresolved.push(item);',
+				'\t}',
+				'}',
+			),
+			errors: on('decision'),
+		},
+		{
+			code: lines(
+				'export function f(x: number) {',
+				'\tif (x === 1 || x === 2) a();',
+				'\tif (x === 3 && ready()) return;',
+				'\tif (x === 4) b();',
+				'\tif (x !== 4) c();',
+				'}',
+			),
+			output: lines(
+				'export function f(x: number) {',
+				'\tswitch (x) {',
+				'\t\tcase 1:',
+				'\t\tcase 2:',
+				'\t\t\ta();',
+				'\t\t\tbreak;',
+				'\t\tcase 3:',
+				'\t\t\tif (ready()) return;',
+				'\t\t\tbreak;',
+				'\t\tcase 4:',
+				'\t\t\tb();',
+				'\t}',
+				'\tif (x !== 4) c();',
+				'}',
+			),
+			errors: on('x'),
+		},
+		{
+			code: 'function f(x: number) { if (x === 1) x = 2; if (x === 2) b(); }',
+			output: null,
+			errors: checkCases('x'),
+		},
+		{
+			code: 'function f(node: Node) { if (node.type === 1) a(); if (node.type === 2) b(); }',
+			output: null,
+			errors: checkCases('node.type'),
+		},
+		{
+			code: 'export function f(x: number) { if (x === 1) eval("x = 2"); if (x === 2) b(); }',
+			output: null,
+			errors: checkCases('x'),
+		},
+		{
+			code: 'export function f(x: number) { if (x === 1) write(`a\nb`); if (x === 2) b(); }',
+			output: null,
+			errors: on('x'),
+		},
+		{
+			code: 'const ONE = 1; enum Kind { Two = 2 } export function f(x: number) { if (x === ONE) a(); if (x === Kind.Two) b(); }',
+			output: null,
+			errors: checkCases(
+				'x',
+				'const ONE = 1; enum Kind { Two = 2 } export function f(x: number) { switch (x) {\n\tcase ONE:\n\t\ta();\n\t\tbreak;\n\tcase Kind.Two:\n\t\tb();\n} }',
+			),
+		},
 		// A global may change between the tests, so the rewrite is a suggestion. `||` alternatives become stacked cases.
 		{
 			code: 'if (x === 1 || x === 2) {} else if (x === 3) {}',
@@ -333,7 +411,20 @@ function on(discriminant: string) {
 }
 
 function mayChange(discriminant: string, output?: string) {
-	const error = { messageId: 'preferSwitchMayChange', data: { discriminant } };
+	return suggestion('preferSwitchMayChange', { discriminant, output });
+}
+
+function checkCases(discriminant: string, output?: string) {
+	return suggestion('preferSwitchCheckCases', { discriminant, output });
+}
+
+interface ExpectedSuggestion {
+	discriminant: string;
+	output: string | undefined;
+}
+
+function suggestion(messageId: string, { discriminant, output }: ExpectedSuggestion) {
+	const error = { messageId, data: { discriminant } };
 	return typeof output === 'undefined'
 		? [error]
 		: [

@@ -8,7 +8,8 @@ import {
 
 import { assertDefined } from '#assert.ts';
 import { isBound } from '#ast/bindings.ts';
-import { alwaysExits } from '#ast/decisions.ts';
+import { caseComparandsOf } from '#ast/case-comparand.ts';
+import { alwaysExits, switchMembers } from '#ast/decisions.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { indentation } from '#ast/layout.ts';
@@ -101,16 +102,22 @@ function checkList(
 	{ negation, services }: FileContext,
 	statements: readonly ESTree.Statement[],
 ) {
+	let owned: Set<ESTree.IfStatement> | null = null;
 	for (const [index, statement] of statements.entries()) {
 		if (statement.type !== 'IfStatement' || statement.alternate !== null) continue;
 		const tail = statements.slice(index + 1);
 		const pair = exitPairOf(statement, tail);
-		if (pair !== null) {
-			reportPair(context, negation, pair);
-			continue;
+		const split = pair === null ? splitOf(services, statement, tail) : null;
+		if (pair === null && split === null) continue;
+		if (
+			statements[index - 1]?.type === 'IfStatement' ||
+			statements[index + 1]?.type === 'IfStatement'
+		) {
+			owned ??= switchMembers(statements, caseComparandsOf(context.sourceCode));
+			if (owned.has(statement)) continue;
 		}
-		const split = splitOf(services, statement, tail);
-		if (split !== null) reportSplit(context, negation, split);
+		if (pair !== null) reportPair(context, negation, pair);
+		else if (split !== null) reportSplit(context, negation, split);
 	}
 }
 

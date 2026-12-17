@@ -1,4 +1,4 @@
-import type { ESTree, Range, SourceCode } from '@oxlint/plugins';
+import type { Comment, ESTree, Range, SourceCode, Token } from '@oxlint/plugins';
 
 import { assertDefined } from '#assert.ts';
 import { alwaysExits, type SwitchBranch, type SwitchDecision } from '#ast/decisions.ts';
@@ -62,6 +62,12 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 		ending.kind === 'guard' ? statements.at(-1) : statements[lastIndex],
 	);
 	if (isElseIf && lastIndex !== firstIndex) return null;
+	if (decision.hasIndependentBranches) {
+		for (let index = firstIndex; index <= lastIndex; ++index) {
+			const statement = assertDefined(statements[index]);
+			if (sourceCode.getFirstToken(statement, isMultilineText) !== null) return null;
+		}
+	}
 
 	const indent = indentation(sourceCode, isElseIf ? head : top);
 	const layout = {
@@ -123,6 +129,19 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 		range,
 		text: isElseIf ? `{\n${baseIndent}${text}\n${indent}}` : text,
 	} satisfies Rewrite;
+}
+
+/** Text that carries its own line indentation as part of its runtime value. */
+function isMultilineText({ type, loc }: Token | Comment) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only tokens that hold indentation can have a value that the rewrite would change.
+	switch (type) {
+		case 'String':
+		case 'Template':
+		case 'JSXText':
+			return loc.start.line !== loc.end.line;
+		default:
+			return false;
+	}
 }
 
 /** The text of one clause: its labels, its body, and a `break` unless the body always exits or the clause is the last one. */

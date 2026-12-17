@@ -5,6 +5,7 @@ import { PREFER_EARLY_RETURN } from './index.ts';
 
 OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 	valid: [
+		'function f(x) { if (x === 1) log(); if (x === 2) return 2; return 0; }',
 		// Another statement before the second `return` is no pair.
 		'function f(c) { if (c) return a; log(); return b; }',
 		// An `else` is left to `no-else-return` and `unicorn/prefer-ternary`.

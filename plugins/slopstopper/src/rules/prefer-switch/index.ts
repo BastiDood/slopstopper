@@ -1,7 +1,7 @@
-import { type Context, defineRule, type ESTree } from '@oxlint/plugins';
+import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
-import { isUnwritten } from '#ast/bindings.ts';
-import { caseComparandsOf } from '#ast/case-comparand.ts';
+import { isUnwritten, resolvedVariable } from '#ast/bindings.ts';
+import { caseComparandsOf, isCaseLiteral } from '#ast/case-comparand.ts';
 import { decisionVisitor, type SwitchDecision } from '#ast/decisions.ts';
 import { unwrap } from '#ast/discriminant.ts';
 
@@ -11,7 +11,8 @@ import { switchRewrite } from './rewrite.ts';
  * Reports the equality decisions of two or more distinct case values (see `decisionVisitor`), which read better as a
  * switch statement. Decisions whose branches contain an unlabeled `break` are skipped because the `break` would target
  * the new switch statement instead of the enclosing loop. The rewrite (see `switchRewrite`) is a fix when nothing can
- * change the discriminant between the tests, and a suggestion otherwise.
+ * change the discriminant between the tests. Decisions that join independently executing branches require a stable
+ * local binding and offer no rewrite if the binding may change.
  */
 export const PREFER_SWITCH = defineRule({
 	meta: {
@@ -29,6 +30,8 @@ export const PREFER_SWITCH = defineRule({
 				'Use a `switch` on `{{discriminant}}` instead of this `if` chain, but `{{discriminant}}` may change before a later test reads it. Rewrite the chain if it cannot; otherwise suppress this diagnostic.',
 			preferSwitchConditionalElse:
 				'Use a `switch` on `{{discriminant}}` instead of this `if` chain. The final `else` must also run when the extra condition of a case fails, so restructure the chain by hand.',
+			preferSwitchCheckCases:
+				'Use a `switch` on `{{discriminant}}` if its value stays the same and the cases have distinct, stable values.',
 			rewriteAsSwitch: 'Rewrite the chain as a `switch` on `{{discriminant}}`.',
 		},
 		schema: [],
@@ -36,6 +39,7 @@ export const PREFER_SWITCH = defineRule({
 	create(context) {
 		const breaking = new Set<ESTree.Node>();
 		const chains: SwitchDecision[] = [];
+		let hasDynamicScope = false;
 
 		return {
 			...decisionVisitor(caseComparandsOf(context.sourceCode), decision => {
@@ -44,10 +48,18 @@ export const PREFER_SWITCH = defineRule({
 			BreakStatement(node) {
 				if (node.label === null) addBreakingIfs(breaking, node);
 			},
+			CallExpression({ callee }) {
+				if (callee.type === 'Super') return;
+				const target = unwrap(callee);
+				if (target.type === 'Identifier' && target.name === 'eval') hasDynamicScope = true;
+			},
+			WithStatement() {
+				hasDynamicScope = true;
+			},
 			'Program:exit'() {
 				for (const decision of chains) {
 					const hasBreak = decision.members.some(member => breaking.has(member));
-					if (!hasBreak) reportDecision(context, decision);
+					if (!hasBreak) reportDecision(context, decision, hasDynamicScope);
 				}
 			},
 		};
@@ -55,12 +67,11 @@ export const PREFER_SWITCH = defineRule({
 });
 
 /**
- * Reports a decision with its rewrite: a fix when the discriminant is stable (see `isStable`) and no consequent runs
- * between two tests, and a suggestion for a discriminant that may change or a complement, whose case body runs before
- * the complement's test. A final `else` after a case with an extra condition gets no rewrite, because the `else` would
- * have to run in that case too.
+ * Reports a decision with its rewrite: a fix when the discriminant is stable, and a suggestion for a discriminant
+ * that may change in an `else if` or early-exit chain, or for a complement. A final `else` after a case with an extra
+ * condition gets no rewrite, because the `else` would have to run in that case too.
  */
-function reportDecision(context: Context, decision: SwitchDecision) {
+function reportDecision(context: Context, decision: SwitchDecision, hasDynamicScope: boolean) {
 	const { sourceCode } = context;
 	const { head, ending, branches } = decision;
 	const discriminant = sourceCode.getText(decision.discriminant);
@@ -71,9 +82,22 @@ function reportDecision(context: Context, decision: SwitchDecision) {
 		return;
 	}
 
-	const rewrite = switchRewrite(sourceCode, decision);
+	const stable = decision.hasIndependentBranches
+		? decision.hasPlainDiscriminant &&
+			!hasDynamicScope &&
+			isStableLocal(sourceCode, decision.discriminant)
+		: isStable(sourceCode, decision.discriminant);
+	const rewrite =
+		decision.hasIndependentBranches && !stable ? null : switchRewrite(sourceCode, decision);
 
-	if (ending.kind !== 'complement' && isStable(context, decision.discriminant)) {
+	if (
+		ending.kind !== 'complement' &&
+		stable &&
+		(!decision.hasIndependentBranches ||
+			branches.every(({ comparands }) =>
+				comparands.every(comparand => isCaseLiteral(comparand)),
+			))
+	) {
 		context.report({
 			loc,
 			messageId: 'preferSwitch',
@@ -85,7 +109,9 @@ function reportDecision(context: Context, decision: SwitchDecision) {
 	}
 	context.report({
 		loc,
-		messageId: 'preferSwitchMayChange',
+		messageId: decision.hasIndependentBranches
+			? 'preferSwitchCheckCases'
+			: 'preferSwitchMayChange',
 		data: { discriminant },
 		suggest:
 			rewrite === null
@@ -104,9 +130,22 @@ function reportDecision(context: Context, decision: SwitchDecision) {
  * Whether the discriminant cannot change between the tests: a variable that is never reassigned, `this`, or a member
  * chain with static keys. A getter can still return a different value each time.
  */
-function isStable({ sourceCode }: Context, discriminant: ESTree.Expression) {
+function isStable(sourceCode: SourceCode, discriminant: ESTree.Expression) {
 	const target = unwrap(discriminant);
 	return target.type !== 'Identifier' || isUnwritten(sourceCode, target);
+}
+
+/** Whether a lexical local cannot be written, including through a sloppy function's mapped `arguments`. */
+function isStableLocal(sourceCode: SourceCode, discriminant: ESTree.Expression) {
+	const target = unwrap(discriminant);
+	if (target.type !== 'Identifier') return false;
+	const variable = resolvedVariable(sourceCode, target);
+	return (
+		variable !== null &&
+		variable.scope.type !== 'global' &&
+		(variable.scope.isStrict || variable.defs.every(({ type }) => type !== 'Parameter')) &&
+		isUnwritten(sourceCode, target)
+	);
 }
 
 /**

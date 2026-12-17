@@ -27,6 +27,8 @@ export interface SwitchDecision {
 	members: ESTree.IfStatement[];
 	discriminant: ESTree.Expression;
 	branches: SwitchBranch[];
+	hasIndependentBranches: boolean;
+	hasPlainDiscriminant: boolean;
 	ending: SwitchEnding;
 	statements: StatementList;
 	firstIndex: number;
@@ -106,10 +108,11 @@ interface Cases {
 	isCaseComparand: CaseComparand;
 	key: string | null;
 	discriminant: ESTree.Expression | null;
-	values: string[];
+	values: Set<string>;
 	count: number;
 	lastValue: string | null;
 	branches: SwitchBranch[];
+	hasPlainDiscriminant: boolean;
 	ending: SwitchEnding | null;
 }
 
@@ -149,16 +152,6 @@ export function decisionVisitor(
 	} satisfies Visitor;
 }
 
-/**
- * Splits a statement list into decisions, scanning it once in source order. Each `if` statement and each link of its
- * `else if` chain may start an equality decision; an `if` without `else` that starts none may pair with the next one
- * into a boolean split. A statement that a decision claims starts no other decision, so the decisions are disjoint.
- */
-function splitDecisions(walk: ListWalk) {
-	let index = 0;
-	while (index < walk.statements.length) index = splitAt(walk, index);
-}
-
 /** Whether a node holds a statement list (see `StatementList`). */
 export function holdsStatements(node: ESTree.Node) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the five statement-list holders matter, so `default` covers the rest.
@@ -172,6 +165,31 @@ export function holdsStatements(node: ESTree.Node) {
 		default:
 			return false;
 	}
+}
+
+/** The branches that already belong to a switch decision in this list. */
+export function switchMembers(statements: StatementList, isCaseComparand: CaseComparand) {
+	const owned = new Set<ESTree.IfStatement>();
+	splitDecisions({
+		statements,
+		isCaseComparand,
+		onDecision(decision) {
+			if (decision.kind === 'switch') {
+				for (const member of decision.members) owned.add(member);
+			}
+		},
+	});
+	return owned;
+}
+
+/**
+ * Splits a statement list into decisions, scanning it once in source order. Each `if` statement and each link of its
+ * `else if` chain may start an equality decision; an `if` without `else` that starts none may pair with the next one
+ * into a boolean split. A statement that a decision claims starts no other decision, so the decisions are disjoint.
+ */
+function splitDecisions(walk: ListWalk) {
+	let index = 0;
+	while (index < walk.statements.length) index = splitAt(walk, index);
 }
 
 /** Splits the decisions that start in the statement at `index`, and returns the index of the next statement to split. */
@@ -217,7 +235,8 @@ function splitAt(walk: ListWalk, index: number) {
 
 /**
  * The equality decision that starts at a chain link, or `null` when it compares fewer than two distinct case values.
- * A member continues through its `else if`, and, while every branch so far always exits, through the next statement.
+ * A member continues through its `else if`. It can continue through the next `if` statement when every branch so far
+ * exits or the cases name distinct comparands and the next statement has no `else`.
  * After the last case, the complement `x !== A` of that case, or a trailing guard (see `addDefault`), becomes `default`.
  * Also returns the last member and whether every member always exits.
  */
@@ -229,10 +248,11 @@ function switchAt(
 		isCaseComparand,
 		key: null,
 		discriminant: null,
-		values: [],
+		values: new Set<string>(),
 		count: 0,
 		lastValue: null,
 		branches: [],
+		hasPlainDiscriminant: true,
 		ending: null,
 	};
 
@@ -242,10 +262,12 @@ function switchAt(
 	let exits = headExits;
 	let lastIndex = index;
 	let isSibling = false;
+	let hasIndependentBranches = false;
 
 	while (true) {
+		const needsExclusiveCases = isSibling && !exits;
 		if (!addCases(cases, link)) {
-			if (isSibling && addDefault(cases, link, exits)) {
+			if (isSibling && exits && addDefault(cases, link, exits)) {
 				members.push(link);
 				lastIndex = index;
 			}
@@ -254,6 +276,7 @@ function switchAt(
 
 		members.push(link);
 		lastIndex = index;
+		hasIndependentBranches ||= needsExclusiveCases;
 
 		const exitsBefore = exits;
 		exits &&= alwaysExits(link.consequent);
@@ -266,16 +289,15 @@ function switchAt(
 		}
 
 		const next = statements[index + 1];
-		if (alternate !== null || !exitsBefore || next?.type !== 'IfStatement') break;
-		++index;
-		if (!exits) {
-			if (addDefault(cases, next, exits)) {
-				members.push(next);
-				lastIndex = index;
-			}
+		if (alternate !== null || next?.type !== 'IfStatement') break;
+		if (!exits && exitsBefore && addDefault(cases, next, exits)) {
+			members.push(next);
+			lastIndex = index + 1;
 			break;
 		}
+		if (!exits && (head !== statements[firstIndex] || next.alternate !== null)) break;
 
+		++index;
 		link = next;
 		isSibling = true;
 	}
@@ -289,6 +311,8 @@ function switchAt(
 		members,
 		discriminant: cases.discriminant,
 		branches: cases.branches,
+		hasIndependentBranches,
+		hasPlainDiscriminant: cases.hasPlainDiscriminant,
 		ending:
 			cases.ending ??
 			(last.alternate === null
@@ -304,6 +328,7 @@ function switchAt(
 /**
  * Adds the cases of a member's test to the decision when every `||` alternative compares the decision's discriminant
  * with `===` against a case comparand, or when the test is an `&&` chain whose leading operand is such a comparison.
+ * A repeated label could swallow a later branch when a case condition fails.
  * Returns `false`, adding nothing, when any alternative does not fit.
  *
  * A failed `<rest>` of `x === A && <rest>` leaves the decision like a `break` from `case A` does: no later test of the
@@ -315,13 +340,20 @@ function addCases(cases: Cases, member: ESTree.IfStatement) {
 	const comparisons =
 		condition === null ? logicalOperands(test, '||') : [leadingOperand(condition, '&&')];
 
-	const sides: CaseSide[] = [];
+	const sides: (CaseSide & { value: string | null })[] = [];
 	let { key } = cases;
 	for (const comparison of comparisons) {
 		const side = caseSide(cases.isCaseComparand, '===', comparison);
 		if (side === null || (key !== null && side.key !== key)) return false;
 		({ key } = side);
-		sides.push(side);
+		const value = operandKey(side.comparand);
+		if (
+			value !== null &&
+			(cases.values.has(value) || sides.some(added => added.value === value))
+		) {
+			return false;
+		}
+		sides.push({ ...side, value });
 	}
 
 	cases.key = key;
@@ -329,7 +361,8 @@ function addCases(cases: Cases, member: ESTree.IfStatement) {
 	let value: string | null = null;
 	for (const side of sides) {
 		cases.discriminant ??= side.node;
-		value = operandKey(side.comparand);
+		cases.hasPlainDiscriminant &&= side.node.type === 'Identifier';
+		({ value } = side);
 		addValue(cases, value);
 		comparands.push(side.comparand);
 	}
@@ -368,37 +401,17 @@ function addDefault(cases: Cases, statement: ESTree.IfStatement, exits: boolean)
 	const guard = leadingOperand(test, '||');
 	const side = guard === test ? complement : caseSide(cases.isCaseComparand, '!==', guard);
 	if (side === null || side.key !== cases.key) return false;
-	addValue(cases, operandKey(side.comparand));
+	const value = operandKey(side.comparand);
+	if (value !== null && cases.values.has(value)) return false;
+	addValue(cases, value);
 	cases.ending = { kind: 'guard', guard: statement, comparand: side.comparand };
 	return true;
 }
 
-/** Counts a case value unless an earlier case names it. An unknown value always counts. */
+/** Records an accepted case. Unknown values count without a structural key. */
 function addValue(cases: Cases, value: string | null) {
-	if (value !== null && cases.values.includes(value)) return;
 	++cases.count;
-	if (value !== null) cases.values.push(value);
-}
-
-/**
- * Whether a statement always exits: a `return`, `throw`, `continue`, or `break`, alone or as the last statement of a
- * block. An unlabeled `break` counts too; `prefer-switch` skips decisions that hold one.
- */
-export function alwaysExits(statement: ESTree.Directive | ESTree.Statement): boolean {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only exits and blocks matter, so `default` covers the rest.
-	switch (statement.type) {
-		case 'ReturnStatement':
-		case 'ThrowStatement':
-		case 'ContinueStatement':
-		case 'BreakStatement':
-			return true;
-		case 'BlockStatement': {
-			const last = statement.body.at(-1);
-			return typeof last !== 'undefined' && alwaysExits(last);
-		}
-		default:
-			return false;
-	}
+	if (value !== null) cases.values.add(value);
 }
 
 /**
@@ -513,5 +526,26 @@ function operandKey(node: ESTree.Expression) {
 			return target.name;
 		default:
 			return referenceKey(target);
+	}
+}
+
+/**
+ * Whether a statement always exits: a `return`, `throw`, `continue`, or `break`, alone or as the last statement of a
+ * block. An unlabeled `break` counts too; `prefer-switch` skips decisions that hold one.
+ */
+export function alwaysExits(statement: ESTree.Directive | ESTree.Statement): boolean {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only exits and blocks matter, so `default` covers the rest.
+	switch (statement.type) {
+		case 'ReturnStatement':
+		case 'ThrowStatement':
+		case 'ContinueStatement':
+		case 'BreakStatement':
+			return true;
+		case 'BlockStatement': {
+			const last = statement.body.at(-1);
+			return typeof last !== 'undefined' && alwaysExits(last);
+		}
+		default:
+			return false;
 	}
 }
