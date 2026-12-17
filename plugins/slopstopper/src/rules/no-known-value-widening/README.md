@@ -61,7 +61,7 @@ if (typeof summary !== 'undefined') update.summary = summary;
 A variable annotation gets two pieces of advice:
 
 - `satisfies` keeps the exact type of the value.
-- A named interface keeps the annotation for code that assigns more members later, as the rewrite of [`no-conditional-spread`](../no-conditional-spread/README.md) does.
+- A named interface keeps the annotation for code that assigns more members later, as the rewrite of `no-conditional-spread` does.
 
 ## Suggestion
 

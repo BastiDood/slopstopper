@@ -1,6 +1,6 @@
 # `slopstopper/merge-exclusive-branches`
 
-Reports two adjacent `if` statements without `else` whose tests cannot both be true because they split on one condition `C`. One test holds `C` and the other holds its negation, each as the whole test or as a top-level `&&` operand. A negation is `!C`, or `x !== A` for `x === A` and `x != A` for `x == A`. One `if (C) { … } else { … }` states the split as one decision. This rule owns every such split except one that completes a [`prefer-switch`](../prefer-switch/README.md) decision on two or more distinct values, as in `if (x === B) return; if (x === A) a(); if (x !== A) b();`.
+Reports two adjacent `if` statements without `else` whose tests cannot both be true because they split on one condition `C`. One test holds `C` and the other holds its negation, each as the whole test or as a top-level `&&` operand. A negation is `!C`, or `x !== A` for `x === A` and `x != A` for `x == A`. One `if (C) { a(); } else { b(); }` states the split as one decision. This rule owns every such split except one that completes a `prefer-switch` decision on two or more distinct values, as in `if (x === B) return; if (x === A) a(); if (x !== A) b();`.
 
 Conditions match structurally: identifiers, `this`, member chains with static keys, `undefined`, and literals. Calls never match, because they can return a different value each time.
 

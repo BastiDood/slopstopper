@@ -39,7 +39,7 @@ type Partial<T> = { [K in keyof T]?: T[K] };
 ## Ownership
 
 - An alias whose whole type is one literal, as in `type X = { a: 1 }`, is left to `typescript/consistent-type-definitions`.
-- An intersection that [`needless-type-intersection`](../needless-type-intersection/README.md) reports, as in `type X = Base & { a: 1 }`, is left to that rule.
+- An intersection that `needless-type-intersection` reports, as in `type X = Base & { a: 1 }`, is left to that rule.
 
 ## Limitations
 

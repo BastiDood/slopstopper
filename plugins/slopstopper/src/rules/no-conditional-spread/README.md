@@ -13,7 +13,7 @@ Each of these builds a literal, copies its members into the receiver, and throws
 
 These are left to other rules or not reported:
 
-- An `&&` before a literal and an `||` fallback, as in `{ ...(c && { v }) }` or `[...(xs || [])]`, are left to [`no-non-boolean-logical`](../no-non-boolean-logical/README.md). It allows `&&` and `||` only between booleans.
+- An `&&` before a literal and an `||` fallback, as in `{ ...(c && { v }) }` or `[...(xs || [])]`, are left to `no-non-boolean-logical`. It allows `&&` and `||` only between booleans.
 - A fallback to `{}` written at an object spread, as in `{ ...(maybe ?? {}) }`, is left to `unicorn/no-useless-fallback-in-spread`. Its autofix spreads the value directly, as in `{ ...maybe }`.
 - A spread of an existing value allocates nothing and is not reported, as in `{ ...(c ? extra : null) }`.
 - A conditional that is not spread, as in `const o = c ? { v } : {}`, is not reported. It allocates only the value it picks.
@@ -107,7 +107,7 @@ These get no suggestion:
 - A placeholder that comes through a `const`. The rewrite would leave that `const` unread.
 - With type information, a computed key that is not a literal, as in `[key]: value`. The check cannot tell whether the declared type lets an assignment write it.
 
-Under an anonymous object type, a mapped type, or a `Record` with a broad key, the rewritten literal draws [`no-known-value-widening`](../no-known-value-widening/README.md). Annotate the declaration with a named interface instead.
+Under an anonymous object type, a mapped type, or a `Record` with a broad key, the rewritten literal draws `no-known-value-widening`. Annotate the declaration with a named interface instead.
 
 With type information, each inserted key must be one that the declared type lets an assignment write. That is a property without a `readonly` modifier, or an index signature that is not read-only. That also refuses a key that the type lacks.
 
@@ -127,7 +127,7 @@ The public type checker API also hides some types from the check:
 
 A key that only some members of a union declare, as in `A | B` where only `A` has `y`, also gets no suggestion. So does a key whose type differs between the members. The declaration narrows the variable to one member. The check reads the whole union.
 
-A negated test can turn a `!==` run into a `===` run. So `k !== 1 && k !== 2 && open ? {} : { v }` gives `if (k === 1 || k === 2 || !open)`, which [`prefer-switch-lookup`](../prefer-switch-lookup/README.md) reports. Every form of that negation draws some report. Extract the run into a named function first.
+A negated test can turn a `!==` run into a `===` run. So `k !== 1 && k !== 2 && open ? {} : { v }` gives `if (k === 1 || k === 2 || !open)`, which `prefer-switch-lookup` reports. Every form of that negation draws some report. Extract the run into a named function first.
 
 The rewrite is a suggestion, not a fix:
 

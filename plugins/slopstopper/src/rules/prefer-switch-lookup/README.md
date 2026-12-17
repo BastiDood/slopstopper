@@ -196,7 +196,7 @@ With `typescript-eslint` type information, a comparand also counts when its type
 
 ## Negated Chains
 
-The rule does not report `c !== 'a' && c !== 'e'`. [`prefer-de-morgan`](../prefer-de-morgan/README.md) first rewrites it to `!(c === 'a' || c === 'e')`, and this rule then reports the positive chain inside, which becomes `!isVowel(c)`.
+The rule does not report `c !== 'a' && c !== 'e'`. `prefer-de-morgan` first rewrites it to `!(c === 'a' || c === 'e')`, and this rule then reports the positive chain inside, which becomes `!isVowel(c)`.
 
 ## Benchmark
 
@@ -304,8 +304,8 @@ A project whose lookups mostly reuse runtime strings, or whose keys share long p
 - Without type information, imported constants never count as case comparands. A `let` variable counts only through the type tier, when its type is a single literal type.
 - Only the `Set` rewrite has a fix. A `switch` needs a function name and a place, which the rule cannot choose.
 - Only `===` counts in a chain. `==` comparisons and `&&` chains are not reported.
-- The compared value of a chain must be an identifier, `this`, `super.name`, or a member chain with static keys, as in [`prefer-switch`](../prefer-switch/README.md). Calls and dynamic keys such as `a[k]` are not compared.
+- The compared value of a chain must be an identifier, `this`, `super.name`, or a member chain with static keys. Calls and dynamic keys such as `a[k]` are not compared.
 - Only contiguous runs count in a chain. An operand that does not fit ends the run, and the next comparison can start a new one, so one chain can hold several runs on different values. Each run is reported once, and nested `||` chains count as one chain.
-- The test of an `if` in a decision that [`prefer-switch`](../prefer-switch/README.md) owns is left to that rule, also when `prefer-switch` skips the decision because of an unlabeled `break`.
+- The test of an `if` in a decision that `prefer-switch` owns is left to that rule, also when `prefer-switch` skips the decision because of an unlabeled `break`.
 - `k in O` and `O[k]` also find inherited keys such as `toString`, which a `switch` does not. Check that the looked-up keys cannot name an inherited property before rewriting.
 - A bound `let` is not reported. An exported table is reported only through its lookups in its own file (see [Exported Tables](#exported-tables)).

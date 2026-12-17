@@ -20,7 +20,7 @@ interface X extends Base {
 }
 ```
 
-Not reported, because an interface cannot express them. [`no-alias-object-type`](../no-alias-object-type/README.md) reports their object type literals instead:
+Not reported, because an interface cannot express them. `no-alias-object-type` reports their object type literals instead:
 
 ```ts
 // Keyword constituents, such as branded primitives.

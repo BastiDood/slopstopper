@@ -7,7 +7,7 @@ An annotation stays allowed when it carries information that inference cannot:
 - `never` on a function whose own body has no `return`, so `tsc` verifies that the function cannot complete.
 - A function with two or more value-returning `return` statements, where the annotation constrains the union.
 - A recursive function, by its own name, the variable it initializes, or `this.<method>` through any static key (`m`, `'m'`, `['m']`, `#m`), which `tsc` cannot infer.
-- A type predicate or `asserts` signature, which [`no-type-predicates`](../no-type-predicates/README.md) reports instead.
+- A type predicate or `asserts` signature, which `no-type-predicates` reports instead.
 
 ## Examples
 

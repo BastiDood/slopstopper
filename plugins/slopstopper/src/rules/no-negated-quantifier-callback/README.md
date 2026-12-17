@@ -10,7 +10,7 @@ The callback is an arrow with an expression body, or a function or arrow whose b
 
 For `Array`, `ReadonlyArray`, tuples, typed arrays, and the iterator helpers, each rewrite is an exact identity: both forms visit the same elements, stop at the same element, and return a `boolean`. Both quantifiers read only the truthiness of the callback's result, so the `!` goes away without a `!!` in its place.
 
-[`no-negated-condition`](https://eslint.org/docs/latest/rules/no-negated-condition) then swaps the branches when the new `!xs.some(…)` is the whole test of an `if` with an `else` or of a ternary. The swapped test holds no negated callback, so the two rules settle. [`no-negated-group`](../no-negated-group/README.md) does not apply, because the `!` negates a call, not a group.
+[`no-negated-condition`](https://eslint.org/docs/latest/rules/no-negated-condition) then swaps the branches when the new `!xs.some(test)` is the whole test of an `if` with an `else` or of a ternary. The swapped test holds no negated callback, so the two rules settle. `no-negated-group` does not apply, because the `!` negates a call, not a group.
 
 ## Examples
 
