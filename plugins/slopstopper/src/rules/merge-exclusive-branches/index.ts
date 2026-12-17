@@ -241,11 +241,14 @@ function isInert(node: ESTree.Expression): boolean {
  * unless both tests start with the split, so that the merge skips no operand that the original tests evaluate before
  * it, or when a comment would be dropped. Comments between the statements stay before the `else`.
  */
-function merge(sourceCode: SourceCode, split: SplitDecision, condition: string) {
-	const { first, second } = split;
-	const isPositiveFirst = split.condition.range[1] <= first.range[1];
-	const positive = branch(sourceCode, isPositiveFirst ? first : second, split.condition);
-	const negative = branch(sourceCode, isPositiveFirst ? second : first, split.negation);
+function merge(
+	sourceCode: SourceCode,
+	{ first, second, condition: test, negation }: SplitDecision,
+	condition: string,
+) {
+	const isPositiveFirst = test.range[1] <= first.range[1];
+	const positive = branch(sourceCode, isPositiveFirst ? first : second, test);
+	const negative = branch(sourceCode, isPositiveFirst ? second : first, negation);
 	if (positive === null || negative === null) return null;
 
 	const consequent = isPositiveFirst ? first.consequent : second.consequent;
@@ -267,12 +270,15 @@ function merge(sourceCode: SourceCode, split: SplitDecision, condition: string) 
  * does not lead the test (see `splitLeading`) or when a comment lies in the dropped text, which is everything before
  * the consequent except the rest of the test.
  */
-function branch(sourceCode: SourceCode, statement: ESTree.IfStatement, split: ESTree.Expression) {
-	const { test, consequent } = statement;
+function branch(
+	sourceCode: SourceCode,
+	{ test, consequent, range }: ESTree.IfStatement,
+	split: ESTree.Expression,
+) {
 	const body = sourceCode.getText(consequent);
 
 	if (test === split) {
-		return dropsComment(sourceCode, { range: statement.range, kept: [consequent.range] })
+		return dropsComment(sourceCode, { range, kept: [consequent.range] })
 			? null
 			: { text: body, hasRest: false };
 	}
@@ -284,7 +290,7 @@ function branch(sourceCode: SourceCode, statement: ESTree.IfStatement, split: ES
 	if (rest?.leading !== split) return null;
 
 	const kept = [[rest.start, test.range[1]], consequent.range] satisfies Range[];
-	return dropsComment(sourceCode, { range: statement.range, kept })
+	return dropsComment(sourceCode, { range, kept })
 		? null
 		: { text: `if (${rest.text}) ${body}`, hasRest: true };
 }

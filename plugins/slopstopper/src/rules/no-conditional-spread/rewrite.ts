@@ -452,10 +452,9 @@ function literalText(
 export function branchCondition(
 	sourceCode: SourceCode,
 	negation: Negation,
-	node: ESTree.ConditionalExpression,
+	{ test, consequent }: ESTree.ConditionalExpression,
 	branch: ESTree.Expression,
 ) {
-	const { test, consequent } = node;
 	const text =
 		branch === consequent
 			? movedText(sourceCode, test)

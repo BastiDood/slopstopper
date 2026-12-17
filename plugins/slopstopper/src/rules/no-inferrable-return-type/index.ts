@@ -130,9 +130,8 @@ function exit(context: Context, frames: Frame[]) {
 /** The key under which a function is reachable as `this.<key>`, when it is a class or object member. */
 function methodKeyOf(
 	services: TypeServices | null,
-	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+	{ parent }: ESTree.Function | ESTree.ArrowFunctionExpression,
 ) {
-	const { parent } = node;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several hundred node types matter, so `default` covers the rest.
 	switch (parent.type) {
 		case 'MethodDefinition':
@@ -181,8 +180,10 @@ function markRecursiveMethods(frames: readonly Frame[], key: string) {
 }
 
 /** The return type annotation of the frame's function when inference already derives it, otherwise `null`. */
-function inferrableReturnType(sourceCode: SourceCode, frame: Frame) {
-	const { node } = frame;
+function inferrableReturnType(
+	sourceCode: SourceCode,
+	{ node, returns, valueReturns, recursive }: Frame,
+) {
 	const { returnType, body } = node;
 	if (body === null || returnType === null || typeof returnType === 'undefined') return null;
 
@@ -192,12 +193,12 @@ function inferrableReturnType(sourceCode: SourceCode, frame: Frame) {
 		case 'TSTypePredicate':
 			return null;
 		case 'TSNeverKeyword':
-			if (frame.returns === 0) return null;
+			if (returns === 0) return null;
 			break;
 		default:
 			break;
 	}
-	return frame.valueReturns > 1 || frame.recursive || isSelfReferencing(sourceCode, node, body)
+	return valueReturns > 1 || recursive || isSelfReferencing(sourceCode, node, body)
 		? null
 		: returnType;
 }

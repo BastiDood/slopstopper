@@ -145,8 +145,7 @@ export const PREFER_SWITCH_LOOKUP = defineRule({
 });
 
 /** The configured limits merged over the defaults. Options are untrusted input, so non-number values are ignored. */
-function parseLimits(options: Readonly<Options>) {
-	const [option] = options;
+function parseLimits([option]: Readonly<Options>) {
 	if (typeof option !== 'object' || option === null || Array.isArray(option)) {
 		return DEFAULT_LIMITS;
 	}
@@ -180,13 +179,16 @@ function checkChain(
 			break;
 	}
 
-	for (const run of equalityRuns(isCaseComparand, logicalOperands(node, node.operator))) {
+	for (const { first, last, count, discriminant } of equalityRuns(
+		isCaseComparand,
+		logicalOperands(node, node.operator),
+	)) {
 		context.report({
-			loc: { start: run.first.loc.start, end: run.last.loc.end },
-			messageId: run.count <= limits.membership ? 'switchChain' : 'setChain',
+			loc: { start: first.loc.start, end: last.loc.end },
+			messageId: count <= limits.membership ? 'switchChain' : 'setChain',
 			data: {
-				discriminant: context.sourceCode.getText(run.discriminant),
-				count: run.count,
+				discriminant: context.sourceCode.getText(discriminant),
+				count,
 				limit: limits.membership,
 			},
 		});

@@ -6,6 +6,7 @@ TYPED_RULE_TESTER.run('destructure-on-sight', eslintRule(DESTRUCTURE_ON_SIGHT), 
 	valid: [
 		// `b` exists on only one member of the union, so destructuring it would not type-check.
 		"type U = { type: 'a'; b: number } | { type: 'c' }; function f(x: U) { return x.type === 'a' ? x.b : 0; }",
+		"type U = { type: 'a'; b: number; id: number } | { type: 'c'; id: number }; declare const values: U[]; for (const x of values) { const { id } = x; if (x.type === 'a') use(id, x.b); }",
 	],
 	invalid: [
 		// Every read property exists on the type, so a narrowing read no longer exempts the binding.

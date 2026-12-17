@@ -120,8 +120,13 @@ function predicateOf(argument: ESTree.Argument) {
  * when it is a `return`. Returns `null` for a predicate that is `async` or a generator, whose result is no `boolean`,
  * that takes an index or array parameter, or that declares a type predicate, which the rewrite would invert.
  */
-function negatedResult(predicate: ESTree.ArrowFunctionExpression | ESTree.Function) {
-	const { params, body, async, generator, returnType } = predicate;
+function negatedResult({
+	params,
+	body,
+	async,
+	generator,
+	returnType,
+}: ESTree.ArrowFunctionExpression | ESTree.Function) {
 	if (
 		async ||
 		generator ||

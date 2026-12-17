@@ -19,8 +19,78 @@ OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 		'function f({ a }) { return a; }',
 		// Without type information, a narrowing read stands for a union that destructuring would not type-check.
 		"function f(x) { return x.type === 'a' ? x.b : 0; }",
+		'function f(x) { effect(); const { a } = x; return a; }',
+		'function f(x) { const { a } = x; return x.m(a); }',
+		'function f(x) { const { a } = x; x.b++; return a; }',
+		'function f(x) { const { a } = x; return [x, a]; }',
+		'function f({ x }) { return x.a; }',
+		'for (const x of xs) { const { a } = x; emit({ x, a }); }',
+		'for (const x of xs) { const { a } = x; output.push({ target: x, a }); warnings.push({ target: x, a }); }',
+		'for (const x of xs) { const { a } = x; output.push({ x, a }); inspect(x); warnings.push({ x, a }); }',
 	],
 	invalid: [
+		{
+			code: "async function save(x) { 'use server'\n const { id } = x;\n [id].forEach(emit) }",
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: "function f(x) { const { a } = x; 'use strict'; return a; }",
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: 'function f(x) { const { a } = x; const { b } = x; return a + b; }',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: 'function f({ finding }) { const { misses, runs, maxFailureRate: { failures, per } } = finding; return [misses, runs, failures, per]; }',
+			errors: [
+				projectionError(
+					'function f({ finding: { misses, runs, maxFailureRate: { failures, per } } }) { return [misses, runs, failures, per]; }',
+				),
+			],
+		},
+		{
+			code: 'const f = x => { const [first, , third] = x; return first + third; };',
+			errors: [projectionError('const f = ([first, , third]) => { return first + third; };')],
+		},
+		{
+			code: 'for (const { candidate, pattern } of xs) { const { a, b } = candidate; use(a, b, pattern); }',
+			errors: [
+				projectionError(
+					'for (const { candidate: { a, b }, pattern } of xs) { use(a, b, pattern); }',
+				),
+			],
+		},
+		{
+			code: 'for await (const x of xs) { const [a, b] = x; use(a, b); }',
+			errors: [projectionError('for await (const [a, b] of xs) { use(a, b); }')],
+		},
+		{
+			code: 'for (const x of xs) use(x.a, x.b);',
+			errors: [error('{ a, b }', 'for (const { a, b } of xs) use(a, b);')],
+		},
+		{
+			code: 'for (const x of xs) { const { a: alias } = x; use(alias, x.a, x.b); }',
+			errors: [
+				projectionError('for (const { a: alias, b } of xs) { use(alias, alias, b); }'),
+			],
+		},
+		{
+			code: 'for (const x of xs) { const { a: alias } = x; { const alias = 2; use(alias, x.a); } use(alias); }',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: 'function f(x, y = a) { const { a } = x; return a + y; }',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: 'function f(x: Source) { const { a }: Pick<Source, "a"> = x; return a; }',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: "for (const comparison of enforcement.comparisons ?? []) { const { grader, decision } = comparison; if (decision === 'failed') failed.push({ case: id, grader, comparison }); if (decision === 'unresolved') unresolved.push({ case: id, grader, comparison }); }",
+			errors: [{ messageId: 'destructureOutput', suggestions: [] }],
+		},
 		// Properties keep the order of their first read; the type annotation and the default stay.
 		{
 			code: 'function f(x: T = d) { return x.b + x.a + x.b; }',
@@ -88,11 +158,22 @@ UNTYPED_RULE_TESTER.run('destructure-on-sight', eslintRule(DESTRUCTURE_ON_SIGHT)
 	valid: [],
 	invalid: [
 		{
+			code: 'for (const { candidate } of xs) { const { a } = candidate; use(a); }',
+			errors: [projectionError('for (const { candidate: { a } } of xs) { use(a); }')],
+		},
+		{
 			code: 'function f(x: T) { return x.a; }',
 			errors: [error('{ a }', 'function f({ a }: T) { return a; }')],
 		},
 	],
 });
+
+function projectionError(output: string) {
+	return {
+		messageId: 'destructureProjection',
+		suggestions: [{ messageId: 'destructureInto', output }],
+	};
+}
 
 function error(pattern: string, output: string) {
 	return {

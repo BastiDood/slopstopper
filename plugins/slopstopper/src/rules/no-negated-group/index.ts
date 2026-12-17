@@ -114,8 +114,7 @@ function rewrittenText(
  * Whether the parent of an unparenthesized `!` binds tighter than a chain of `operator` that replaces it. Any other
  * parent holds the `!` in a position that accepts a logical chain, such as a call argument or a computed key.
  */
-function bindsTighter(node: ESTree.UnaryExpression, operator: '&&' | '||') {
-	const { parent } = node;
+function bindsTighter({ parent }: ESTree.UnaryExpression, operator: '&&' | '||') {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only operators that bind tighter than a logical chain can hold an unparenthesized `!` as an operand, so `default` covers the rest.
 	switch (parent.type) {
 		case 'LogicalExpression':

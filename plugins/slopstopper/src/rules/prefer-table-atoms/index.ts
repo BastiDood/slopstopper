@@ -624,8 +624,7 @@ function storeSnapshot(store: ESTree.MemberExpression) {
  * The call of a member that passes no argument, or `null` otherwise. A member inside a call without arguments can only
  * be its callee.
  */
-function plainCall(callee: ESTree.MemberExpression) {
-	const { parent } = callee;
+function plainCall({ parent }: ESTree.MemberExpression) {
 	return parent.type === 'CallExpression' && parent.arguments.length === 0 ? parent : null;
 }
 
@@ -687,9 +686,8 @@ function destructuredSlices(
 	sourceCode: SourceCode,
 	table: string,
 	tableRange: Range,
-	declarator: ESTree.VariableDeclarator,
+	{ id, range }: ESTree.VariableDeclarator,
 ) {
-	const { id } = declarator;
 	if (
 		id.type !== 'ObjectPattern' ||
 		(id.typeAnnotation ?? null) !== null ||
@@ -713,7 +711,7 @@ function destructuredSlices(
 	}
 
 	return keptRewrite(sourceCode, kept, {
-		range: declarator.range,
+		range,
 		text: declarators.join(', '),
 		slices,
 	});

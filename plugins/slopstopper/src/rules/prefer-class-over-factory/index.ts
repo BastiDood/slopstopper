@@ -146,8 +146,7 @@ function moduleLevelName(node: ESTree.Function | ESTree.ArrowFunctionExpression)
 }
 
 /** Whether a statement sits at the top level of the module, directly or in an `export` or `export default`. */
-function isModuleStatement(node: ESTree.Function | ESTree.VariableDeclaration) {
-	const { parent } = node;
+function isModuleStatement({ parent }: ESTree.Function | ESTree.VariableDeclaration) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the module and its two export wrappers matter, so `default` covers the rest.
 	switch (parent.type) {
 		case 'Program':

@@ -221,10 +221,9 @@ function reportPair(context: Context, negation: Negation, pair: ExitPair) {
 function chainText(
 	sourceCode: SourceCode,
 	negation: Negation,
-	pair: ExitPair,
+	{ statement, test, consequent, alternate, end }: ExitPair,
 	operator: '||' | '&&',
 ) {
-	const { statement, test, consequent, alternate, end } = pair;
 	const literalInBranch = booleanValue(consequent) !== null;
 	const other = literalInBranch ? alternate : consequent;
 	const kept = [test.range, other.range];
@@ -278,8 +277,11 @@ function bindsLooserThanAnd(type: ESTree.Expression['type']) {
  * The text of `return test ? a : b;`, or `null` when the rewrite would drop a comment. A test that reads better
  * inverted (see `readsNegated`) is inverted. Its branches swap, so that the ternary reads affirmatively.
  */
-function ternaryText(sourceCode: SourceCode, negation: Negation, pair: ExitPair) {
-	const { keyword, statement, test, consequent, alternate, end } = pair;
+function ternaryText(
+	sourceCode: SourceCode,
+	negation: Negation,
+	{ keyword, statement, test, consequent, alternate, end }: ExitPair,
+) {
 	const kept = [test.range, consequent.range, alternate.range];
 	if (dropsComment(sourceCode, { range: [statement.range[0], end], kept })) return null;
 	const inverted = readsNegated(negation, test);
@@ -472,8 +474,11 @@ function endsInCall(statement: ESTree.Statement): boolean {
  * level less indented. A single following statement on one line needs no block. Its guard ends in a semicolon, so
  * that the next statement cannot continue it. Returns `null` when the rewrite would drop a comment.
  */
-function invertedText(sourceCode: SourceCode, negation: Negation, split: Split) {
-	const { statement, branch, tail } = split;
+function invertedText(
+	sourceCode: SourceCode,
+	negation: Negation,
+	{ statement, branch, tail }: Split,
+) {
 	const branchRange = spanOf(branch);
 	const tailRange = spanOf(tail);
 	const kept = [statement.test.range, branchRange, tailRange];

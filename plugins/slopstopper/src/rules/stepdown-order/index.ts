@@ -598,8 +598,8 @@ function createVertex(fields: Pick<Vertex, 'label' | 'node' | 'owner' | 'positio
 /** Uses of `ClassName.name` inside a class body, attributed to the members that contain them. */
 function classNameUses(sourceCode: SourceCode, body: ESTree.ClassBody) {
 	const uses: MemberUse[] = [];
-	for (const variable of sourceCode.getDeclaredVariables(body.parent)) {
-		for (const { identifier } of variable.references) {
+	for (const { references } of sourceCode.getDeclaredVariables(body.parent)) {
+		for (const { identifier } of references) {
 			const { parent } = identifier;
 			const name =
 				parent.type === 'MemberExpression' && parent.object === identifier
@@ -732,8 +732,8 @@ function stepdownOrder(vertices: readonly Vertex[]) {
 	const users = new Set<number>();
 	for (const [id, component] of components) {
 		users.clear();
-		for (const member of component.members) {
-			for (const user of member.users) if (user.component !== id) users.add(user.component);
+		for (const { users: dependents } of component.members) {
+			for (const user of dependents) if (user.component !== id) users.add(user.component);
 		}
 		component.waiting = users.size;
 		if (users.size === 0) roots.push(component.members);

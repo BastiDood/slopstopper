@@ -159,8 +159,7 @@ function clause({ caseIndent }: Layout, { labels, body, isLast }: Clause) {
  * The body of a case: the member's consequent, as `if (<rest>) <consequent>` when the test is `x === A && <rest>`.
  * Returns `null` when parentheses group the case comparison with the rest.
  */
-function caseBody(layout: Layout, { member, condition }: SwitchBranch, kept: Kept) {
-	const { consequent } = member;
+function caseBody(layout: Layout, { member: { consequent }, condition }: SwitchBranch, kept: Kept) {
 	if (condition === null) return bodyOf(layout, consequent, kept);
 
 	const { sourceCode, depth } = layout;
@@ -176,8 +175,7 @@ function caseBody(layout: Layout, { member, condition }: SwitchBranch, kept: Kep
  * A consequent or an `else` alternate as a clause body: the statements of a block without its braces, or the statement
  * itself. Records the text that moves into the `switch` in `kept`.
  */
-function bodyOf({ sourceCode, depth }: Layout, statement: ESTree.Statement, kept: Kept) {
-	const { text } = sourceCode;
+function bodyOf({ sourceCode: { text }, depth }: Layout, statement: ESTree.Statement, kept: Kept) {
 	const exits = alwaysExits(statement);
 
 	if (statement.type === 'BlockStatement') {
@@ -211,9 +209,10 @@ interface Guarded {
  * with the rest by parentheses, or when a later statement is a module declaration or declares a name that code
  * outside the later statements reads.
  */
-function guardedBody(layout: Layout, { decision, guard, kept }: Guarded) {
-	const { sourceCode } = layout;
-	const { statements, lastIndex } = decision;
+function guardedBody(
+	{ sourceCode, caseIndent }: Layout,
+	{ decision: { statements, lastIndex }, guard, kept }: Guarded,
+) {
 	let text = '';
 	const { test } = guard;
 	if (test.type === 'LogicalExpression' && test.operator === '||') {
@@ -236,7 +235,7 @@ function guardedBody(layout: Layout, { decision, guard, kept }: Guarded) {
 		}
 
 		kept.push(range);
-		if (text !== '') text += `\n${layout.caseIndent}\t`;
+		if (text !== '') text += `\n${caseIndent}\t`;
 		text += indented(sourceCode.text.slice(...range), 2);
 		exits = alwaysExits(last);
 	}

@@ -156,8 +156,7 @@ export const NO_CONDITIONAL_SPREAD = defineRule({
  * What receives a spread: an object literal, an array literal, or the arguments of a call or `new`, as the collection's
  * wording with the members around the spread. Returns `null` for a spread in any other position.
  */
-function placementOf(node: ESTree.SpreadElement) {
-	const { parent } = node;
+function placementOf({ parent }: ESTree.SpreadElement) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only literals and argument lists build a value from their spreads, so `default` covers the rest.
 	switch (parent.type) {
 		case 'ObjectExpression':

@@ -110,8 +110,7 @@ export interface TypeServices {
  * The type services of the file when the linter provides TypeScript's program (typescript-eslint's `parserServices`),
  * otherwise `null`. Oxlint's JS plugins and ESLint without a TypeScript project provide none. Call it once per file.
  */
-export function typeServicesOf({ parserServices }: SourceCode) {
-	const { program, esTreeNodeToTSNodeMap } = parserServices;
+export function typeServicesOf({ parserServices: { program, esTreeNodeToTSNodeMap } }: SourceCode) {
 	if (
 		typeof program !== 'object' ||
 		program === null ||

@@ -115,8 +115,7 @@ export const NO_PRIVATE_MODIFIER = defineRule({
 });
 
 /** Opens the state of a class: its members grouped by name, and the references to its own binding. */
-function enter(context: Context, stack: ClassState[], node: ESTree.Class) {
-	const { sourceCode } = context;
+function enter({ sourceCode, filename }: Context, stack: ClassState[], node: ESTree.Class) {
 	const { body } = node;
 	const groups = new Map<string, Group>();
 	const unnamed: Member[] = [];
@@ -151,7 +150,7 @@ function enter(context: Context, stack: ClassState[], node: ESTree.Class) {
 			groups.delete(name);
 			continue;
 		}
-		ambient ??= isAmbient(node, context.filename);
+		ambient ??= isAmbient(node, filename);
 		if (ambient || !isConvertible(group.members)) group.fixable = false;
 	}
 
@@ -165,13 +164,12 @@ function enter(context: Context, stack: ClassState[], node: ESTree.Class) {
 function exit(context: Context, stack: ClassState[]) {
 	const { sourceCode } = context;
 	const { unnamed, groups } = assertDefined(stack.pop());
-	for (const member of unnamed) {
-		const { key } = member;
+	for (const { key } of unnamed) {
 		const name =
 			key.type === 'Literal' && typeof key.value === 'string'
 				? key.value
 				: sourceCode.getText(key);
-		context.report({ node: member.key, messageId: 'privateModifier', data: { name } });
+		context.report({ node: key, messageId: 'privateModifier', data: { name } });
 	}
 
 	for (const [name, group] of groups) {
@@ -284,7 +282,7 @@ function isConvertible(members: readonly Member[]) {
 function collectBindings(sourceCode: SourceCode, node: ESTree.Class, bindings: Set<ESTree.Node>) {
 	for (const variable of sourceCode.getDeclaredVariables(node)) {
 		if (!isNeverReassigned(variable)) continue;
-		for (const reference of variable.references) bindings.add(reference.identifier);
+		for (const { identifier } of variable.references) bindings.add(identifier);
 	}
 }
 
@@ -292,13 +290,16 @@ function collectBindings(sourceCode: SourceCode, node: ESTree.Class, bindings: S
  * Appends the declaration renames and destructuring splits of a fixable group to the reference renames that the
  * traversal collected, and returns the complete edit list for the group's fix.
  */
-function completeEdits(sourceCode: SourceCode, name: string, group: Group) {
-	const { edits } = group;
-	for (const member of group.members) {
+function completeEdits(
+	sourceCode: SourceCode,
+	name: string,
+	{ edits, members, destructurings }: Group,
+) {
+	for (const member of members) {
 		edits.push(declarationEdit(sourceCode, member, name));
 	}
 
-	for (const destructuring of group.destructurings.values()) {
+	for (const destructuring of destructurings.values()) {
 		pushDestructuringEdits(sourceCode, edits, destructuring);
 	}
 
@@ -331,9 +332,8 @@ function declarationEdit(sourceCode: SourceCode, member: Member, name: string) {
 function pushDestructuringEdits(
 	sourceCode: SourceCode,
 	edits: Edit[],
-	destructuring: Destructuring,
+	{ declaration, pattern, extracted, lines }: Destructuring,
 ) {
-	const { declaration, pattern, extracted, lines } = destructuring;
 	const { start } = declaration.loc;
 	const indent = indentation(sourceCode, declaration);
 	const lineStart = sourceCode.getIndexFromLoc({ line: start.line, column: 0 });
@@ -442,10 +442,10 @@ function checkPattern(sourceCode: SourceCode, stack: readonly ClassState[], node
 	const semicolon = last?.value === ';' ? ';' : '';
 	const line = `${declaration.kind} ${sourceCode.getText(node.value)} = this.#${name}${semicolon}`;
 	const owner = thisOwner(declaration);
-	for (const state of stack) {
-		const group = state.groups.get(name);
+	for (const { groups, body } of stack) {
+		const group = groups.get(name);
 		if (typeof group !== 'object') continue;
-		if (owner?.body !== state.body || owner.isStatic !== isStaticGroup(group)) {
+		if (owner?.body !== body || owner.isStatic !== isStaticGroup(group)) {
 			group.fixable = false;
 			continue;
 		}
@@ -508,8 +508,8 @@ function splittableDeclaration(
 
 /** Disables the autofix for members named `name` in every enclosing class. */
 function bail(stack: Iterable<Pick<ClassState, 'groups'>>, name: string) {
-	for (const state of stack) {
-		const group = state.groups.get(name);
+	for (const { groups } of stack) {
+		const group = groups.get(name);
 		if (typeof group === 'object') group.fixable = false;
 	}
 }
@@ -545,8 +545,7 @@ function destructuredValue(pattern: ESTree.ObjectPattern | ESTree.ObjectAssignme
 	}
 }
 
-function isStaticGroup({ members }: Pick<Group, 'members'>) {
-	const [first] = members;
+function isStaticGroup({ members: [first] }: Pick<Group, 'members'>) {
 	return first?.static === true;
 }
 
@@ -603,8 +602,7 @@ function keyedMember(element: ESTree.ClassElement) {
 	}
 }
 
-function hasThisParameter({ params }: ESTree.Function) {
-	const [first] = params;
+function hasThisParameter({ params: [first] }: ESTree.Function) {
 	return first?.type === 'Identifier' && first.name === 'this';
 }
 

@@ -16,8 +16,17 @@ import { isCallee, outermostWrapper } from '#ast/members.ts';
 import { isReservedWord } from '#ast/names.ts';
 import { isEquality } from '#ast/operators.ts';
 import { isOptionalParameter } from '#ast/parameters.ts';
-import { dropsComment } from '#ast/ranges.ts';
+import { dropsComment, isWithin } from '#ast/ranges.ts';
 import { typeAtLocation, type TypeServices, typeServicesOf, unionMembers } from '#type-services.ts';
+
+import {
+	canMoveProjection,
+	earlyProjection,
+	hasConsecutivePatterns,
+	isProjectedOutput,
+	projectedLocal,
+	type Projection,
+} from './projection.ts';
 
 /**
  * Where a binding takes the destructuring pattern: a declarator or a parameter, an arrow parameter without parentheses,
@@ -38,6 +47,7 @@ interface PropertyRead {
 interface Reads {
 	reads: PropertyRead[];
 	names: string[];
+	projection: Projection | null;
 }
 
 /** A binding that destructuring can rewrite, with its reads and the kind of its binding. */
@@ -51,14 +61,19 @@ interface Candidate extends Reads {
 interface Rewrite {
 	candidate: Candidate;
 	pattern: string;
-	localOf: (name: string) => string;
+	localOf: (name: string) => string | Variable;
+}
+
+interface Site {
+	type: 'parameter' | 'loop';
+	body: ESTree.Statement | ESTree.Expression | null;
 }
 
 /**
  * Reports a function parameter or `const` binding whose every use reads a static property off it, as in `x.p`, in
  * favor of destructuring it where it is bound. A use that takes the value whole exempts the binding (see
  * `propertyRead`), and so does a narrowing read, unless type information proves that destructuring type-checks (see
- * `destructurableReads`).
+ * `findCandidate`).
  *
  * Destructuring reads each property once, at the binding, while `x.p` reads it at each use, so a mutation, a getter, or
  * a `Proxy` in between changes the result. The rule cannot prove that none happens, so the rewrite is a suggestion.
@@ -73,6 +88,9 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 		messages: {
 			destructure:
 				'Destructure `{{name}}` where it is bound, since every use reads a property.',
+			destructureProjection: 'Move the destructuring of `{{name}}` to where it is bound.',
+			destructureOutput:
+				'Choose whether this loop needs the whole `{{name}}` or only its destructured fields. The loop stores it whole in multiple output records.',
 			destructureInto:
 				'Destructure `{{name}}` into `{{pattern}}`. If the object is a `Proxy` or has getters or properties that change between the binding and its reads, suppress this diagnostic.',
 			destructureParameters:
@@ -93,8 +111,6 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 			VariableDeclarator(node) {
 				const { id, parent } = node;
 				if (
-					id.type !== 'Identifier' ||
-					node.init === null ||
 					parent.type !== 'VariableDeclaration' ||
 					parent.kind !== 'const' ||
 					parent.parent.type === 'ExportNamedDeclaration'
@@ -102,13 +118,29 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 					return;
 				}
 
-				const variable = onlyElement(sourceCode.getDeclaredVariables(node));
-				if (variable === null) return;
-
-				const found = destructurableReads(services, variable, id);
-				if (found === null) return;
-				const { reads, names } = found;
-				reportCandidate(context, { variable, id, reads, names, binding: 'declarator' });
+				const loop = parent.parent.type === 'ForOfStatement' ? parent.parent : null;
+				const site: Site | null = loop === null ? null : { type: 'loop', body: loop.body };
+				if (site === null && (id.type !== 'Identifier' || node.init === null)) return;
+				for (const variable of sourceCode.getDeclaredVariables(node)) {
+					const identifier = onlyElement(variable.identifiers);
+					if (identifier === null || outermostBindingPattern(identifier) !== id) continue;
+					const result = findCandidate(sourceCode, services, variable, identifier, site);
+					if (result === null) continue;
+					if (typeof result === 'string') {
+						context.report({
+							node: identifier,
+							messageId: result,
+							data: { name: identifier.name },
+						});
+					} else {
+						reportCandidate(context, {
+							...result,
+							variable,
+							id: identifier,
+							binding: 'declarator',
+						});
+					}
+				}
 			},
 		};
 	},
@@ -124,24 +156,39 @@ function checkFunction(
 	if (params.length === 0) return;
 
 	const { sourceCode } = context;
-	const { set } = sourceCode.getScope(node);
 	const candidates: Candidate[] = [];
 	let isStrict: boolean | null = null;
 
-	for (const parameter of params) {
-		const id = parameterIdentifier(parameter);
+	for (const variable of sourceCode.getDeclaredVariables(node)) {
+		const id = onlyElement(variable.identifiers);
 		if (id === null) continue;
+		const root = outermostBindingPattern(id);
+		const parameter = params.find(
+			param => param === root || (param.type === 'AssignmentPattern' && param.left === root),
+		);
+		if (
+			typeof parameter === 'undefined' ||
+			(id === root && parameterIdentifier(parameter) === null)
+		) {
+			continue;
+		}
 
-		const variable = set.get(id.name);
-		if (typeof variable === 'undefined') continue;
-
-		const found = destructurableReads(services, variable, id);
-		if (found === null) continue;
-
+		const result = findCandidate(sourceCode, services, variable, id, {
+			type: 'parameter',
+			body: node.body ?? null,
+		});
+		if (result === null) continue;
+		if (typeof result === 'string') {
+			context.report({ node: id, messageId: result, data: { name: id.name } });
+			continue;
+		}
 		isStrict ??= hasUseStrict(node);
-		const { reads, names } = found;
-		const binding = parameterBinding(sourceCode, id, isStrict);
-		candidates.push({ variable, id, reads, names, binding });
+		candidates.push({
+			...result,
+			variable,
+			id,
+			binding: parameterBinding(sourceCode, id, isStrict),
+		});
 	}
 	if (candidates.length === 0) return;
 
@@ -160,26 +207,29 @@ function checkFunction(
  */
 function reportCandidate(context: Context, candidate: Candidate) {
 	const { sourceCode } = context;
-	const { id, names, binding } = candidate;
+	const { id, names, binding, projection } = candidate;
 	const alias = names.length === 1 && names[0] === 'length' ? `${id.name}Length` : null;
 	const pattern = alias === null ? `{ ${names.join(', ')} }` : `{ length: ${alias} }`;
-
+	const rewrite =
+		projection === null
+			? { candidate, pattern, localOf: (name: string) => alias ?? name }
+			: projectionRewrite(sourceCode, candidate, projection);
 	const fixes =
-		binding === 'strictParameter'
+		binding === 'strictParameter' || rewrite === null
 			? null
-			: destructuring(sourceCode, [{ candidate, pattern, localOf: name => alias ?? name }]);
+			: destructuring(sourceCode, [rewrite]);
 
 	context.report({
 		node: id,
-		messageId: 'destructure',
+		messageId: projection === null ? 'destructure' : 'destructureProjection',
 		data: { name: id.name },
 		suggest:
-			fixes === null
+			fixes === null || rewrite === null
 				? null
 				: [
 						{
 							messageId: 'destructureInto',
-							data: { name: id.name, pattern },
+							data: { name: id.name, pattern: rewrite.pattern },
 							fix: () => fixes,
 						},
 					],
@@ -220,23 +270,62 @@ function reportGroup(context: Context, property: string, members: readonly Candi
  * Without type information, a narrowing read stands for a union that destructuring would not type-check. With it, every
  * read property must exist on every member of the binding's type.
  */
-function destructurableReads(
+function findCandidate(
+	sourceCode: SourceCode,
 	services: TypeServices | null,
-	variable: Variable,
+	{ references, scope: { variableScope } }: Variable,
 	id: ESTree.BindingIdentifier,
-) {
-	const reads = propertyReads(variable);
-	if (reads === null || reads.length === 0) return null;
+	site: Site | null,
+): Reads | 'destructureOutput' | 'destructureProjection' | null {
+	const reads: PropertyRead[] = [];
+	const remaining: Reference[] = [];
+	let projection: Projection | null = null;
+	for (const reference of references) {
+		if (reference.init) continue;
+		if (reference.isWrite() || reference.from.variableScope !== variableScope) {
+			return null;
+		}
+		if (site?.type === 'loop' && !isInside(reference.identifier, site.body)) return null;
+		const read = propertyRead(reference);
+		if (read !== null) {
+			reads.push(read);
+			continue;
+		}
+		if (site?.body?.type !== 'BlockStatement') return null;
+		const found = earlyProjection(sourceCode, reference.identifier, site.body);
+		if (found !== null) projection = found;
+		else if (projection === null) return null;
+		else remaining.push(reference);
+	}
+	if (remaining.length > 0) {
+		if (projection === null || reads.length > 0) return null;
+		if (hasConsecutivePatterns(projection, remaining)) return 'destructureProjection';
+		return site?.type === 'loop' &&
+			remaining.length >= 2 &&
+			remaining.every(reference => isProjectedOutput(reference, projection))
+			? 'destructureOutput'
+			: null;
+	}
+	if (projection === null) {
+		if (reads.length === 0 || outermostBindingPattern(id) !== id) return null;
+	} else if (!reads.every(({ member }) => isInside(member, site?.body ?? null))) {
+		return null;
+	}
 
 	const names: string[] = [];
 	let isNarrowing = false;
-	for (const read of reads) {
-		if (!names.includes(read.name)) names.push(read.name);
-		isNarrowing ||= read.isNarrowing;
+	for (const { name, isNarrowing: narrowing } of reads) {
+		if (!names.includes(name)) names.push(name);
+		isNarrowing ||= narrowing;
 	}
 	const isDestructurable =
-		services === null ? !isNarrowing : hasEveryProperty(services, id, names);
-	return isDestructurable ? ({ reads, names } satisfies Reads) : null;
+		names.length === 0 ||
+		(services === null ? !isNarrowing : hasEveryProperty(services, id, names));
+	return isDestructurable ? { projection, reads, names } : null;
+}
+
+function isInside({ range }: ESTree.Node, container: ESTree.Node | null) {
+	return container !== null && isWithin(range, container.range);
 }
 
 /** Whether every property name exists on every member of the type of a binding, or on the type when it is no union. */
@@ -263,6 +352,12 @@ function hasEveryProperty(
 function soleReadGroups(candidates: readonly Candidate[]) {
 	const groups = new Map<string, Candidate[]>();
 	for (const candidate of candidates) {
+		if (
+			candidate.projection !== null ||
+			outermostBindingPattern(candidate.id) !== candidate.id
+		) {
+			continue;
+		}
 		const property = onlyElement(candidate.names);
 		if (property === null) continue;
 		const members = groups.get(property);
@@ -273,11 +368,34 @@ function soleReadGroups(candidates: readonly Candidate[]) {
 }
 
 /** Whether a candidate belongs to a group of two or more parameters (see `soleReadGroups`). */
-function isGrouped(groups: ReadonlyMap<string, readonly Candidate[]>, { names }: Candidate) {
+function isGrouped(groups: ReadonlyMap<string, readonly Candidate[]>, candidate: Candidate) {
+	const { names } = candidate;
 	const property = onlyElement(names);
 	if (property === null) return false;
 	const members = groups.get(property);
-	return typeof members !== 'undefined' && members.length >= 2;
+	return typeof members !== 'undefined' && members.length >= 2 && members.includes(candidate);
+}
+
+/** The array or object binding pattern that contains this name, stopping at defaults and rest bindings. */
+function outermostBindingPattern(id: ESTree.BindingIdentifier) {
+	let binding: ESTree.Node = id;
+	while (true) {
+		const parent: ESTree.Node = binding.parent;
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only array patterns and object pattern properties wrap a binding.
+		switch (parent.type) {
+			case 'ArrayPattern':
+				binding = parent;
+				break;
+			case 'Property':
+				if (parent.value !== binding || parent.parent.type !== 'ObjectPattern') {
+					return binding;
+				}
+				binding = parent.parent;
+				break;
+			default:
+				return binding;
+		}
+	}
 }
 
 /** How a parameter takes the pattern, by whether its function is strict and whether parentheses enclose it. */
@@ -304,8 +422,7 @@ function parameterIdentifier(parameter: ESTree.ParamPattern) {
  * Whether a function body's directive prologue holds `'use strict'`, which forbids a destructured parameter. Only the
  * leading directives are read, because a directive can only open the body.
  */
-function hasUseStrict(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
-	const { body } = node;
+function hasUseStrict({ body }: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	if (body?.type !== 'BlockStatement') return false;
 
 	for (const statement of body.body) {
@@ -316,29 +433,11 @@ function hasUseStrict(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
 }
 
 /**
- * The static property reads of every use of a variable besides its initialization, or `null` when any use takes the
- * value whole.
- */
-function propertyReads({ references, scope }: Variable) {
-	const reads: PropertyRead[] = [];
-	for (const reference of references) {
-		if (reference.init) continue;
-		const read = propertyRead(reference, scope.variableScope);
-		if (read === null) return null;
-		reads.push(read);
-	}
-	return reads;
-}
-
-/**
  * The static property read that a reference makes, or `null` when the reference takes the value whole: it writes the
  * binding, comes from a nested function, or is anything but the object of a non-optional, non-computed read of a
  * public property that is neither a method callee nor a write target.
  */
-function propertyRead(reference: Reference, variableScope: Scope) {
-	const { identifier, from } = reference;
-	if (reference.isWrite() || from.variableScope !== variableScope) return null;
-
+function propertyRead({ identifier, from }: Reference) {
 	const member = identifier.parent;
 	if (
 		member.type !== 'MemberExpression' ||
@@ -419,16 +518,23 @@ function isNarrowingOperator(operator: ESTree.BinaryOperator) {
 function destructuring(sourceCode: SourceCode, rewrites: readonly Rewrite[]) {
 	const fixes: Fix[] = [];
 
-	for (const { candidate, pattern, localOf } of rewrites) {
-		const { variable, id, binding, reads, names } = candidate;
+	for (const {
+		candidate: { variable, id, binding, reads, names, projection },
+		pattern,
+		localOf,
+	} of rewrites) {
 		const scopes = [variable.scope];
 		for (const { scope } of reads) if (!scopes.includes(scope)) scopes.push(scope);
 		const isSafe = names.every(name => {
 			const local = localOf(name);
-			return (
-				(local !== name || !isReservedWord(name)) &&
-				scopes.every(scope => isFree(scope, local, variable))
-			);
+			return typeof local === 'string'
+				? (local !== name || !isReservedWord(name)) &&
+						scopes.every(scope => isFree(scope, local, variable)) &&
+						projection?.variables.some(bound => bound.name === local) !== true
+				: reads.every(
+						read =>
+							read.name !== name || findVariable(read.scope, local.name) === local,
+					);
 		});
 
 		const token = sourceCode.getFirstToken(id);
@@ -440,10 +546,20 @@ function destructuring(sourceCode: SourceCode, rewrites: readonly Rewrite[]) {
 			return null;
 		}
 
-		const text = binding === 'bareArrowParameter' ? `(${pattern})` : pattern;
+		const shorthand = id.parent.type === 'Property' && id.parent.shorthand;
+		let text = pattern;
+		if (shorthand) text = `${id.name}: ${pattern}`;
+		else if (binding === 'bareArrowParameter') text = `(${pattern})`;
 		fixes.push({ range: token.range, text });
+		if (projection !== null) {
+			fixes.push(removeDeclaration(sourceCode.text, projection.declaration));
+		}
 		for (const { member, name } of reads) {
-			fixes.push({ range: member.range, text: localOf(name) });
+			const local = localOf(name);
+			fixes.push({
+				range: member.range,
+				text: typeof local === 'string' ? local : local.name,
+			});
 		}
 	}
 
@@ -459,4 +575,75 @@ function isFree(scope: Scope, name: string, variable: Variable) {
 	return found === null
 		? !scope.through.some(({ identifier }) => identifier.name === name)
 		: found === variable;
+}
+
+function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, projection: Projection) {
+	const { variable, names } = candidate;
+	const { pattern, variables } = projection;
+	const { scope } = variable;
+	if (!canMoveProjection(sourceCode, projection)) return null;
+	// Keep semicolonless directives separate and avoid exposing a new directive.
+	if (candidate.binding !== 'declarator') {
+		const previous = sourceCode.getTokenBefore(projection.declaration);
+		if (previous?.type === 'String') return null;
+		const next = sourceCode.getTokenAfter(projection.declaration);
+		if (next?.type === 'String') return null;
+	}
+	if (
+		!variables.every(local => {
+			const found = findVariable(scope, local.name);
+			return (
+				(found === null || found === local) &&
+				!scope.through.some(({ identifier }) => identifier.name === local.name)
+			);
+		})
+	) {
+		return null;
+	}
+	const locals = new Map<string, Variable>();
+	const additions: string[] = [];
+	for (const name of names) {
+		const local = projectedLocal(projection, name);
+		if (local === null) additions.push(name);
+		else locals.set(name, local);
+	}
+	const replacement = extendPattern(sourceCode, pattern, additions);
+	return replacement === null
+		? null
+		: ({
+				candidate,
+				pattern: replacement,
+				localOf: (name: string) => locals.get(name) ?? name,
+			} satisfies Rewrite);
+}
+
+function removeDeclaration(text: string, { range: [start, end] }: ESTree.VariableDeclaration) {
+	const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+	const suffix = text.slice(end);
+	const spaces = /^[\t ]*/u.exec(suffix);
+	const afterSpaces = end + (spaces?.[0].length ?? 0);
+	const nextLine = text.indexOf('\n', afterSpaces);
+	const endsLine =
+		nextLine === afterSpaces || (text[afterSpaces] === '\r' && nextLine === afterSpaces + 1);
+	return (
+		endsLine && text.slice(lineStart, start).trim() === ''
+			? { range: [lineStart, nextLine + 1], text: '' }
+			: { range: [start, afterSpaces], text: '' }
+	) satisfies Fix;
+}
+
+function extendPattern(
+	sourceCode: SourceCode,
+	pattern: Projection['pattern'],
+	additions: readonly string[],
+) {
+	const original = sourceCode.getText(pattern);
+	if (additions.length === 0) return original;
+	if (pattern.type !== 'ObjectPattern') return null;
+	if (dropsComment(sourceCode, { range: pattern.range, kept: [] })) return null;
+	const close = sourceCode.getLastToken(pattern);
+	if (close === null) return null;
+	const last = sourceCode.getTokenBefore(close);
+	const separator = [',', '{'].some(value => value === last?.value) ? '' : ',';
+	return `${original.slice(0, close.range[0] - pattern.range[0]).trimEnd()}${separator} ${additions.join(', ')} }`;
 }
