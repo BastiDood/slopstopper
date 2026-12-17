@@ -18,14 +18,7 @@ interface Passes {
 	outer: MethodTarget;
 }
 
-/**
- * Reports `xs.filter(f).map(g)` and `xs.map(f).filter(g)` on an array, which build an intermediate array, in favor of
- * one pass: a single loop or `.flatMap`, or lazy iterator helpers where the runtime supports them. The receiver counts
- * as an array by local evidence (see `isKnownArrayExpression`), or when the type checker resolves the inner method to
- * the standard one of `Array` or `ReadonlyArray`. Iterator helper pipelines are lazy already and stay unreported. There
- * is no rewrite: iterator helpers pass neither the index nor the array to the callbacks, interleave the side effects of
- * both callbacks, and need an ES2025 runtime.
- */
+/** Fusing array passes can change callback order, indices, and the array passed to each callback. */
 export const NO_ARRAY_FILTER_MAP = defineRule({
 	meta: {
 		type: 'suggestion',
@@ -35,7 +28,7 @@ export const NO_ARRAY_FILTER_MAP = defineRule({
 		},
 		messages: {
 			arrayFilterMap:
-				'`{{receiver}}.{{first}}(…).{{second}}(…)` walks the array twice. Do it in one pass with a single loop or `.flatMap`, or with lazy iterator helpers (`.values()`) where the runtime supports them.',
+				'Chaining `.{{first}}` and `.{{second}}` on `{{receiver}}` allocates an intermediate array. Use `.reduce` with an explicit `if` and push matching results into one accumulator.',
 		},
 		schema: [],
 	},

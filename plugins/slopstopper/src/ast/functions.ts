@@ -21,13 +21,16 @@ export function isFunction(node: ESTree.Node) {
  * around the expression (see `outermostWrapper`). Returns `null` when the expression is no return value of such a
  * function. A return from a function declaration gives `null` too. No call takes a declaration as an argument.
  */
-export function returnedCallback(wrapper: ESTree.Expression) {
+export function returnedCallback(wrapper: ESTree.Node) {
 	const { parent } = wrapper;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only an expression body or a `return` statement makes a value the return of a function, so `default` covers the rest.
-	switch (parent.type) {
+	switch (parent?.type) {
 		case 'ArrowFunctionExpression':
-			return parent.body === wrapper ? outermostWrapper(parent) : null;
+			return parent.body === wrapper && wrapper.type !== 'BlockStatement'
+				? outermostWrapper(parent)
+				: null;
 		case 'ReturnStatement': {
+			if (parent.argument !== wrapper) return null;
 			const callback = enclosingCallback(parent);
 			return callback === null ? null : outermostWrapper(callback);
 		}

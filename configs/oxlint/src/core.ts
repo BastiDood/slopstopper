@@ -293,7 +293,7 @@ export const CORE = {
 			'slopstopper/no-alias-object-type': 'error',
 			'slopstopper/no-array-filter-map': 'error',
 			'slopstopper/no-conditional-spread': 'error',
-			'slopstopper/no-flat-map-nullish-fallback': 'error',
+			'slopstopper/no-empty-iteration-fallback': 'error',
 			'slopstopper/no-inferrable-return-type': 'error',
 			'slopstopper/no-known-value-widening': 'error',
 			'slopstopper/no-multiple-optional-parameters': 'error',

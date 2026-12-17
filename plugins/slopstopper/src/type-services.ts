@@ -215,9 +215,9 @@ function writableInEveryMember(checker: TypeChecker, type: Type, key: string, wh
 	return unionMembers(type).every(member => {
 		const own = checker.getPropertyOfType(member, key);
 		if (typeof own === 'undefined') return false;
-		const declarations = own.getDeclarations() ?? [];
+		const declarations = own.getDeclarations();
 		return (
-			!declarations.some(declaration => isReadonlyDeclaration(declaration)) &&
+			declarations?.some(declaration => isReadonlyDeclaration(declaration)) !== true &&
 			checker.isTypeAssignableTo(whole, checker.getTypeOfSymbol(own))
 		);
 	});
@@ -230,7 +230,7 @@ export function unionMembers(type: Type) {
 
 /** Whether a declaration carries a `readonly` modifier. Its text stays stable across TypeScript versions. Its syntax kind does not. */
 function isReadonlyDeclaration({ modifiers }: Declaration) {
-	return (modifiers ?? []).some(modifier => modifier.getText() === 'readonly');
+	return modifiers?.some(modifier => modifier.getText() === 'readonly') === true;
 }
 
 /** The literal types that an index signature can take a key as: its string, and its number when the key is numeric. */

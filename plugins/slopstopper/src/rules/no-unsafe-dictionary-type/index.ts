@@ -206,11 +206,12 @@ function valueTypes(sourceCode: SourceCode, dictionary: ResolvedType): ResolvedT
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only object types, mapped types, and references declare dictionaries, so `default` covers the rest.
 	switch (type.type) {
 		case 'TSTypeLiteral':
-			return type.members.flatMap(member =>
-				member.type === 'TSIndexSignature'
-					? [within(resolved, member.typeAnnotation.typeAnnotation)]
-					: [],
-			);
+			return type.members.reduce<ResolvedType[]>((values, member) => {
+				if (member.type === 'TSIndexSignature') {
+					values.push(within(resolved, member.typeAnnotation.typeAnnotation));
+				}
+				return values;
+			}, []);
 		case 'TSMappedType': {
 			const value = type.typeAnnotation ?? null;
 			return value === null ? [] : [within(resolved, value)];
