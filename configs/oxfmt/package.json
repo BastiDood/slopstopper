@@ -40,7 +40,7 @@
 		"typescript": "catalog:"
 	},
 	"peerDependencies": {
-		"@astrojs/compiler-rs": "^0.5.2",
+		"@astrojs/compiler-rs": "^0.5.3",
 		"oxfmt": "catalog:",
 		"svelte": "^5.0.0"
 	},
