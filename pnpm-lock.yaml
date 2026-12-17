@@ -254,7 +254,7 @@ importers:
         version: runtime:26.15.0
       oxfmt:
         specifier: 'catalog:'
-        version: 0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.0(@typescript-eslint/types@8.76.0))
+        version: 0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       oxlint:
         specifier: 'catalog:'
         version: 1.98.0(oxlint-tsgolint@7.0.2009)
@@ -361,10 +361,10 @@ importers:
         version: link:../eslint
       eslint-plugin-svelte:
         specifier: ^3.24.1
-        version: 3.24.1(eslint@10.17.0)(svelte@5.61.0(@typescript-eslint/types@8.76.0))
+        version: 3.24.1(eslint@10.17.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ^5.0.0
-        version: 5.61.0(@typescript-eslint/types@8.76.0)
+        version: 5.61.1(@typescript-eslint/types@8.76.0)
       typescript-eslint:
         specifier: 'catalog:'
         version: 8.76.0(@typescript/typescript6@6.0.2)(eslint@10.17.0)(typescript@7.1.1-rc)
@@ -420,7 +420,7 @@ importers:
         version: 0.5.3
       svelte:
         specifier: ^5.0.0
-        version: 5.61.0(@typescript-eslint/types@8.76.0)
+        version: 5.61.1(@typescript-eslint/types@8.76.0)
     devDependencies:
       '@bastidood/tsconfig':
         specifier: workspace:*
@@ -430,7 +430,7 @@ importers:
         version: typescript@7.1.1-rc
       oxfmt:
         specifier: 'catalog:'
-        version: 0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.0(@typescript-eslint/types@8.76.0))
+        version: 0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       tsdown:
         specifier: 'catalog:'
         version: 0.23.9(@typescript/typescript6@6.0.2)
@@ -522,10 +522,10 @@ importers:
         version: 1.98.0(oxlint-tsgolint@7.0.2009)
       svelte:
         specifier: ^5.57.3
-        version: 5.61.0(@typescript-eslint/types@8.76.0)
+        version: 5.61.1(@typescript-eslint/types@8.76.0)
       svelte-eslint-parser:
         specifier: ^1.10.1
-        version: 1.13.0(svelte@5.61.0(@typescript-eslint/types@8.76.0))
+        version: 1.13.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       tsdown:
         specifier: 'catalog:'
         version: 0.23.9(@typescript/typescript6@6.0.2)
@@ -2560,8 +2560,8 @@ packages:
       svelte:
         optional: true
 
-  svelte@5.61.0:
-    resolution: {integrity: sha512-XRrFBqxmxrG3E/XYjxjq0fplc+fjIS//mR6+3jJqybxWoClOMQ+zmByv/j1nY5oLwLfTvZCzBjbMCDLq5wdNUA==}
+  svelte@5.61.1:
+    resolution: {integrity: sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ==}
     engines: {node: '>=18'}
 
   synckit@0.12.3:
@@ -3763,7 +3763,7 @@ snapshots:
       '@eslint-community/eslint-utils': 4.10.1(eslint@10.17.0)
       eslint: 10.17.0
 
-  eslint-plugin-svelte@3.24.1(eslint@10.17.0)(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
+  eslint-plugin-svelte@3.24.1(eslint@10.17.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0)):
     dependencies:
       '@eslint-community/eslint-utils': 4.10.1(eslint@10.17.0)
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -3775,9 +3775,9 @@ snapshots:
       postcss-load-config: 3.1.4(postcss@8.5.34)
       postcss-safe-parser: 7.1.0(postcss@8.5.34)
       semver: 7.8.6
-      svelte-eslint-parser: 1.13.0(svelte@5.61.0(@typescript-eslint/types@8.76.0))
+      svelte-eslint-parser: 1.13.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))
     optionalDependencies:
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
+      svelte: 5.61.1(@typescript-eslint/types@8.76.0)
     transitivePeerDependencies:
       - ts-node
 
@@ -4128,7 +4128,7 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  oxfmt@0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
+  oxfmt@0.82.0(@astrojs/compiler-rs@0.5.3)(svelte@5.61.1(@typescript-eslint/types@8.76.0)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -4152,7 +4152,7 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.82.0
       '@oxfmt/binding-win32-ia32-msvc': 0.82.0
       '@oxfmt/binding-win32-x64-msvc': 0.82.0
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
+      svelte: 5.61.1(@typescript-eslint/types@8.76.0)
 
   oxlint-plugin-eslint@1.98.0: {}
 
@@ -4325,7 +4325,7 @@ snapshots:
 
   strip-indent@4.1.1: {}
 
-  svelte-eslint-parser@1.13.0(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
+  svelte-eslint-parser@1.13.0(svelte@5.61.1(@typescript-eslint/types@8.76.0)):
     dependencies:
       eslint-scope: 8.4.0
       eslint-visitor-keys: 4.2.1
@@ -4335,9 +4335,9 @@ snapshots:
       postcss-selector-parser: 7.1.7
       semver: 7.8.6
     optionalDependencies:
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
+      svelte: 5.61.1(@typescript-eslint/types@8.76.0)
 
-  svelte@5.61.0(@typescript-eslint/types@8.76.0):
+  svelte@5.61.1(@typescript-eslint/types@8.76.0):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
