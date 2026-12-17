@@ -47,7 +47,7 @@
 		"eslint-plugin-jsdoc": "^65.4.9",
 		"eslint-plugin-n": "^18.5.0",
 		"eslint-plugin-promise": "^7.3.0",
-		"eslint-plugin-unicorn": "^80.0.0",
+		"eslint-plugin-unicorn": "^81.0.2",
 		"typescript-eslint": "catalog:"
 	},
 	"devDependencies": {
