@@ -4,15 +4,6 @@ import type { Rule as OxlintRule } from '@oxlint/plugins';
 import { type Rule, RuleTester } from 'eslint';
 import * as svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
-import { describe, it } from 'vitest';
-
-// ESLint types these hooks with `any` parameters, so the parameters carry the types that ESLint passes.
-RuleTester.describe = (text: string, fn: () => void) => {
-	describe(text, fn);
-};
-RuleTester.it = (text: string, fn: () => void) => {
-	it(text, fn);
-};
 
 /**
  * Runs rule tests through ESLint with typescript-eslint's parser and project service, so that every case has type
