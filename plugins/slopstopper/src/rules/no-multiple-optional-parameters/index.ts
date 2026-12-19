@@ -1,6 +1,6 @@
-import { type Context, defineRule, type ESTree } from '@oxlint/plugins';
+import { type Context, defineRule } from '@oxlint/plugins';
 
-import { isOptionalParameter } from '#ast/parameters.ts';
+import { isOptionalParameter, type Signature } from '#ast/parameters.ts';
 
 /** Reports a signature with two or more optional parameters, which belong in one options object instead. */
 export const NO_MULTIPLE_OPTIONAL_PARAMETERS = defineRule({
@@ -30,7 +30,7 @@ export const NO_MULTIPLE_OPTIONAL_PARAMETERS = defineRule({
 });
 
 /** Reports a signature with two or more optional parameters. */
-function check(context: Context, node: { params: ESTree.ParamPattern[] } & ESTree.Node) {
+function check(context: Context, node: Signature) {
 	let count = 0;
 	for (const parameter of node.params) if (isOptionalParameter(parameter)) ++count;
 

@@ -2,6 +2,7 @@ import { type Context, defineRule, type ESTree, type Options } from '@oxlint/plu
 
 import { assertDefined } from '#assert.ts';
 import { scalarKindOf } from '#ast/literals.ts';
+import type { Signature } from '#ast/parameters.ts';
 import {
 	isNeverOrTopType,
 	type Type,
@@ -89,11 +90,7 @@ function checkFunction(
 }
 
 /** Reports a signature that takes at least the threshold of positional parameters of one scalar kind. */
-function check(
-	context: Context,
-	settings: Settings,
-	node: { params: ESTree.ParamPattern[] } & ESTree.Node,
-) {
+function check(context: Context, settings: Settings, node: Signature) {
 	const counts = countScalarKinds(settings, node.params);
 	if (counts === null) return;
 

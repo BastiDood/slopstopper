@@ -1,6 +1,7 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
 import { functionLabel, messageLabel } from '#ast/labels.ts';
+import type { Signature } from '#ast/parameters.ts';
 import {
 	fullyExpanded,
 	globalTypeName,
@@ -8,16 +9,6 @@ import {
 	within,
 	written,
 } from '#ast/type-aliases.ts';
-
-/** A function or a function signature whose return type the rule checks. */
-type Signature =
-	| ESTree.ArrowFunctionExpression
-	| ESTree.Function
-	| ESTree.TSCallSignatureDeclaration
-	| ESTree.TSConstructSignatureDeclaration
-	| ESTree.TSConstructorType
-	| ESTree.TSFunctionType
-	| ESTree.TSMethodSignature;
 
 /**
  * Reports an explicit return type that resolves to `unknown`: `unknown` itself, a union that holds it, a global
