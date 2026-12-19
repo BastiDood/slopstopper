@@ -303,6 +303,7 @@ export const CORE = {
 			'slopstopper/no-non-boolean-logical': 'error',
 			'slopstopper/no-plain-template-literal': 'error',
 			'slopstopper/no-positional-scalars': 'error',
+			'slopstopper/no-premature-declaration': 'error',
 			'slopstopper/no-private-modifier': 'error',
 			'slopstopper/no-reduce-accumulator-copy': 'error',
 			'slopstopper/no-temporary-access': 'error',

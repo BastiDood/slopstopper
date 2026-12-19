@@ -29,6 +29,7 @@ import { NO_NEGATED_QUANTIFIER_CALLBACK } from './rules/no-negated-quantifier-ca
 import { NO_NON_BOOLEAN_LOGICAL } from './rules/no-non-boolean-logical/index.ts';
 import { NO_PLAIN_TEMPLATE_LITERAL } from './rules/no-plain-template-literal/index.ts';
 import { NO_POSITIONAL_SCALARS } from './rules/no-positional-scalars/index.ts';
+import { NO_PREMATURE_DECLARATION } from './rules/no-premature-declaration/index.ts';
 import { NO_PRIVATE_MODIFIER } from './rules/no-private-modifier/index.ts';
 import { NO_REDUCE_ACCUMULATOR_COPY } from './rules/no-reduce-accumulator-copy/index.ts';
 import { NO_RENDER_SCOPED_TABLE_SCHEMA } from './rules/no-render-scoped-table-schema/index.ts';
@@ -81,6 +82,7 @@ function createPlugin() {
 			'no-non-boolean-logical': NO_NON_BOOLEAN_LOGICAL,
 			'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,
 			'no-positional-scalars': NO_POSITIONAL_SCALARS,
+			'no-premature-declaration': paragraphs(NO_PREMATURE_DECLARATION),
 			'no-private-modifier': NO_PRIVATE_MODIFIER,
 			'no-reduce-accumulator-copy': NO_REDUCE_ACCUMULATOR_COPY,
 			'no-render-scoped-table-schema': NO_RENDER_SCOPED_TABLE_SCHEMA,

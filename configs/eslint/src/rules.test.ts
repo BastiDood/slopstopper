@@ -56,6 +56,40 @@ test('fixing sibling branches preserves both loop diagnostics', () => {
 	expect(messages.map(({ ruleId }) => ruleId)).toEqual(loopRules);
 });
 
+test('Paragraph fixes preserve declaration order until the move suggestion is applied', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
+	const code = `export function collect() {
+	const result = [0];
+	const ready = isReady();
+
+	if (!ready) return [];
+	const rows = load();
+	for (const row of rows) result.push(row);
+	return result;
+}`;
+	const { output, messages } = linter.verifyAndFix(code, config, 'probe.js');
+	expect(output).toBe(`export function collect() {
+	const result = [0];
+	const ready = isReady();
+	if (!ready) return [];
+
+	const rows = load();
+	for (const row of rows) result.push(row);
+	return result;
+}`);
+	expect(messages.map(({ ruleId }) => ruleId)).toEqual(['slopstopper/no-premature-declaration']);
+	const move = messages[0]?.suggestions?.[0]?.fix;
+	expect.assert(typeof move !== 'undefined');
+	const {
+		range: [start, end],
+		text,
+	} = move;
+	const moved = output.slice(0, start) + text + output.slice(end);
+	expect(moved).toContain('return [];\n\n\tconst result = [0];\n\tconst rows = load();');
+	expect(linter.verify(moved, config, 'probe.js')).toEqual([]);
+});
+
 test('one switch decision owns its comparisons, membership tests, and early returns', () => {
 	const linter = new Linter({ configType: 'flat' });
 	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
