@@ -17,6 +17,7 @@
 		".": "./src/compose/index.ts",
 		"./core": "./src/core.ts",
 		"./node": "./src/node.ts",
+		"./tsrs": "./src/tsrs.ts",
 		"./vitest": "./src/vitest.ts",
 		"./tanstack/query": "./src/tanstack/query.ts",
 		"./tanstack/table": "./src/tanstack/table.ts"
@@ -30,6 +31,7 @@
 			".": "./dist/compose/index.mjs",
 			"./core": "./dist/core.mjs",
 			"./node": "./dist/node.mjs",
+			"./tsrs": "./dist/tsrs.mjs",
 			"./vitest": "./dist/vitest.mjs",
 			"./tanstack/query": "./dist/tanstack/query.mjs",
 			"./tanstack/table": "./dist/tanstack/table.mjs"
@@ -61,6 +63,12 @@
 	},
 	"peerDependencies": {
 		"eslint": "^10.0.0",
+		"tsrs": "^7.1.0",
 		"typescript": ">=4.8.4 <6.1.0"
+	},
+	"peerDependenciesMeta": {
+		"tsrs": {
+			"optional": true
+		}
 	}
 }

@@ -218,7 +218,7 @@ catalogs:
       specifier: ^7.1.0
       version: 7.1.0
     typescript-eslint:
-      specifier: ^8.73.0
+      specifier: ^8.76.0
       version: 8.76.0
     vitest:
       specifier: ^5.1.0

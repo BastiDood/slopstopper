@@ -26,6 +26,20 @@ List `CORE` first in `compose()` and include other presets that apply to the sam
 
 If you also lint Astro, add `ignores: ['**/*.astro/**']` to this block to exclude Astro's virtual scripts. Import `ASTRO` from `@bastidood/eslint-config-astro` and add a separate block with `files: ['**/*.astro', '**/*.astro/*.{js,ts}']` and `extends: compose(ASTRO)`.
 
+## Experimental Type Checking With tsrs
+
+For JavaScript and TypeScript projects, install `tsrs` alongside TypeScript 6.0. The parser still loads the TypeScript 6.0 API when it uses the native backend.
+
+```sh
+pnpm add --save-dev tsrs@^7.1.0 typescript@~6.0.0
+```
+
+Import `TSRS` from `@bastidood/eslint-config/tsrs` and change the example above to `extends: compose(CORE, TSRS)`. Remove `TSRS` to return to the classic project service.
+
+`TSRS` leaves external code disabled. To run `contentMappers` declared in `tsconfig.json`, import `TSRS_WITH_EXTERNAL_CODE` from the same module and use `extends: compose(CORE, TSRS_WITH_EXTERNAL_CODE)`. Enable it only when you trust the project configuration and the packages it runs. Check [the upstream source position issue](https://github.com/typescript-eslint/typescript-eslint/issues/13375) before using `--fix` on mapped files.
+
+Keep the classic service for configurations that use `extraFileExtensions` (including `SVELTE` and `ASTRO`), `project`, or `allowDefaultProject`. The native backend rejects those options.
+
 ## Entry Points
 
 | Entry point                               | Contents                                                                                                                                                                                                                                        |
@@ -33,6 +47,7 @@ If you also lint Astro, add `ignores: ['**/*.astro/**']` to this block to exclud
 | `@bastidood/eslint-config`                | `compose`                                                                                                                                                                                                                                       |
 | `@bastidood/eslint-config/core`           | ESLint core, `import`, `jsdoc`, `promise`, `@typescript-eslint`, and `unicorn` rules                                                                                                                                                            |
 | `@bastidood/eslint-config/node`           | Node.js rules                                                                                                                                                                                                                                   |
+| `@bastidood/eslint-config/tsrs`           | Experimental tsrs backend for type-aware rules                                                                                                                                                                                                  |
 | `@bastidood/eslint-config/vitest`         | Vitest rules                                                                                                                                                                                                                                    |
 | `@bastidood/eslint-config/tanstack/query` | Enables the slopstopper TanStack Query rules: `prefer-query-key-context`, `no-defaulted-query-key`, `no-standalone-mutate-async`, and `no-mutate-callback-cache-update`                                                                         |
 | `@bastidood/eslint-config/tanstack/table` | Enables the slopstopper TanStack Table rules: `prefer-table-atoms`, `require-table-state-pairs`, `no-render-scoped-table-schema`, and `require-exclusive-indeterminate`; bans `stockFeatures` and reading column templates outside `FlexRender` |
