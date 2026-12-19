@@ -1,6 +1,7 @@
 import type {
 	Definition,
 	DefinitionType,
+	Reference,
 	ESTree,
 	Scope,
 	SourceCode,
@@ -9,6 +10,7 @@ import type {
 
 import { onlyElement } from '#arrays.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { isTypeQueryName } from '#ast/members.ts';
 
 /**
  * Whether an identifier resolves to a local binding with exactly one definition and no write besides its
@@ -196,4 +198,18 @@ export function findVariable(scope: Scope, name: string) {
 		if (typeof variable !== 'undefined') return variable;
 	}
 	return null;
+}
+
+/**
+ * Whether a reference reads the runtime value rather than naming a type. The TS-ESLint scope manager behind Oxlint
+ * exposes an `isValueReference` getter that Oxlint's types omit, and plain `eslint-scope` lacks it entirely, so only an
+ * explicit `false` marks a type reference. A `typeof` query, as in `typeof helper` or `typeof helper.length`, still
+ * counts as a value reference there, so it is excluded by its position (see `isTypeQueryName`).
+ */
+export function isValueUse(reference: Reference) {
+	return (
+		reference.isRead() &&
+		(!('isValueReference' in reference) || reference.isValueReference !== false) &&
+		!isTypeQueryName(reference.identifier)
+	);
 }

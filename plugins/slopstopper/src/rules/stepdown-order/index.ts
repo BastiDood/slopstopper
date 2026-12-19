@@ -9,10 +9,10 @@ import {
 
 import { onlyElement } from '#arrays.ts';
 import { AssertionError, assertDefined } from '#assert.ts';
+import { isValueUse } from '#ast/bindings.ts';
 import { isFunction } from '#ast/functions.ts';
-import { isTypeQueryName } from '#ast/members.ts';
 import { identifierName } from '#ast/property-keys.ts';
-import { isWithin } from '#ast/ranges.ts';
+import { isWithin, type Extent, enclosingOwner, extentRange } from '#ast/ranges.ts';
 
 /** A statement or class member in one scope, ordered by its position among its siblings. */
 interface Vertex {
@@ -69,12 +69,6 @@ interface OverloadWalk<Implementation> {
 	readonly orphans: Set<string>;
 	signatures: Element<Implementation>[];
 	pending: string | null;
-}
-
-/** The first and last node of a run of siblings. */
-interface Extent {
-	readonly first: ESTree.Node;
-	readonly last: ESTree.Node;
 }
 
 /** A run of siblings that moves as one: an implementation with its overload signatures, or any other element alone. */
@@ -241,7 +235,7 @@ function checkStatements(
 
 	for (const { vertex: helper, implementation } of helpers) {
 		for (const identifier of valueUses(sourceCode, implementation)) {
-			const user = enclosingVertex(vertices, identifier);
+			const user = enclosingOwner(vertices, identifier);
 			if (user !== null && user !== helper) {
 				addUse(user, { helper, position: identifier.range[0] });
 			}
@@ -313,38 +307,6 @@ function valueUses(sourceCode: SourceCode, id: ESTree.BindingIdentifier) {
 		}
 	}
 	return uses;
-}
-
-/**
- * Whether a reference reads the runtime value rather than naming a type. The TS-ESLint scope manager behind Oxlint
- * exposes an `isValueReference` getter that Oxlint's types omit, and plain `eslint-scope` lacks it entirely, so only an
- * explicit `false` marks a type reference. A `typeof` query, as in `typeof helper` or `typeof helper.length`, still
- * counts as a value reference there, so it is excluded by its position (see `isTypeQueryName`).
- */
-function isValueUse(reference: Reference) {
-	return (
-		reference.isRead() &&
-		(!('isValueReference' in reference) || reference.isValueReference !== false) &&
-		!isTypeQueryName(reference.identifier)
-	);
-}
-
-/**
- * The vertex whose owner contains an identifier, found by binary search on its start. Expects vertices in source order
- * whose owners do not overlap, as the siblings of one scope are, so an identifier that starts in an owner lies within it.
- */
-function enclosingVertex(vertices: readonly Vertex[], { range: [start] }: ESTree.Node) {
-	let low = 0;
-	let high = vertices.length - 1;
-	while (low <= high) {
-		const middle = Math.floor((low + high) / 2);
-		const vertex = assertDefined(vertices[middle]);
-		const [ownerStart, ownerEnd] = vertex.owner.range;
-		if (start < ownerStart) high = middle - 1;
-		else if (start >= ownerEnd) low = middle + 1;
-		else return vertex;
-	}
-	return null;
 }
 
 /** The class member whose `this` a `this.name` access refers to, and the class body that holds it. */
@@ -884,35 +846,4 @@ function movedRanges(sourceCode: SourceCode, { vertices, order }: Reordering) {
 		ranges.set(slot, range);
 	}
 	return ranges;
-}
-
-/**
- * The range of an extent, extended up to the comments directly above it (without a blank line in between) and over
- * the comments that start on its last line. Returns null when a comment shares a line with a token on both sides, since
- * it belongs to neither neighbor unambiguously.
- */
-function extentRange(sourceCode: SourceCode, { first, last }: Extent) {
-	const previous = sourceCode.getTokenBefore(first);
-	let top: ESTree.Node | ESTree.Comment = first;
-	const above = sourceCode.getCommentsBefore(first);
-	for (let index = above.length - 1; index >= 0; --index) {
-		const comment = assertDefined(above[index]);
-		if (comment.loc.end.line + 1 < top.loc.start.line) break;
-		if (comment.type === 'Shebang' || comment.loc.start.line === previous?.loc.end.line) {
-			if (comment.loc.end.line === top.loc.start.line) return null;
-			break;
-		}
-		top = comment;
-	}
-
-	let bottom: ESTree.Node | ESTree.Comment = last;
-	for (const comment of sourceCode.getCommentsAfter(last)) {
-		if (comment.loc.start.line !== last.loc.end.line) break;
-		bottom = comment;
-	}
-
-	const next = sourceCode.getTokenAfter(last);
-	return bottom === last || next === null || next.loc.start.line > bottom.loc.end.line
-		? ([top.range[0], bottom.range[1]] satisfies Range)
-		: null;
 }
