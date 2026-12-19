@@ -26,7 +26,7 @@ const MOVED_SUCCESSES = SUCCESSES.replace('\tconst successes: Value[] = [];\n\n'
 );
 
 const METRICS = [
-	'function write(passes: number, runs: number, files: File[]) {',
+	'export function write(passes: number, runs: number, files: File[]) {',
 	'\tconst to = { passes, runs };',
 	'\tprepareReport();',
 	'\twriteHeader();',
@@ -53,14 +53,6 @@ const CALL = [
 	'}',
 ].join('\n');
 
-const MOVED_CALL = CALL.replace(
-	'\tconst rootRuns = rootSkillRuns(layout, documents);\n',
-	'',
-).replace(
-	'\treturn rootRuns;',
-	'\n\tconst rootRuns = rootSkillRuns(layout, documents);\n\treturn rootRuns;',
-);
-
 const ACCUMULATOR = {
 	code: SUCCESSES,
 	output: null,
@@ -75,7 +67,6 @@ OXLINT_RULE_TESTER.run('no-premature-declaration', NO_PREMATURE_DECLARATION, {
 		'function f() {\n const x = [];\n a();\n b();\n if (enabled) send(x);\n}',
 		MOVED_SUCCESSES,
 		MOVED_METRICS,
-		MOVED_CALL,
 		'function f() {\nconst a = [];\nconst b = [];\nconst c = [];\n\nif (empty) return {a,b,c};\n}',
 		// Keep compact code and small local gaps intact.
 		'function f() { const value = []; log(); flush(); return value; }',
@@ -106,19 +97,28 @@ OXLINT_RULE_TESTER.run('no-premature-declaration', NO_PREMATURE_DECLARATION, {
 		},
 		{ code: METRICS, output: null, errors: [on('to', 7, MOVED_METRICS)] },
 		{
+			code: 'function f() {\n const saved = [Later];\n log();\n class Later {}\n return saved;\n}',
+			output: null,
+			errors: [on('saved', 5, null)],
+		},
+		{
+			code: 'function f() {\n const saved = [];\n eval("saved.push(1)");\n log();\n return saved;\n}',
+			output: null,
+			errors: [on('saved', 5, null)],
+		},
+		{
+			code: 'function f(x: string | number) {\n const saved = [x];\n if (typeof x === "string") return [];\n saved.push("fallback");\n return saved;\n}',
+			output: null,
+			errors: [on('saved', 4, null)],
+		},
+		{
 			code: CALL,
 			output: null,
 			errors: [
 				{
 					messageId: 'premature-call',
 					data: { name: 'rootRuns', line: 7 },
-					suggestions: [
-						{
-							messageId: 'move-call',
-							data: { name: 'rootRuns', line: 7 },
-							output: MOVED_CALL,
-						},
-					],
+					suggestions: [],
 				},
 			],
 		},
@@ -144,6 +144,28 @@ UNTYPED_RULE_TESTER.run('no-premature-declaration', eslintRule(NO_PREMATURE_DECL
 	],
 	invalid: [
 		ACCUMULATOR,
+		{
+			languageOptions: { sourceType: 'script' },
+			code: 'function f(x) {\n const saved = [x];\n arguments[0] = 2;\n log();\n return saved;\n}',
+			output: null,
+			errors: [on('saved', 5, null)],
+		},
+		{
+			code: [
+				'function parseConfig(input) { return JSON.parse(input); }',
+				'function run(input, dryRun) {',
+				'\tconst config = parseConfig(input);',
+				'\tinitializeDatabase();',
+				'\tregisterHandlers();',
+				'\tif (dryRun) return;',
+				'\tstart(config);',
+				'}',
+			].join('\n'),
+			output: null,
+			errors: [
+				{ messageId: 'premature-call', data: { name: 'config', line: 7 }, suggestions: [] },
+			],
+		},
 		{
 			code: 'function f(){\n const value = [];\n log();\n flush(); // @ts-ignore\n return missing(value);\n}',
 			output: null,

@@ -2,13 +2,18 @@ import type { CreateRule, Context, ESTree, Range, SourceCode } from '@oxlint/plu
 
 import { onlyElement } from '#arrays.ts';
 import { assertDefined } from '#assert.ts';
-import { isNeverReassigned, isUnwrittenLocal, resolvedVariable } from '#ast/bindings.ts';
+import {
+	isNeverReassigned,
+	isUnwrittenLocal,
+	isValueUse,
+	resolvedVariable,
+} from '#ast/bindings.ts';
 import { alwaysExits } from '#ast/decisions.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { indentation } from '#ast/layout.ts';
 import { isStrictEquality } from '#ast/operators.ts';
 import { controlOf, type Entry, ParagraphIndex } from '#ast/paragraphs.ts';
-import { dropsComment } from '#ast/ranges.ts';
+import { dropsComment, isWithin } from '#ast/ranges.ts';
 import { typeAtLocation, typeServicesOf, type TypeServices, unionMembers } from '#type-services.ts';
 
 const EXPRESSION_CONTINUATION_REGEX = /^(?:[([`+\-/<.!]|as$|satisfies$)/u;
@@ -22,12 +27,10 @@ export const NO_PREMATURE_DECLARATION = {
 		},
 		messages: {
 			premature:
-				'`{{name}}` crosses unrelated work before its first use on line {{line}}. Move it to the start of that work. Suppress this diagnostic if the current order is required.',
+				'`{{name}}` is first used on line {{line}}. Consider moving it closer only if delaying initialization preserves behavior and the inferred type.',
 			'premature-call':
-				'`{{name}}` is computed before unrelated work and first used on line {{line}}. Check the call for validation or effects that must run here. Separate those responsibilities from computing the value if needed. Move the declaration to the work that uses it only if the order and execution are safe. Otherwise suppress this diagnostic.',
+				'`{{name}}` is first used on line {{line}}. Consider moving the declaration closer to that use only if delaying or skipping the call preserves behavior. Keep it here if it must validate input, fail fast, or run before other work.',
 			move: 'Move `{{name}}` to the work that first uses it on line {{line}}. Suppress this diagnostic if the current order is required.',
-			'move-call':
-				'Move `{{name}}` to the work that first uses it on line {{line}}. First check that delaying or skipping the call preserves validation and effects. Otherwise suppress this diagnostic.',
 		},
 		schema: [],
 	},
@@ -73,8 +76,15 @@ function report(context: Context, services: TypeServices | null, entries: readon
 
 		const { id } = declaration;
 		const data = { name: id.name, line: firstUse.line };
+
+		if (reason === 'premature-call') {
+			context.report({ node: id, messageId: reason, data });
+			continue;
+		}
+
 		const { owner: beforeTarget } = assertDefined(entries[first - 1]);
 		const edit = moveDeclaration(sourceCode, {
+			initializer: declaration.init,
 			owner,
 			target,
 			startsList: position === 0,
@@ -89,7 +99,7 @@ function report(context: Context, services: TypeServices | null, entries: readon
 					? []
 					: [
 							{
-								messageId: reason === 'premature-call' ? 'move-call' : 'move',
+								messageId: 'move',
 								data,
 								fix: fixer => [
 									fixer.removeRange(edit.from),
@@ -260,6 +270,7 @@ function isPortableValue(sourceCode: SourceCode, expression: ESTree.Expression):
 }
 
 interface Move {
+	readonly initializer: ESTree.Expression;
 	readonly owner: ESTree.VariableDeclaration;
 	readonly target: ESTree.Node;
 	readonly startsList: boolean;
@@ -267,10 +278,10 @@ interface Move {
 }
 
 /** Moves a declaration between complete lines in its list while preserving the intervening text. */
-function moveDeclaration(
-	sourceCode: SourceCode,
-	{ owner, target, startsList, afterControl }: Move,
-) {
+function moveDeclaration(sourceCode: SourceCode, move: Move) {
+	if (!canDelay(sourceCode, move)) return null;
+
+	const { owner, target, startsList, afterControl } = move;
 	const { text, lines } = sourceCode;
 	const start = lineStart(sourceCode, owner.loc.start.line);
 	const end = lineStart(sourceCode, owner.loc.end.line + 1);
@@ -314,6 +325,32 @@ function moveDeclaration(
 				? (text.endsWith('\r\n', end) ? '\r\n' : '\n') + text.slice(start, end)
 				: text.slice(start, end),
 	};
+}
+
+/** Direct eval can read the declaration by name. A later read of an input may see a narrower type. */
+function canDelay(sourceCode: SourceCode, { owner, initializer, target }: Move) {
+	const { through, references } = sourceCode.getScope(owner);
+	if (through.some(({ identifier }) => identifier.name === 'eval')) return false;
+
+	const gap: Range = [owner.range[1], target.range[0]];
+	for (const reference of references) {
+		if (reference.identifier.name === 'eval') return false;
+		if (!isWithin(reference.identifier.range, initializer.range) || !isValueUse(reference)) {
+			continue;
+		}
+
+		const variable = reference.resolved;
+		if (variable === null) return false;
+
+		const definition = onlyElement(variable.defs);
+		if (definition === null || definition.name.range[0] > owner.range[0]) return false;
+		// In sloppy functions, arguments can alias parameters without a visible assignment.
+		if (definition.type === 'Parameter' && !variable.scope.isStrict) return false;
+		if (variable.references.some(({ identifier }) => isWithin(identifier.range, gap))) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /** Removing or inserting a line here could change which statement a comment governs. */
