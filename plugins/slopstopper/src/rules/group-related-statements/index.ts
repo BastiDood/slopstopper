@@ -4,6 +4,8 @@ import { assertDefined } from '#assert.ts';
 import { type Entry, ParagraphIndex } from '#ast/paragraphs.ts';
 import { extentStart } from '#ast/ranges.ts';
 
+const MULTILINE_WHITESPACE_REGEX = /^(?:[\t ]*\r?\n)+[\t ]*$/u;
+
 export const GROUP_RELATED_STATEMENTS = {
 	meta: {
 		type: 'layout',
@@ -76,7 +78,7 @@ function spacingEdit(
 	}
 
 	const gap = sourceCode.text.slice(start, end);
-	if (!/^(?:[\t ]*\r?\n)+[\t ]*$/u.test(gap)) return null;
+	if (!MULTILINE_WHITESPACE_REGEX.test(gap)) return null;
 
 	const newline = gap.includes('\r\n') ? '\r\n' : '\n';
 	const replacement = (join ? newline : newline + newline) + gap.slice(gap.lastIndexOf('\n') + 1);

@@ -28,6 +28,8 @@ import {
 	type Projection,
 } from './projection.ts';
 
+const LEADING_HORIZONTAL_WHITESPACE_REGEX = /^[\t ]*/u;
+
 /**
  * Where a binding takes the destructuring pattern: a declarator or a parameter, an arrow parameter without parentheses,
  * which needs them around the pattern, or a parameter of a function whose `'use strict'` directive forbids the pattern.
@@ -64,10 +66,17 @@ interface Rewrite {
 	localOf: (name: string) => string | Variable;
 }
 
-interface Site {
-	type: 'parameter' | 'loop';
-	body: ESTree.Statement | ESTree.Expression | null;
+interface ParameterSite {
+	type: 'parameter';
+	body: ESTree.BlockStatement | ESTree.Expression | null;
 }
+
+interface LoopSite {
+	type: 'loop';
+	body: ESTree.Statement;
+}
+
+type Site = ParameterSite | LoopSite;
 
 /**
  * Reports a function parameter or `const` binding whose every use reads a static property off it, as in `x.p`, in
@@ -289,7 +298,9 @@ function findCandidate(
 		if (reference.isWrite() || reference.from.variableScope !== variableScope) {
 			return null;
 		}
-		if (site?.type === 'loop' && !isInside(reference.identifier, site.body)) return null;
+		if (site?.type === 'loop' && !isWithin(reference.identifier.range, site.body.range)) {
+			return null;
+		}
 
 		const read = propertyRead(reference);
 		if (read !== null) {
@@ -315,8 +326,9 @@ function findCandidate(
 	}
 	if (projection === null) {
 		if (reads.length === 0 || outermostBindingPattern(id) !== id) return null;
-	} else if (!reads.every(({ member }) => isInside(member, site?.body ?? null))) {
-		return null;
+	} else {
+		const bodyRange = projection.declaration.parent.range;
+		if (!reads.every(({ member }) => isWithin(member.range, bodyRange))) return null;
 	}
 
 	const names: string[] = [];
@@ -330,10 +342,6 @@ function findCandidate(
 		names.length === 0 ||
 		(services === null ? !isNarrowing : hasEveryProperty(services, id, names));
 	return isDestructurable ? { projection, reads, names } : null;
-}
-
-function isInside({ range }: ESTree.Node, container: ESTree.Node | null) {
-	return container !== null && isWithin(range, container.range);
 }
 
 /** Whether every property name exists on every member of the type of a binding, or on the type when it is no union. */
@@ -636,7 +644,7 @@ function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, project
 function removeDeclaration(text: string, { range: [start, end] }: ESTree.VariableDeclaration) {
 	const lineStart = text.lastIndexOf('\n', start - 1) + 1;
 	const suffix = text.slice(end);
-	const spaces = /^[\t ]*/u.exec(suffix);
+	const spaces = LEADING_HORIZONTAL_WHITESPACE_REGEX.exec(suffix);
 	const afterSpaces = end + (spaces?.[0].length ?? 0);
 	const nextLine = text.indexOf('\n', afterSpaces);
 	const endsLine =

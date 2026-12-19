@@ -124,19 +124,17 @@ function isIterationSource(expression: ESTree.Node) {
 
 			const member = outermostWrapper(parent);
 			const call = member.parent;
-			return (
-				call.type === 'CallExpression' &&
-				call.callee === member &&
-				isIterationMethod(methodName(member))
-			);
+			if (call.type !== 'CallExpression' || call.callee !== member) return false;
+
+			const name = methodName(member);
+			return name !== null && isIterationMethod(name);
 		}
 		default:
 			return false;
 	}
 }
 
-function isIterationMethod(name: string | null) {
-	if (name === null) return false;
+function isIterationMethod(name: string) {
 	switch (name) {
 		case 'every':
 		case 'filter':
