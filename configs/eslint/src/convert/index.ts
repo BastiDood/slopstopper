@@ -203,7 +203,7 @@ export function writeCategoryRules(
 
 function writeCategory(
 	target: Linter.RulesRecord,
-	byNamespace: Map<string, string[]>,
+	byNamespace: ReadonlyMap<string, readonly string[]>,
 	severity: Categories[Category],
 	plugins: Iterable<string>,
 ) {
@@ -213,7 +213,7 @@ function writeCategory(
 
 function writeNamespaceRules(
 	target: Linter.RulesRecord,
-	byNamespace: Map<string, string[]>,
+	byNamespace: ReadonlyMap<string, readonly string[]>,
 	plugins: Iterable<string>,
 	severity: Linter.RuleSeverity,
 ) {
