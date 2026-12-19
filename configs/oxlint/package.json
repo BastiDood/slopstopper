@@ -49,20 +49,19 @@
 	},
 	"scripts": {
 		"prepack": "tsdown",
-		"check": "tsc"
+		"check": "tsrs"
 	},
 	"devDependencies": {
 		"@bastidood/eslint-plugin-slopstopper": "workspace:*",
 		"@bastidood/tsconfig": "workspace:*",
-		"@typescript/native": "catalog:",
 		"oxlint": "catalog:",
 		"tsdown": "catalog:",
-		"typescript": "catalog:"
+		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"@bastidood/eslint-plugin-slopstopper": "workspace:^",
 		"oxlint": "catalog:",
 		"oxlint-plugin-eslint": "catalog:",
-		"oxlint-tsgolint": "catalog:"
+		"tsrs": "catalog:"
 	}
 }

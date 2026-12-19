@@ -29,7 +29,7 @@
 	},
 	"scripts": {
 		"prepack": "tsdown",
-		"check": "tsc"
+		"check": "tsrs"
 	},
 	"dependencies": {
 		"eslint-plugin-svelte": "^3.24.1",
@@ -37,10 +37,9 @@
 	},
 	"devDependencies": {
 		"@bastidood/tsconfig": "workspace:*",
-		"@typescript/native": "catalog:",
 		"eslint": "catalog:",
 		"tsdown": "catalog:",
-		"typescript": "catalog:"
+		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"@bastidood/eslint-config": "workspace:^",

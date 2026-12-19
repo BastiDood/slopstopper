@@ -24,7 +24,7 @@
 	},
 	"scripts": {
 		"prepack": "tsdown",
-		"check": "tsc"
+		"check": "tsrs"
 	},
 	"dependencies": {
 		"@tanstack/eslint-plugin-query": "catalog:"
@@ -33,10 +33,9 @@
 		"@bastidood/oxlint-config": "workspace:*",
 		"@bastidood/tsconfig": "workspace:*",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
 		"oxlint": "catalog:",
 		"tsdown": "catalog:",
-		"typescript": "catalog:"
+		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"@bastidood/oxlint-config": "workspace:^",

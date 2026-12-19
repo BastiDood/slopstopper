@@ -5,17 +5,15 @@ packages:
 catalog:
   entries:
     '@types/node': ^26.6.6
-    '@typescript/native': npm:typescript@7.1.1-rc
     '@oxlint/plugins': ~1.98.0
-    '@tanstack/eslint-plugin-query': ^5.107.1
+    '@tanstack/eslint-plugin-query': ^5.108.8
     eslint: ^10.14.0
     eslint-plugin-oxlint: ~1.98.0
     oxfmt: ^0.83.0
     oxlint: ~1.98.0
     oxlint-plugin-eslint: ~1.98.0
-    oxlint-tsgolint: ^7.0.2008
     tsdown: ^0.23.10
-    typescript: npm:@typescript/typescript6@^6.0.2
+    tsrs: ^7.1.0
     typescript-eslint: ^8.73.0
     vitest: ^5.1.0
   unused: prune
@@ -28,6 +26,9 @@ lockfile:
   includeResolutionSettings: true
 
 minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - tsrs@7.1.0
+  - '@tsrs/*@7.1.0'
 
 saveTypes: true
 

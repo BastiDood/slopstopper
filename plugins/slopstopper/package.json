@@ -28,7 +28,7 @@
 	},
 	"scripts": {
 		"prepack": "tsdown",
-		"check": "tsc"
+		"check": "tsrs"
 	},
 	"dependencies": {
 		"@oxlint/plugins": "catalog:"
@@ -36,13 +36,12 @@
 	"devDependencies": {
 		"@bastidood/tsconfig": "workspace:*",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
 		"eslint": "catalog:",
 		"oxlint": "catalog:",
 		"svelte": "^5.57.3",
 		"svelte-eslint-parser": "^1.10.1",
 		"tsdown": "catalog:",
-		"typescript": "catalog:",
+		"tsrs": "catalog:",
 		"typescript-eslint": "catalog:",
 		"vitest": "catalog:"
 	}

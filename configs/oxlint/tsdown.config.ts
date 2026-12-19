@@ -8,5 +8,5 @@ export default defineConfig({
 		'src/react/tanstack/*.ts',
 		'src/tanstack/*.ts',
 	],
-	dts: true,
+	dts: { generator: 'tsrs' },
 });

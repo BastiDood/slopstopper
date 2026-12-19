@@ -30,14 +30,13 @@
 	},
 	"scripts": {
 		"prepack": "tsdown",
-		"check": "tsc"
+		"check": "tsrs"
 	},
 	"devDependencies": {
 		"@bastidood/tsconfig": "workspace:*",
-		"@typescript/native": "catalog:",
 		"oxfmt": "catalog:",
 		"tsdown": "catalog:",
-		"typescript": "catalog:"
+		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"@astrojs/compiler-rs": "^0.5.3",

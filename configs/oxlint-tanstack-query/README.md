@@ -5,10 +5,10 @@ TanStack Query entries for `@bastidood/oxlint-config`, including the rules of `@
 ## Installation
 
 ```sh
-pnpm add --save-dev @bastidood/oxlint-config-tanstack-query eslint typescript
+pnpm add --save-dev @bastidood/oxlint-config-tanstack-query eslint typescript@6.0
 ```
 
-The plugin loads `eslint` and `typescript` at runtime, so both must be installed even though Oxlint runs the rules.
+The plugin loads `eslint` at runtime. The enabled rules run without TypeScript, but `@typescript-eslint/utils` requires `typescript` as a peer dependency. TypeScript 6.0 satisfies that requirement.
 
 ## Configuration
 

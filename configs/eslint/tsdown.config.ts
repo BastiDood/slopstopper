@@ -8,5 +8,5 @@ export default defineConfig({
 		'!src/*.test.ts',
 		'!src/*.spec.ts',
 	],
-	dts: true,
+	dts: { generator: 'tsrs' },
 });
