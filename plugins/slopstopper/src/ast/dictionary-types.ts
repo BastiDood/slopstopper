@@ -4,6 +4,7 @@ import {
 	fullyExpanded,
 	globalTypeName,
 	type ResolvedType,
+	transparentArgument,
 	typeDeclaration,
 	within,
 } from '#ast/type-aliases.ts';
@@ -70,26 +71,6 @@ function unsafeValue(sourceCode: SourceCode, resolved: ResolvedType): UnsafeValu
 			}
 			return isEmptyInterface(sourceCode, type) ? 'unsafe' : null;
 		}
-		default:
-			return null;
-	}
-}
-
-/**
- * The type argument of a reference to a global `Readonly`, `Partial`, `Required`, or `NonNullable`, given the global
- * name that the reference names (see `globalTypeName`), or `null` for any other reference.
- */
-export function transparentArgument(
-	globalName: string | null,
-	{ typeArguments }: ESTree.TSTypeReference,
-) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the four transparent wrappers matter, so `default` covers `null` and every other name.
-	switch (globalName) {
-		case 'Readonly':
-		case 'Partial':
-		case 'Required':
-		case 'NonNullable':
-			return typeArguments?.params[0] ?? null;
 		default:
 			return null;
 	}

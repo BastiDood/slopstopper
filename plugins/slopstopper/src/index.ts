@@ -8,6 +8,7 @@ import {
 } from '@oxlint/plugins';
 
 import { DecisionIndex } from '#ast/decisions.ts';
+import { IntersectionIndex } from '#ast/extendable.ts';
 import { ParagraphIndex } from '#ast/paragraphs.ts';
 
 import { DESTRUCTURE_ON_SIGHT } from './rules/destructure-on-sight/index.ts';
@@ -59,6 +60,7 @@ export default createPlugin();
 
 function createPlugin() {
 	const decisions = shareAnalysis(DecisionIndex);
+	const intersections = shareAnalysis(IntersectionIndex);
 	const paragraphs = shareAnalysis(ParagraphIndex);
 	return definePlugin({
 		meta: { name: 'slopstopper' },
@@ -67,8 +69,8 @@ function createPlugin() {
 			'group-related-statements': paragraphs(GROUP_RELATED_STATEMENTS),
 			'handle-or-rethrow': HANDLE_OR_RETHROW,
 			'merge-exclusive-branches': decisions(MERGE_EXCLUSIVE_BRANCHES),
-			'needless-type-intersection': NEEDLESS_TYPE_INTERSECTION,
-			'no-alias-object-type': NO_ALIAS_OBJECT_TYPE,
+			'needless-type-intersection': intersections(NEEDLESS_TYPE_INTERSECTION),
+			'no-alias-object-type': intersections(NO_ALIAS_OBJECT_TYPE),
 			'no-array-filter-map': NO_ARRAY_FILTER_MAP,
 			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,

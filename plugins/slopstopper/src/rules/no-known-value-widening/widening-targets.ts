@@ -1,11 +1,11 @@
 import type { ESTree, SourceCode } from '@oxlint/plugins';
 
-import { transparentArgument } from '#ast/dictionary-types.ts';
 import {
 	expand,
 	fullyExpanded,
 	globalTypeName,
 	type ResolvedType,
+	transparentArgument,
 	within,
 	written,
 } from '#ast/type-aliases.ts';

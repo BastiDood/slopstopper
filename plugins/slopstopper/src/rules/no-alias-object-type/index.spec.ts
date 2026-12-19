@@ -13,6 +13,7 @@ OXLINT_RULE_TESTER.run('no-alias-object-type', NO_ALIAS_OBJECT_TYPE, {
 		'type X = string & {};',
 		// An extendable intersection belongs to `needless-type-intersection`.
 		'type X = Base & { a: 1 };',
+		'type X = (Base & { a: 1 }) | null;',
 		// Only the alias's type counts, not its type parameters.
 		'type X<T extends { a: 1 }> = T[];',
 		// Literals outside type aliases are not checked.
@@ -28,6 +29,7 @@ OXLINT_RULE_TESTER.run('no-alias-object-type', NO_ALIAS_OBJECT_TYPE, {
 		{ code: 'type X = (a: { b: 1 }) => void;', errors: ERRORS },
 		// An intersection that an interface cannot extend.
 		{ code: 'type X<T> = T & { a: 1 };', errors: ERRORS },
+		{ code: 'type X = (Base & { a: 1 }) | { b: 2 };', errors: ERRORS },
 	],
 });
 

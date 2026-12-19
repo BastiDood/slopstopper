@@ -1,11 +1,12 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
-import { transparentArgument, unsafeExpansion } from '#ast/dictionary-types.ts';
+import { unsafeExpansion } from '#ast/dictionary-types.ts';
 import { messageLabel } from '#ast/labels.ts';
 import {
 	fullyExpanded,
 	globalTypeName,
 	type ResolvedType,
+	transparentArgument,
 	typeDeclaration,
 	within,
 	written,

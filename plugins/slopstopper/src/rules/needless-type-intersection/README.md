@@ -1,26 +1,41 @@
 # `slopstopper/needless-type-intersection`
 
-Reports a type alias of an intersection whose constituents are all object type literals or extendable type references. Declare an interface with `extends`. Interfaces report conflicting members instead of collapsing them to `never`, and the type checker caches them.
+Reports intersections of object literals, arrays, and extendable type references wherever they appear. Reuse the name of a type alias when replacing its entire definition. For an inline intersection, extract a named interface and reference it at the original site. Use `extends` for named bases and put additional members in the interface body. For array bases, use `Array<T>` or `ReadonlyArray<T>`. TypeScript checks for conflicting members when it declares the interface.
 
 ## Examples
 
 Incorrect:
 
 ```ts
-type X = Base & { a: 1 };
-type Y = ns.Base & { a: 1 };
-type Z<T> = Base<T> & { value: T };
+interface SessionOptions {
+	readonly options: Except<Options, Isolation> & { cwd: string };
+}
+
+declare function configure(tools?: ToolFeatures & Pick<CodexSettings, 'allowedDomains'>): void;
+type Result = (Base & { value: string }) | null;
 ```
 
 Correct:
 
 ```ts
-interface X extends Base {
-	a: 1;
+interface QueryOptions extends Except<Options, Isolation> {
+	cwd: string;
 }
+
+interface SessionOptions {
+	readonly options: QueryOptions;
+}
+
+interface AgentSettings extends ToolFeatures, Pick<CodexSettings, 'allowedDomains'> {}
+declare function configure(tools?: AgentSettings): void;
+
+interface Value extends Base {
+	value: string;
+}
+type Result = Value | null;
 ```
 
-Not reported, because an interface cannot express them. `no-alias-object-type` reports their object type literals instead:
+These intersections need a primitive, a type parameter, or a union as a base, so the rule leaves them alone.
 
 ```ts
 // Keyword constituents, such as branded primitives.
@@ -29,19 +44,17 @@ type UserId = string & { __brand: 'UserId' };
 // A type parameter, which an interface cannot extend.
 type W<T> = T & { a: 1 };
 
+// The keys of Partial<T> depend on the caller's type argument.
+declare function use<T>(options: Partial<T> & { traceId: string }): void;
+
 // A union constituent.
 type V = Base & ({ a: 1 } | { b: 2 });
-
-// An intersection that is not the alias's top-level type.
-type U = (Base & { a: 1 }) | null;
 ```
 
-Use `Pick`, `Omit`, or a named alias to give `extends` a single object type.
-
-`no-alias-object-type` leaves the object type literals of an alias that this rule reports to this rule.
+`no-alias-object-type` skips object literals that form part of a reported intersection. It still checks other literals in the same alias.
 
 ## Limitations
 
-- References to names declared elsewhere, including imported names and `import('x').T`, are assumed extendable. TypeScript reports the ones that are not (TS2312) after you convert the alias.
-- Only a reference to a type parameter in scope keeps the alias valid. Any other constituent kind (keywords, unions, mapped types, conditional types, tuples, function types, and so on) keeps it valid too.
-- Only type aliases are checked. Intersections in parameter types or other positions are not reported.
+- Without type information, the rule follows local type aliases and assumes external references are extendable. With a TypeScript project, it also checks resolved bases for unions, primitives, and type parameters.
+- Some generic types lack statically known members, and bases can have incompatible properties. Check the extracted interface with TypeScript. Keep the intersection and suppress the diagnostic if the interface would change the contract.
+- The rule has no automatic fix. Choosing a name and scope for an inline interface and resolving member conflicts require judgment.

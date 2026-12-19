@@ -54,17 +54,29 @@ export function expand(sourceCode: SourceCode, resolved: ResolvedType) {
 	const { type } = resolved;
 	if (type.type !== 'TSTypeReference' || type.typeName.type !== 'Identifier') return null;
 
-	const declaration = typeDeclaration(sourceCode, type.typeName);
+	const next = expandReference(resolved, type, typeDeclaration(sourceCode, type.typeName));
+	return typeof next === 'string' ? null : next;
+}
+
+/** An expanded type, a free parameter or incomplete expansion, or a name outside the alias chain. */
+export type Expansion = ResolvedType | 'open' | 'external';
+
+/** Expand a known declaration, distinguishing free parameters and recursive aliases from other names. */
+export function expandReference(
+	resolved: ResolvedType,
+	type: ESTree.TSTypeReference,
+	declaration: ESTree.Node | null,
+): Expansion {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only type parameters and aliases expand, so `default` covers every other declaration.
 	switch (declaration?.type) {
 		case 'TSTypeParameter':
-			return resolved.substitutions.get(declaration) ?? null;
+			return resolved.substitutions.get(declaration) ?? 'open';
 		case 'TSTypeAliasDeclaration':
 			return resolved.expanding.has(declaration)
-				? null
-				: aliasExpansion(declaration, resolved, type);
+				? 'open'
+				: (aliasExpansion(declaration, resolved, type) ?? 'open');
 		default:
-			return null;
+			return 'external';
 	}
 }
 
@@ -130,4 +142,24 @@ export function globalTypeName(sourceCode: SourceCode, { typeName }: ESTree.TSTy
 
 	const variable = resolvedVariable(sourceCode, typeName);
 	return variable === null || variable.defs.length === 0 ? typeName.name : null;
+}
+
+/**
+ * The type argument of a reference to a global `Readonly`, `Partial`, `Required`, or `NonNullable`, given the global
+ * name that the reference names (see `globalTypeName`), or `null` for any other reference.
+ */
+export function transparentArgument(
+	globalName: string | null,
+	{ typeArguments }: ESTree.TSTypeReference,
+) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the four transparent wrappers matter, so `default` covers `null` and every other name.
+	switch (globalName) {
+		case 'Readonly':
+		case 'Partial':
+		case 'Required':
+		case 'NonNullable':
+			return typeArguments?.params[0] ?? null;
+		default:
+			return null;
+	}
 }

@@ -57,6 +57,7 @@ export interface Type {
 	readonly value?: string | number | PseudoBigInt;
 	readonly isUnion: () => boolean;
 	readonly isIntersection: () => boolean;
+	readonly isTypeParameter: () => boolean;
 }
 
 /** The members of TypeScript's `TypeChecker` that the rules call, all public in the TypeScript API. */
@@ -79,6 +80,7 @@ export interface TypeChecker {
 	readonly getNullType: () => Type;
 	readonly getUndefinedType: () => Type;
 	readonly getUnknownType: () => Type;
+	readonly getNonPrimitiveType: () => Type;
 	readonly getNeverType: () => Type;
 }
 

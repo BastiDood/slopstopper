@@ -1,38 +1,37 @@
-import { defineRule } from '@oxlint/plugins';
+import type { CreateRule } from '@oxlint/plugins';
 
-import { isExtendableIntersection } from '#ast/extendable.ts';
+import { IntersectionIndex } from '#ast/extendable.ts';
 
-/**
- * Reports an intersection type alias (`type X = A & { b: B }`) whose constituents are all object type literals or
- * extendable type references, which an `interface X extends A { b: B }` declares instead (prefer interface over
- * intersection). References to imported or otherwise external names are assumed extendable because TypeScript
- * itself reports the ones that are not (TS2312). Qualified `import('x').T` types count as references. A reference
- * to a type parameter in scope, or any other kind of constituent (keywords, unions, mapped types, ...), keeps the
- * alias valid.
- */
-export const NEEDLESS_TYPE_INTERSECTION = defineRule({
+/** Reports object intersections wherever a named interface can replace them. */
+export const NEEDLESS_TYPE_INTERSECTION = {
 	meta: {
 		type: 'suggestion',
 		docs: {
-			description: 'Disallow intersection type aliases that an interface can extend instead.',
+			description: 'Disallow object intersections that a named interface can replace.',
 		},
 		messages: {
 			needlessIntersection:
-				'`{{name}}` intersects object types that an interface can extend. Declare `interface {{name}} extends ...` instead: interfaces report conflicting members instead of collapsing them to `never`, and the checker caches them. Use `Pick`, `Omit`, or a named alias to give `extends` a single object type.',
+				'Declare `interface {{name}}` with the combined members. Use `extends` for named bases so TypeScript checks for conflicting members.',
+			inlineIntersection:
+				'Extract this intersection into a named interface. Use `extends` for named bases and put additional members in the interface body.',
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, intersections = new IntersectionIndex(context.sourceCode)) {
 		return {
-			TSTypeAliasDeclaration(node) {
-				if (isExtendableIntersection(context.sourceCode, node.typeAnnotation)) {
+			TSIntersectionType(node) {
+				const { parent } = node;
+				if (intersections.covers(parent) || !intersections.covers(node)) return;
+				if (parent.type === 'TSTypeAliasDeclaration') {
 					context.report({
-						node,
+						node: parent,
 						messageId: 'needlessIntersection',
-						data: { name: node.id.name },
+						data: { name: parent.id.name },
 					});
+				} else {
+					context.report({ node, messageId: 'inlineIntersection' });
 				}
 			},
 		};
 	},
-});
+} satisfies CreateRule;
