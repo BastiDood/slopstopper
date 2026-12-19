@@ -802,10 +802,15 @@ function hasDistinctKeys(
 
 /** Whether two methods are the getter and the setter of one property, in either order. */
 function isAccessorPair(left: ESTree.MethodDefinition, right: ESTree.MethodDefinition) {
-	return (
-		(left.kind === 'get' && right.kind === 'set') ||
-		(left.kind === 'set' && right.kind === 'get')
-	);
+	switch (left.kind) {
+		case 'get':
+			return right.kind === 'set';
+		case 'set':
+			return right.kind === 'get';
+		case 'constructor':
+		case 'method':
+			return false;
+	}
 }
 
 /**

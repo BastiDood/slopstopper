@@ -1,15 +1,23 @@
 import type { ESTree, Reference, SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { constReads, isGlobal } from '#ast/bindings.ts';
+import {
+	constReads,
+	isExportedVariable,
+	isGlobal,
+	isUnwritten,
+	isUnwrittenLocal,
+	readsOf,
+} from '#ast/bindings.ts';
 import { isCaseLiteral } from '#ast/case-comparand.ts';
+import { type TableKind, type UnaryMethod, tableMember } from '#ast/case-list.ts';
+import { unwrap } from '#ast/discriminant.ts';
+import { functionOf } from '#ast/functions.ts';
 import { methodTarget } from '#ast/known-arrays.ts';
 import { isNullLiteral, isUndefined, negatedNumber } from '#ast/literals.ts';
 import { isCallee, isTypeQueryName, outermostUse, outermostWrapper } from '#ast/members.ts';
 import { isEquality } from '#ast/operators.ts';
 import { propertyName } from '#ast/property-keys.ts';
-
-import type { TableKind } from './tables.ts';
 
 /** An `A.includes(k)` call, whose member the `Set` rewrite renames to `.has`. */
 interface IncludesUse {
@@ -17,24 +25,66 @@ interface IncludesUse {
 	member: ESTree.MemberExpression;
 }
 
-/**
- * Any other read: a `membership` test, a `value` read, a `call` of the value that a lookup finds, a `guard` that only
- * tests that value, a `size` read (`.length` or `.size`), or a `type` query (`typeof T`).
- */
-interface OtherUse {
-	kind: 'membership' | 'value' | 'call' | 'guard' | 'size' | 'type';
+/** A call preserves a receiver when it invokes the found member directly. */
+interface CallUse {
+	kind: 'call';
+	receiver: boolean;
 }
 
-/** How one read of a table uses it. */
-export type TableUse = IncludesUse | OtherUse;
+interface OtherUse {
+	kind: 'membership' | 'value' | 'guard' | 'size' | 'type';
+}
 
-/** How every read of a bound table uses it, or `null` as soon as one read is no lookup. */
-export function usesOf(sourceCode: SourceCode, kind: TableKind, reads: readonly Reference[]) {
-	const uses: TableUse[] = [];
+interface ValueUse {
+	kind: 'value' | 'guard';
+}
+
+type ResultUse = ValueUse | CallUse;
+
+interface ArraySelection {
+	selection?: 'entry' | 'index';
+}
+
+interface PredicateSelection {
+	selection: 'predicate';
+	field: string | null;
+	exposesRow: boolean;
+}
+
+/** How a read uses a table and, for an array, how it selects an entry. */
+export type TableUse = (IncludesUse | OtherUse | CallUse) & (ArraySelection | PredicateSelection);
+
+export interface TableRead {
+	node: Reference['identifier'];
+	use: TableUse;
+}
+
+/** Reads of a local table, following immutable aliases that stay local. */
+export function usesOf(
+	sourceCode: SourceCode,
+	kind: TableKind,
+	reads: readonly Reference[],
+	aliases: ESTree.VariableDeclarator[],
+): TableRead[] | null {
+	const uses: TableRead[] = [];
 	for (const { identifier } of reads) {
 		const use = tableUse(sourceCode, kind, identifier);
-		if (use === null) return null;
-		uses.push(use);
+		if (use !== null) {
+			uses.push({ node: identifier, use });
+			continue;
+		}
+
+		const wrapper = outermostUse(identifier);
+		const { parent } = wrapper;
+		if (parent?.type !== 'VariableDeclarator' || parent.init !== wrapper) return null;
+
+		const alias = aliasReads(sourceCode, parent);
+		if (alias === null || alias.exported) return null;
+
+		aliases.push(parent);
+		const aliasUses = usesOf(sourceCode, kind, alias.reads, aliases);
+		if (aliasUses === null) return null;
+		uses.push(...aliasUses);
 	}
 	return uses;
 }
@@ -54,7 +104,7 @@ export function tableUse(
 
 	switch (kind) {
 		case 'array':
-			return arrayUse(wrapper);
+			return arrayUse(sourceCode, wrapper);
 		case 'set':
 			return setUse(wrapper);
 		case 'map':
@@ -64,22 +114,120 @@ export function tableUse(
 	}
 }
 
-/** `A.includes(k)`, `A.indexOf(k)`, or `A.length`. */
-function arrayUse(wrapper: ESTree.Node): TableUse | null {
+/** Depending on its use, an array is a dense indexed tuple or a sequential search. */
+function arrayUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | null {
+	const { parent } = wrapper;
+	if (parent?.type === 'MemberExpression' && parent.object === wrapper && isDynamicKey(parent)) {
+		if (isWritten(parent)) return null;
+
+		const use = resultUse(sourceCode, parent);
+		return use === null ? null : { ...use, selection: 'index' };
+	}
+
 	const member = staticMember(wrapper);
 	if (member === null) return null;
 
 	const { name, call } = member;
 	if (call === null) return name === 'length' ? { kind: 'size' } : null;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only two array methods look an entry up, so `default` covers every other name.
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only indexed and search methods select a case.
 	switch (name) {
 		case 'includes':
 			return { kind: 'includes', member: member.node };
 		case 'indexOf':
-			return indexOfUse(call);
+			return { kind: positionUse(call.node), selection: 'entry' };
+		case 'some':
+		case 'every':
+		case 'find':
+		case 'findIndex':
+			return predicateUse(sourceCode, name, call);
 		default:
 			return null;
 	}
+}
+
+/** A search callback that compares its element or an own field with a stable outer identifier. */
+function predicateUse(
+	sourceCode: SourceCode,
+	method: 'some' | 'every' | 'find' | 'findIndex',
+	{ node: call, argument }: UnaryMethod,
+): TableUse | null {
+	const callback = functionOf(argument);
+	if (callback === null || callback.async || callback.generator || callback.body === null) {
+		return null;
+	}
+
+	const parameter = onlyElement(callback.params);
+	const comparison = predicateExpression(callback.body);
+	if (
+		parameter?.type !== 'Identifier' ||
+		comparison?.type !== 'BinaryExpression' ||
+		comparison.operator !== (method === 'every' ? '!==' : '===')
+	) {
+		return null;
+	}
+
+	const left = unwrap(comparison.left);
+	const right = unwrap(comparison.right);
+	const field =
+		predicateField(sourceCode, parameter, left, right) ??
+		predicateField(sourceCode, parameter, right, left);
+	if (field === null) return null;
+
+	const selector = { selection: 'predicate', field: field.name, exposesRow: false } as const;
+
+	switch (method) {
+		case 'find': {
+			const result = resultUse(sourceCode, call);
+			if (result === null || result.kind === 'call') return null;
+
+			const wrapper = outermostWrapper(call);
+			const { parent } = wrapper;
+			return {
+				...selector,
+				kind: 'value',
+				exposesRow: parent.type !== 'MemberExpression' || parent.object !== wrapper,
+			};
+		}
+		case 'findIndex':
+			return { ...selector, kind: positionUse(call) };
+		case 'some':
+		case 'every':
+			return { ...selector, kind: 'membership' };
+	}
+}
+
+/** A simple expression body or a block that only returns the comparison. */
+function predicateExpression(body: ESTree.Expression | ESTree.BlockStatement) {
+	if (body.type !== 'BlockStatement') return unwrap(body);
+
+	const statement = onlyElement(body.body);
+	return statement?.type === 'ReturnStatement' && statement.argument !== null
+		? unwrap(statement.argument)
+		: null;
+}
+
+function predicateField(
+	sourceCode: SourceCode,
+	parameter: ESTree.BindingIdentifier,
+	element: ESTree.Expression,
+	target: ESTree.Expression,
+) {
+	if (
+		target.type !== 'Identifier' ||
+		target.name === parameter.name ||
+		!isUnwritten(sourceCode, target)
+	) {
+		return null;
+	}
+
+	if (element.type === 'Identifier' && element.name === parameter.name) return { name: null };
+	if (element.type !== 'MemberExpression' || element.optional) return null;
+
+	const receiver = unwrap(element.object);
+	if (receiver.type !== 'Identifier' || receiver.name !== parameter.name) return null;
+
+	const name = propertyName(element.property, element.computed);
+	return name === null ? null : { name };
 }
 
 /** `S.has(k)` or `S.size`. */
@@ -104,7 +252,7 @@ function mapUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | null {
 		case 'has':
 			return { kind: 'membership' };
 		case 'get':
-			return resultUse(sourceCode, call);
+			return resultUse(sourceCode, call.node);
 		default:
 			return null;
 	}
@@ -119,6 +267,18 @@ function objectUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | nul
 			return parent.object === wrapper && isDynamicKey(parent) && !isWritten(parent)
 				? resultUse(sourceCode, parent)
 				: null;
+		case 'VariableDeclarator': {
+			if (parent.init !== wrapper || parent.id.type !== 'ObjectPattern') return null;
+
+			const property = onlyElement(parent.id.properties);
+			return property?.type === 'Property' &&
+				property.computed &&
+				property.key.type !== 'PrivateIdentifier' &&
+				!isCaseLiteral(property.key) &&
+				!isNullLiteral(property.key)
+				? { kind: 'value' }
+				: null;
+		}
 		case 'BinaryExpression':
 			return parent.operator === 'in' && parent.right === wrapper
 				? { kind: 'membership' }
@@ -139,59 +299,71 @@ function isDynamicKey({ computed, property }: ESTree.MemberExpression) {
 	return computed && !isCaseLiteral(property) && !isNullLiteral(property);
 }
 
-/**
- * Whether a read of a table changes it: a write to one of its members, as in `T[k] = v` or `delete T.a`, or a call of a
- * method that changes the table in place, such as `A.push`, `S.add`, or `M.set`. Expects a read that `tableUse` rejects.
- */
-export function writesTable(kind: TableKind, node: ESTree.Node) {
-	const wrapper = outermostUse(node);
+/** The selected payload can be read, destructured, guarded, or called. Keep projections at the use site. */
+function resultUse(
+	sourceCode: SourceCode,
+	lookup: ESTree.Expression | Reference['identifier'],
+): ResultUse | null {
+	let wrapper = lookup.type === 'Identifier' ? outermostUse(lookup) : outermostWrapper(lookup);
+	if (isCallee(wrapper)) return { kind: 'call', receiver: lookup.type === 'MemberExpression' };
+	if (isTested(sourceCode, wrapper)) return { kind: 'guard' };
+
+	let projected = false;
+	while (true) {
+		const { parent } = wrapper;
+		if (parent?.type !== 'MemberExpression' || parent.object !== wrapper) break;
+		if (isWritten(parent)) return null;
+		projected = true;
+		wrapper = outermostWrapper(parent);
+		if (isCallee(wrapper)) return null;
+	}
+
 	const { parent } = wrapper;
-	if (parent?.type !== 'MemberExpression' || parent.object !== wrapper) return false;
-	if (isWritten(parent)) return true;
+	if (parent?.type !== 'VariableDeclarator' || parent.init !== wrapper) return { kind: 'value' };
 
-	const name = propertyName(parent.property, parent.computed);
-	return name !== null && isCallee(outermostWrapper(parent)) && changesInPlace(kind, name);
-}
+	const binding = aliasReads(sourceCode, parent);
+	if (binding === null || binding.exported) return { kind: 'value' };
 
-/** Whether a method of a table of the given kind changes the table in place. */
-function changesInPlace(kind: TableKind, name: string) {
-	switch (kind) {
-		case 'array':
-			return changesArray(name);
-		case 'set':
-			return name === 'add' || changesCollection(name);
-		case 'map':
-			return name === 'set' || changesCollection(name);
-		case 'object':
-			return false;
+	let called = false;
+	let readAsValue = projected;
+	for (const { identifier } of binding.reads) {
+		if (isTypeQueryName(identifier)) continue;
+
+		const use = resultUse(sourceCode, identifier);
+		if (use === null) return null;
+		switch (use.kind) {
+			case 'call':
+				called = true;
+				break;
+			case 'value':
+				readAsValue = true;
+				break;
+			case 'guard':
+				break;
+		}
 	}
+	return called && !readAsValue ? { kind: 'call', receiver: false } : { kind: 'value' };
 }
 
-function changesArray(name: string) {
-	switch (name) {
-		case 'push':
-		case 'pop':
-		case 'shift':
-		case 'unshift':
-		case 'splice':
-		case 'sort':
-		case 'reverse':
-		case 'fill':
-		case 'copyWithin':
-			return true;
-		default:
-			return false;
-	}
-}
+/** A local alias must keep the value it received at initialization. */
+function aliasReads(sourceCode: SourceCode, declarator: ESTree.VariableDeclarator) {
+	const { parent } = declarator;
+	if (parent.type !== 'VariableDeclaration') return null;
+	switch (parent.kind) {
+		case 'const':
+			return constReads(sourceCode, declarator);
+		case 'let': {
+			if (declarator.id.type !== 'Identifier') return null;
 
-/** Whether a method of a `Set` or a `Map` removes entries. */
-function changesCollection(name: string) {
-	switch (name) {
-		case 'delete':
-		case 'clear':
-			return true;
-		default:
-			return false;
+			const variable = onlyElement(sourceCode.getDeclaredVariables(declarator));
+			return variable === null || !isUnwrittenLocal(variable)
+				? null
+				: { reads: readsOf(variable), exported: isExportedVariable(variable) };
+		}
+		case 'var':
+		case 'using':
+		case 'await using':
+			return null;
 	}
 }
 
@@ -201,40 +373,23 @@ function changesCollection(name: string) {
  * member that is written.
  */
 function staticMember(wrapper: ESTree.Node) {
-	const { parent } = wrapper;
-	if (parent?.type !== 'MemberExpression' || parent.object !== wrapper || isWritten(parent)) {
-		return null;
-	}
-
-	const name = propertyName(parent.property, parent.computed);
-	return name === null ? null : { node: parent, name, call: methodCall(parent) };
-}
-
-/** The call of a member as a method with exactly one argument, which is no spread, or `null` for any other read. */
-function methodCall(member: ESTree.MemberExpression) {
-	const wrapper = outermostWrapper(member);
-	const { parent } = wrapper;
-	if (parent.type !== 'CallExpression' || parent.callee !== wrapper) return null;
-
-	const argument = onlyElement(parent.arguments);
-	return argument === null || argument.type === 'SpreadElement' ? null : parent;
+	const member = tableMember(wrapper);
+	return member?.call === null && isWritten(member.node) ? null : member;
 }
 
 /**
  * Whether `A.indexOf(k)` only tests membership, or reads a position. It tests membership when it is compared with
  * `-1` for equality, or by `> -1`, `<= -1`, `>= 0`, or `< 0`, on either side. Any other use reads the position.
  */
-function indexOfUse(call: ESTree.CallExpression): TableUse {
+function positionUse(call: ESTree.CallExpression) {
 	const wrapper = outermostWrapper(call);
 	const { parent } = wrapper;
-	if (parent.type !== 'BinaryExpression') return { kind: 'value' };
+	if (parent.type !== 'BinaryExpression') return 'value';
 
 	const onLeft = parent.left === wrapper;
 	const bound = boundValue(onLeft ? parent.right : parent.left);
 	const operator = onLeft ? parent.operator : mirrored(parent.operator);
-	return bound !== null && testsMembership(operator, bound)
-		? { kind: 'membership' }
-		: { kind: 'value' };
+	return bound !== null && testsMembership(operator, bound) ? 'membership' : 'value';
 }
 
 /** The number that a comparison operand spells out: a number literal or a negated one, or `null` for anything else. */
@@ -280,29 +435,6 @@ function testsMembership(operator: ESTree.BinaryOperator, bound: number) {
 }
 
 /**
- * Whether the value that a lookup finds is called, only tested, or read. It is called directly, as in `T[k](x)` or
- * `T[k]?.(x)`, or through a `const` that is called at least once and otherwise only tested (see `isTested`). It is a
- * `guard` when it is only tested where it is found, as in `if (T[k])` or `T[k] && T[k]()`.
- */
-function resultUse(sourceCode: SourceCode, lookup: ESTree.Expression): TableUse {
-	const wrapper = outermostWrapper(lookup);
-	if (isCallee(wrapper)) return { kind: 'call' };
-	if (isTested(sourceCode, wrapper)) return { kind: 'guard' };
-
-	const { parent } = wrapper;
-	if (parent.type !== 'VariableDeclarator' || parent.init !== wrapper) return { kind: 'value' };
-
-	const binding = constReads(sourceCode, parent);
-	if (binding === null || binding.exported) return { kind: 'value' };
-
-	const reads = binding.reads.map(({ identifier }) => outermostUse(identifier));
-	const calls = reads.some(read => isCallee(read));
-	return calls && reads.every(read => isCallee(read) || isTested(sourceCode, read))
-		? { kind: 'call' }
-		: { kind: 'value' };
-}
-
-/**
  * Whether an expression is only tested: as the test of an `if`, a loop, or a conditional, the operand of `!`, the left
  * operand of `&&`, compared with `null` or `undefined`, or read by a `typeof` that is compared with a string.
  */
@@ -317,10 +449,15 @@ function isTested(sourceCode: SourceCode, wrapper: ESTree.Node) {
 		case 'ConditionalExpression':
 			return parent.test === wrapper;
 		case 'UnaryExpression':
-			return (
-				parent.operator === '!' ||
-				(parent.operator === 'typeof' && isComparedWithString(parent))
-			);
+			// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other unary operators consume the value.
+			switch (parent.operator) {
+				case '!':
+					return true;
+				case 'typeof':
+					return isComparedWithString(parent);
+				default:
+					return false;
+			}
 		case 'LogicalExpression':
 			return parent.operator === '&&' && parent.left === wrapper;
 		case 'BinaryExpression': {

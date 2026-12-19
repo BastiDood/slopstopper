@@ -1,4 +1,14 @@
-import { definePlugin } from '@oxlint/plugins';
+import {
+	type Context,
+	type CreateRule,
+	definePlugin,
+	type ESTree,
+	type SourceCode,
+	type Visitor,
+} from '@oxlint/plugins';
+
+import { DecisionIndex } from '#ast/decisions.ts';
+import { ParagraphIndex } from '#ast/paragraphs.ts';
 
 import { DESTRUCTURE_ON_SIGHT } from './rules/destructure-on-sight/index.ts';
 import { GROUP_RELATED_STATEMENTS } from './rules/group-related-statements/index.ts';
@@ -44,50 +54,88 @@ import { REQUIRE_TABLE_STATE_PAIRS } from './rules/require-table-state-pairs/ind
 import { STEPDOWN_ORDER } from './rules/stepdown-order/index.ts';
 
 /** The slopstopper rules, loadable as an Oxlint JS plugin and as an ESLint plugin. */
-export default definePlugin({
-	meta: { name: 'slopstopper' },
-	rules: {
-		'destructure-on-sight': DESTRUCTURE_ON_SIGHT,
-		'group-related-statements': GROUP_RELATED_STATEMENTS,
-		'handle-or-rethrow': HANDLE_OR_RETHROW,
-		'merge-exclusive-branches': MERGE_EXCLUSIVE_BRANCHES,
-		'needless-type-intersection': NEEDLESS_TYPE_INTERSECTION,
-		'no-alias-object-type': NO_ALIAS_OBJECT_TYPE,
-		'no-array-filter-map': NO_ARRAY_FILTER_MAP,
-		'no-conditional-spread': NO_CONDITIONAL_SPREAD,
-		'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
-		'no-empty-iteration-fallback': NO_EMPTY_ITERATION_FALLBACK,
-		'no-inferrable-return-type': NO_INFERRABLE_RETURN_TYPE,
-		'no-known-value-widening': NO_KNOWN_VALUE_WIDENING,
-		'no-multiple-optional-parameters': NO_MULTIPLE_OPTIONAL_PARAMETERS,
-		'no-mutate-callback-cache-update': NO_MUTATE_CALLBACK_CACHE_UPDATE,
-		'no-negated-group': NO_NEGATED_GROUP,
-		'no-negated-quantifier-callback': NO_NEGATED_QUANTIFIER_CALLBACK,
-		'no-non-boolean-logical': NO_NON_BOOLEAN_LOGICAL,
-		'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,
-		'no-positional-scalars': NO_POSITIONAL_SCALARS,
-		'no-private-modifier': NO_PRIVATE_MODIFIER,
-		'no-reduce-accumulator-copy': NO_REDUCE_ACCUMULATOR_COPY,
-		'no-render-scoped-table-schema': NO_RENDER_SCOPED_TABLE_SCHEMA,
-		'no-standalone-mutate-async': NO_STANDALONE_MUTATE_ASYNC,
-		'no-temporary-access': NO_TEMPORARY_ACCESS,
-		'no-type-predicates': NO_TYPE_PREDICATES,
-		'no-unknown-returns': NO_UNKNOWN_RETURNS,
-		'no-unknown-type-aliases': NO_UNKNOWN_TYPE_ALIASES,
-		'no-unsafe-dictionary-type': NO_UNSAFE_DICTIONARY_TYPE,
-		'no-untyped-empty-initializer': NO_UNTYPED_EMPTY_INITIALIZER,
-		'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
-		'prefer-de-morgan': PREFER_DE_MORGAN,
-		'prefer-early-return': PREFER_EARLY_RETURN,
-		'prefer-prefix-increment': PREFER_PREFIX_INCREMENT,
-		'prefer-query-key-context': PREFER_QUERY_KEY_CONTEXT,
-		'prefer-switch': PREFER_SWITCH,
-		'prefer-switch-lookup': PREFER_SWITCH_LOOKUP,
-		'prefer-table-atoms': PREFER_TABLE_ATOMS,
-		'prefer-typeof-undefined': PREFER_TYPEOF_UNDEFINED,
-		'prefer-while-true': PREFER_WHILE_TRUE,
-		'require-exclusive-indeterminate': REQUIRE_EXCLUSIVE_INDETERMINATE,
-		'require-table-state-pairs': REQUIRE_TABLE_STATE_PAIRS,
-		'stepdown-order': STEPDOWN_ORDER,
-	},
-});
+export default createPlugin();
+
+function createPlugin() {
+	const decisions = shareAnalysis(DecisionIndex);
+	const paragraphs = shareAnalysis(ParagraphIndex);
+	return definePlugin({
+		meta: { name: 'slopstopper' },
+		rules: {
+			'destructure-on-sight': DESTRUCTURE_ON_SIGHT,
+			'group-related-statements': paragraphs(GROUP_RELATED_STATEMENTS),
+			'handle-or-rethrow': HANDLE_OR_RETHROW,
+			'merge-exclusive-branches': decisions(MERGE_EXCLUSIVE_BRANCHES),
+			'needless-type-intersection': NEEDLESS_TYPE_INTERSECTION,
+			'no-alias-object-type': NO_ALIAS_OBJECT_TYPE,
+			'no-array-filter-map': NO_ARRAY_FILTER_MAP,
+			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
+			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
+			'no-empty-iteration-fallback': NO_EMPTY_ITERATION_FALLBACK,
+			'no-inferrable-return-type': NO_INFERRABLE_RETURN_TYPE,
+			'no-known-value-widening': NO_KNOWN_VALUE_WIDENING,
+			'no-multiple-optional-parameters': NO_MULTIPLE_OPTIONAL_PARAMETERS,
+			'no-mutate-callback-cache-update': NO_MUTATE_CALLBACK_CACHE_UPDATE,
+			'no-negated-group': NO_NEGATED_GROUP,
+			'no-negated-quantifier-callback': NO_NEGATED_QUANTIFIER_CALLBACK,
+			'no-non-boolean-logical': NO_NON_BOOLEAN_LOGICAL,
+			'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,
+			'no-positional-scalars': NO_POSITIONAL_SCALARS,
+			'no-private-modifier': NO_PRIVATE_MODIFIER,
+			'no-reduce-accumulator-copy': NO_REDUCE_ACCUMULATOR_COPY,
+			'no-render-scoped-table-schema': NO_RENDER_SCOPED_TABLE_SCHEMA,
+			'no-standalone-mutate-async': NO_STANDALONE_MUTATE_ASYNC,
+			'no-temporary-access': NO_TEMPORARY_ACCESS,
+			'no-type-predicates': NO_TYPE_PREDICATES,
+			'no-unknown-returns': NO_UNKNOWN_RETURNS,
+			'no-unknown-type-aliases': NO_UNKNOWN_TYPE_ALIASES,
+			'no-unsafe-dictionary-type': NO_UNSAFE_DICTIONARY_TYPE,
+			'no-untyped-empty-initializer': NO_UNTYPED_EMPTY_INITIALIZER,
+			'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
+			'prefer-de-morgan': PREFER_DE_MORGAN,
+			'prefer-early-return': decisions(PREFER_EARLY_RETURN),
+			'prefer-prefix-increment': PREFER_PREFIX_INCREMENT,
+			'prefer-query-key-context': PREFER_QUERY_KEY_CONTEXT,
+			'prefer-switch': decisions(PREFER_SWITCH),
+			'prefer-switch-lookup': decisions(PREFER_SWITCH_LOOKUP),
+			'prefer-table-atoms': PREFER_TABLE_ATOMS,
+			'prefer-typeof-undefined': PREFER_TYPEOF_UNDEFINED,
+			'prefer-while-true': PREFER_WHILE_TRUE,
+			'require-exclusive-indeterminate': REQUIRE_EXCLUSIVE_INDETERMINATE,
+			'require-table-state-pairs': REQUIRE_TABLE_STATE_PAIRS,
+			'stepdown-order': STEPDOWN_ORDER,
+		},
+	});
+}
+
+/** Rules are created before traversal. Share analysis only during setup, even when a host reuses a SourceCode or AST. */
+function shareAnalysis<T>(Analysis: new (sourceCode: SourceCode) => T) {
+	const pending = new WeakMap<ESTree.Program, T>();
+	return (rule: {
+		meta: NonNullable<CreateRule['meta']>;
+		create: (context: Context, analysis: T) => Visitor;
+	}) =>
+		({
+			meta: rule.meta,
+			create(context) {
+				const { sourceCode } = context;
+				const { ast } = sourceCode;
+				let analysis = pending.get(ast);
+				if (typeof analysis === 'undefined') {
+					analysis = new Analysis(sourceCode);
+					pending.set(ast, analysis);
+				}
+
+				// A previous setup may have stopped before Program. Every visitor can release the entry.
+				const visitor = rule.create(context, analysis);
+				return {
+					...visitor,
+					Program(node) {
+						pending.delete(node);
+						const { Program: onProgram } = visitor;
+						onProgram?.(node);
+					},
+				};
+			},
+		}) satisfies CreateRule;
+}

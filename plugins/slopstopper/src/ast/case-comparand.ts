@@ -1,6 +1,6 @@
-import type { Definition, ESTree, SourceCode } from '@oxlint/plugins';
+import type { Definition, ESTree } from '@oxlint/plugins';
 
-import { constInitializer, onlyDefinition } from '#ast/bindings.ts';
+import { type BindingIndex, constInitializer } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { negatedNumber, scalarKindOf } from '#ast/literals.ts';
 import { propertyName } from '#ast/property-keys.ts';
@@ -20,23 +20,32 @@ import {
  * such a literal. With type information, the type tier also accepts an expression of a single literal type, such as an
  * imported constant or an enum member. Call it once per file.
  */
-export function caseComparandsOf(sourceCode: SourceCode) {
-	const services = typeServicesOf(sourceCode);
-	return (node: ESTree.Expression) =>
-		isCaseLiteral(node) ||
-		isConstantReference(sourceCode, node) ||
-		(services !== null && hasLiteralType(services, node));
+export function caseComparandsOf(bindings: BindingIndex) {
+	const services = typeServicesOf(bindings.sourceCode);
+	const results = new Map<ESTree.Expression, boolean>();
+	return (node: ESTree.Expression) => {
+		if (isCaseLiteral(node)) return true;
+
+		const known = results.get(node);
+		if (typeof known !== 'undefined') return known;
+
+		const result =
+			isConstantReference(bindings, node) ||
+			(services !== null && hasLiteralType(services, node));
+		results.set(node, result);
+		return result;
+	};
 }
 
 /**
  * Whether an expression reads a same-file constant that a `switch` case can name: an identifier bound to a `const`
  * literal, `E.A` of an `enum E`, or `K.A` of a `const K` object literal whose property `A` is a literal.
  */
-function isConstantReference(sourceCode: SourceCode, node: ESTree.Expression) {
+function isConstantReference(bindings: BindingIndex, node: ESTree.Expression) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only identifiers and member accesses read constants, so `default` covers the rest.
 	switch (node.type) {
 		case 'Identifier': {
-			const definition = onlyDefinition(sourceCode, node);
+			const definition = bindings.onlyDefinition(node);
 			if (definition === null) return false;
 
 			const value = constValue(definition);
@@ -47,7 +56,7 @@ function isConstantReference(sourceCode: SourceCode, node: ESTree.Expression) {
 			const object = unwrap(node.object);
 			if (key === null || object.type !== 'Identifier') return false;
 
-			const definition = onlyDefinition(sourceCode, object);
+			const definition = bindings.onlyDefinition(object);
 			if (definition === null) return false;
 			if (definition.node.type === 'TSEnumDeclaration') return true;
 

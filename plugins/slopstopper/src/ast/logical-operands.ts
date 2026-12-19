@@ -17,8 +17,17 @@ export function logicalOperands(expression: ESTree.Expression, operator: ESTree.
  */
 export function splitLeading(sourceCode: SourceCode, chain: ESTree.LogicalExpression) {
 	const leading = leadingOperand(chain, chain.operator);
-	const operator = sourceCode.getTokenAfter(leading);
-	if (leading.range[0] !== chain.range[0] || operator?.value !== chain.operator) return null;
+	let operator = sourceCode.getTokenAfter(leading);
+	if (leading.range[0] !== chain.range[0]) {
+		// Skip only parentheses around the first operand. A group spanning later operands would leave a dangling close.
+		let open = sourceCode.getTokenBefore(leading);
+		while (open !== null && open.range[0] >= chain.range[0]) {
+			if (open.value !== '(' || operator?.value !== ')') return null;
+			operator = sourceCode.getTokenAfter(operator);
+			open = sourceCode.getTokenBefore(open);
+		}
+	}
+	if (operator?.value !== chain.operator) return null;
 
 	const [, start] = operator.range;
 	return { leading, start, text: sourceCode.text.slice(start, chain.range[1]).trim() };

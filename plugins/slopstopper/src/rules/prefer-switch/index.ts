@@ -1,33 +1,34 @@
-import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree } from '@oxlint/plugins';
 
-import { isUnwritten, resolvedVariable } from '#ast/bindings.ts';
-import { caseComparandsOf, isCaseLiteral } from '#ast/case-comparand.ts';
-import { decisionVisitor, type SwitchDecision } from '#ast/decisions.ts';
-import { unwrap } from '#ast/discriminant.ts';
+import { isCaseLiteral } from '#ast/case-comparand.ts';
+import { DecisionIndex, type SwitchDecision } from '#ast/decisions.ts';
 
 import { switchRewrite } from './rewrite.ts';
 
 /**
- * Reports the equality decisions of two or more distinct case values (see `decisionVisitor`), which read better as a
+ * Reports the equality decisions of two or more distinct case values (see `DecisionIndex`), which read better as a
  * switch statement. Decisions whose branches contain an unlabeled `break` are skipped because the `break` would target
  * the new switch statement instead of the enclosing loop. The rewrite (see `switchRewrite`) is a fix when nothing can
  * change the discriminant between the tests. Decisions that join independently executing branches require a stable
  * local binding and offer no rewrite if the binding may change.
  */
-export const PREFER_SWITCH = defineRule({
+export const PREFER_SWITCH = {
 	meta: {
 		type: 'suggestion',
 		fixable: 'code',
 		hasSuggestions: true,
 		docs: {
-			description:
-				'Prefer a `switch` statement over an if-else chain that compares one discriminant.',
+			description: 'Prefer a `switch` when branches select results by the same value.',
 		},
 		messages: {
+			'switch-expression':
+				'Extract a function that switches on `{{discriminant}}` and returns each selected result. Preserve evaluation order and the fallback.',
+			'switch-membership':
+				'Use a single switch on `{{discriminant}}` with stacked cases for each group. Preserve collection initialization, membership semantics, and any extra conditions.',
 			preferSwitch:
 				'Use a `switch` on `{{discriminant}}` instead of this `if` chain. Only a final `else` or the exit of a trailing guard becomes `default`.',
 			preferSwitchMayChange:
-				'Use a `switch` on `{{discriminant}}` instead of this `if` chain, but `{{discriminant}}` may change before a later test reads it. Rewrite the chain if it cannot; otherwise suppress this diagnostic.',
+				'Use a `switch` on `{{discriminant}}` instead of this `if` chain, but first check for getters, writes, or case expressions whose evaluation must be preserved. Suppress this diagnostic if repeated evaluation is intentional.',
 			preferSwitchConditionalElse:
 				'Use a `switch` on `{{discriminant}}` instead of this `if` chain. The final `else` must also run when the extra condition of a case fails, so restructure the chain by hand.',
 			preferSwitchCheckCases:
@@ -36,64 +37,70 @@ export const PREFER_SWITCH = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, decisions = new DecisionIndex(context.sourceCode)) {
 		const breaking = new Set<ESTree.Node>();
-		const chains: SwitchDecision[] = [];
-		let hasDynamicScope = false;
-
 		return {
-			...decisionVisitor(caseComparandsOf(context.sourceCode), decision => {
-				if (decision.kind === 'switch') chains.push(decision);
-			}),
+			...decisions.visitor(),
+			'Program:exit'() {
+				for (const decision of decisions.switches) {
+					if (!decision.members.some(member => breaking.has(member))) {
+						reportDecision(context, decision, decisions);
+					}
+				}
+			},
+			ConditionalExpression(node) {
+				const discriminant = decisions.conditional(node);
+				if (discriminant === null) return;
+
+				const { parent } = node;
+				if (
+					parent.type === 'ConditionalExpression' &&
+					parent.alternate === node &&
+					decisions.conditional(parent) !== null
+				) {
+					return;
+				}
+				context.report({
+					node: node.test,
+					messageId: 'switch-expression',
+					data: { discriminant: context.sourceCode.getText(discriminant) },
+				});
+			},
 			BreakStatement(node) {
 				if (node.label === null) addBreakingIfs(breaking, node);
 			},
-			CallExpression({ callee }) {
-				if (callee.type === 'Super') return;
-
-				const target = unwrap(callee);
-				if (target.type === 'Identifier' && target.name === 'eval') hasDynamicScope = true;
-			},
-			WithStatement() {
-				hasDynamicScope = true;
-			},
-			'Program:exit'() {
-				for (const decision of chains) {
-					const hasBreak = decision.members.some(member => breaking.has(member));
-					if (!hasBreak) reportDecision(context, decision, hasDynamicScope);
-				}
-			},
 		};
 	},
-});
+} satisfies CreateRule;
 
 /**
  * Reports a decision with its rewrite: a fix when the discriminant is stable, and a suggestion for a discriminant
  * that may change in an `else if` or early-exit chain, or for a complement. A final `else` after a case with an extra
  * condition gets no rewrite, because the `else` would have to run in that case too.
  */
-function reportDecision(context: Context, decision: SwitchDecision, hasDynamicScope: boolean) {
+function reportDecision(context: Context, decision: SwitchDecision, decisions: DecisionIndex) {
 	const { sourceCode } = context;
 	const { head, ending, branches } = decision;
 	const discriminant = sourceCode.getText(decision.discriminant);
 	const loc = { start: head.loc.start, end: head.consequent.loc.start };
-	if (ending.kind === 'else' && branches.some(({ condition }) => condition !== null)) {
+
+	if (decision.hasMembership) {
+		context.report({ loc, messageId: 'switch-membership', data: { discriminant } });
+		return;
+	}
+	if (ending.kind === 'else' && decision.hasGuard) {
 		context.report({ loc, messageId: 'preferSwitchConditionalElse', data: { discriminant } });
 		return;
 	}
 
-	const stable = decision.hasIndependentBranches
-		? decision.hasPlainDiscriminant &&
-			!hasDynamicScope &&
-			isStableLocal(sourceCode, decision.discriminant)
-		: isStable(sourceCode, decision.discriminant);
+	const stable = decisions.isStable(decision.discriminant);
 	const rewrite =
 		decision.hasIndependentBranches && !stable ? null : switchRewrite(sourceCode, decision);
 
 	if (
 		ending.kind !== 'complement' &&
 		stable &&
-		(!decision.hasIndependentBranches ||
+		((!decision.hasIndependentBranches && !decision.hasGuard) ||
 			branches.every(({ comparands }) =>
 				comparands.every(comparand => isCaseLiteral(comparand)),
 			))
@@ -124,29 +131,6 @@ function reportDecision(context: Context, decision: SwitchDecision, hasDynamicSc
 						},
 					],
 	});
-}
-
-/**
- * Whether the discriminant cannot change between the tests: a variable that is never reassigned, `this`, or a member
- * chain with static keys. A getter can still return a different value each time.
- */
-function isStable(sourceCode: SourceCode, discriminant: ESTree.Expression) {
-	const target = unwrap(discriminant);
-	return target.type !== 'Identifier' || isUnwritten(sourceCode, target);
-}
-
-/** Whether a lexical local cannot be written, including through a sloppy function's mapped `arguments`. */
-function isStableLocal(sourceCode: SourceCode, discriminant: ESTree.Expression) {
-	const target = unwrap(discriminant);
-	if (target.type !== 'Identifier') return false;
-
-	const variable = resolvedVariable(sourceCode, target);
-	return (
-		variable !== null &&
-		variable.scope.type !== 'global' &&
-		(variable.scope.isStrict || variable.defs.every(({ type }) => type !== 'Parameter')) &&
-		isUnwritten(sourceCode, target)
-	);
 }
 
 /**

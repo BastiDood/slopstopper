@@ -36,10 +36,7 @@ if (kind === 'leaf') {
 
 The fix applies only when the merge keeps the behavior:
 
-- Nothing can change `C` between the two tests. Every variable that `C` reads has one local declaration and no write besides its initialization, such as a `const`, or a `let` or parameter that is never reassigned. Imports do not count, because the exporting module can change them. This holds for `!C` and for comparisons alike. When `C` also reads members, such as `this.ready` or `a.b`, the first `if` must run no code that can write:
-  - Every operand that its test evaluates after `C` reads only identifiers, literals, `this`, and members with static keys, combined with unary operators except `delete`, binary, logical, and conditional operators, template literals, optional chains, parentheses, and TypeScript assertions.
-  - Its consequent always exits, so that the second test never runs after it, or holds only blocks, empty statements, expression statements, and `const` declarations of identifiers, with such expressions only.
-  - Anything else, such as a call, `new`, `import()`, a tagged template, an assignment, `++` or `--`, `await`, `yield`, a function, or a class, gets the suggestion instead.
+- Each read must be stable. A local binding must have one definition and no writes after initialization. Imports, mapped parameters in sloppy code, loose comparisons, and member reads can change or trigger additional work. Even if the first branch returns, a getter can run again when its first result fails the test.
 - `C` and its negation are the first operands of their tests, with no parentheses grouping them with the next operand, so the merge skips no operand that the original tests evaluate before the split.
 - No comment lies in the text that the merge drops, such as next to `C` or before the consequent.
 
@@ -60,5 +57,5 @@ if (this.ready) this.start();
 ## Limitations
 
 - Only two adjacent `if` statements count. In a run of three, the first two are reported, and the merged `if` then has an `else`, so the third is not.
-- The allowed syntax still runs getters, proxy traps, and implicit conversions, such as `toString` in a template literal. One that changes `C` is not detected.
+- Direct `eval` or `with` disables automatic merging throughout the file.
 - Comparisons match only with the same operand order, so `x === 1` and `1 !== x` do not split. Relational operators such as `<` and `>=` do not split, because `NaN` fails both.

@@ -10,9 +10,7 @@ export function propertyName(key: ESTree.PropertyKey, computed: boolean) {
 		case 'Identifier':
 			return computed ? null : key.name;
 		case 'Literal':
-			return typeof key.value === 'string' || typeof key.value === 'number'
-				? String(key.value)
-				: null;
+			return literalKey(key.value);
 		default:
 			return null;
 	}
@@ -28,6 +26,18 @@ export function identifierName(key: ESTree.PropertyKey, computed: boolean) {
 		case 'Identifier':
 		case 'PrivateIdentifier':
 			return computed ? null : key.name;
+		default:
+			return null;
+	}
+}
+
+/** The string name a literal value gives a public property. */
+export function literalKey(value: unknown) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only strings and numbers spell public keys.
+	switch (typeof value) {
+		case 'string':
+		case 'number':
+			return String(value);
 		default:
 			return null;
 	}

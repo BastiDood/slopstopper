@@ -1,32 +1,36 @@
-import {
-	type Context,
-	defineRule,
-	type ESTree,
-	type Fixer,
-	type Options,
-	type Reference,
-	type SourceCode,
-	type Variable,
+import type {
+	Context,
+	CreateRule,
+	ESTree,
+	Fixer,
+	Options,
+	Reference,
+	SourceCode,
+	Variable,
 } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
 import { constReads, declaresValue } from '#ast/bindings.ts';
-import { caseComparandsOf } from '#ast/case-comparand.ts';
-import { decisionVisitor } from '#ast/decisions.ts';
-import { type CaseComparand, equalityRuns } from '#ast/discriminant.ts';
+import {
+	globalCollectionName,
+	type TableKind,
+	type TableShape,
+	tableShapeOf,
+} from '#ast/case-list.ts';
+import { DecisionIndex, isSwitchTest } from '#ast/decisions.ts';
+import { equalityRuns, unwrap } from '#ast/discriminant.ts';
 import { type ArrayEvidence, arrayEvidence, mayBuildArray } from '#ast/known-arrays.ts';
-import { logicalOperands } from '#ast/logical-operands.ts';
+import { outermostWrapper } from '#ast/members.ts';
 import { runsOnce } from '#ast/runs.ts';
 
 import {
-	caseValuesOf,
+	initializedMap,
+	type LookupShape,
 	holdsHandlers,
-	type TableKind,
-	tableKindOf,
-	type TableShape,
-	tableShapeOf,
+	requiresSnapshot,
+	tableValuesOf,
 } from './tables.ts';
-import { type TableUse, tableUse, usesOf, writesTable } from './uses.ts';
+import { type TableRead, type TableUse, tableUse, usesOf } from './uses.ts';
 
 /** What a case table does: test `membership`, look up `values`, or `dispatch` to the function it finds. */
 type Operation = 'membership' | 'values' | 'dispatch';
@@ -39,10 +43,10 @@ type Limits = Record<Operation, number>;
  */
 const DEFAULT_LIMITS = { membership: 16, values: 16, dispatch: 24 } satisfies Limits;
 
-/** What every check in a file reads: the limits, and the case comparand predicate (see `caseComparandsOf`). */
+/** What every check in a file reads: the limits and the parsed decisions. */
 interface Settings {
 	limits: Limits;
-	isCaseComparand: CaseComparand;
+	decisions: DecisionIndex;
 }
 
 /** A `const` that binds a name to an initializer and is read in this file only (see `constReads`). */
@@ -56,34 +60,28 @@ interface Binding {
 /** A case table at or under its limit, which a `switch` replaces (see `lookupOf`). */
 interface SwitchLookup {
 	action: 'switch';
-	shape: TableShape;
+	shape: LookupShape;
 	operation: Operation;
+	advice: string;
 }
 
 /** A membership array above its limit, which a `Set` replaces (see `lookupOf`). */
 interface SetLookup {
 	action: 'set';
-	shape: TableShape;
+	shape: LookupShape;
 }
 
 type Lookup = SwitchLookup | SetLookup;
-
-/** A read of a table, and how it uses the table (see `tableUse`). */
-interface TableRead {
-	identifier: Reference['identifier'];
-	use: TableUse;
-}
 
 /**
  * Reports a constant table that a `switch` in its own function replaces: an `||` chain of `===` comparisons against one
  * discriminant, or an array, `Set`, `Map`, or object literal whose keys a `switch` case can name and whose every read
  * tests membership, looks up a value, or calls the function it finds. Each operation has a limit on the entries. Above
  * the `membership` limit, an array or a chain becomes a `Set` instead. An array that is not such a table, but that is
- * only searched with `.includes` more than once or inside a function or loop, becomes a `Set` too. The test of an `if`
- * in a decision that `prefer-switch` owns (see `decisionVisitor`) is left to that rule. An exported table stays for
- * other modules, so each lookup of it in this file is reported instead (see `checkExportedTable`).
+ * only searched with `.includes` more than once or inside a function or loop, becomes a `Set` too. Tests owned by
+ * `prefer-switch` are left to that rule. A frozen export stays for other modules, so local lookups are reported individually.
  */
-export const PREFER_SWITCH_LOOKUP = defineRule({
+export const PREFER_SWITCH_LOOKUP = {
 	meta: {
 		type: 'suggestion',
 		fixable: 'code',
@@ -93,15 +91,17 @@ export const PREFER_SWITCH_LOOKUP = defineRule({
 				'Prefer a `switch` in a function over constant lookup tables and `||` chains of `===` comparisons, and a `Set` over large or computed arrays searched with `.includes`.',
 		},
 		messages: {
+			'switch-guarded':
+				'Consider a switch on `{{discriminant}}` with a separate guard for each case. Preserve short-circuit evaluation and the fallback for falsy results.',
 			switchChain:
 				'Replace this chain of {{count}} `===` comparisons with a `switch` on `{{discriminant}}` whose fall-through cases return `true`, extracted into a function.',
 			setChain:
 				'Replace this chain of {{count}} `===` comparisons on `{{discriminant}}` with one `.has` call on a module-level `Set`, since it exceeds the `membership` limit of {{limit}}.',
-			switchMembership: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('membership')}, extracted into a function.`,
-			switchValues: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('values')}, extracted into a function.`,
-			switchDispatch: `Replace this {{table}} of {{count}} handlers with a \`switch\` ${switchCases('dispatch')}, extracted into a function.`,
+			switchMembership: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('membership')}, extracted into a function.{{advice}}`,
+			switchValues: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('values')}, extracted into a function.{{advice}}`,
+			switchDispatch: `Replace this {{table}} of {{count}} handlers with a \`switch\` ${switchCases('dispatch')}, extracted into a function.{{advice}}`,
 			switchExportedLookup:
-				'Replace this lookup in the exported table `{{name}}` of {{count}} entries with a `switch` {{how}}, extracted into a function. Other modules can keep reading the table.',
+				'Replace this lookup in the exported table `{{name}}` of {{count}} entries with a `switch` {{how}}, extracted into a function. Other modules can keep reading the table.{{advice}}',
 			preferSet:
 				'`{{name}}` is only searched for membership. Make it a `Set` and call `.has`.',
 			suggestSet:
@@ -122,27 +122,28 @@ export const PREFER_SWITCH_LOOKUP = defineRule({
 		],
 		defaultOptions: [DEFAULT_LIMITS],
 	},
-	create(context) {
+	create(context, decisions = new DecisionIndex(context.sourceCode)) {
 		const settings = {
 			limits: parseLimits(context.options),
-			isCaseComparand: caseComparandsOf(context.sourceCode),
+			decisions,
 		} satisfies Settings;
-		const owned = new Set<ESTree.IfStatement>();
+		const reportedAliases = new Set<ESTree.VariableDeclarator>();
+		const searchedArrays: (() => void)[] = [];
 
 		return {
-			...decisionVisitor(settings.isCaseComparand, decision => {
-				if (decision.kind === 'switch') {
-					for (const member of decision.members) owned.add(member);
-				}
-			}),
-			LogicalExpression: node => checkChain(context, settings, owned, node),
-			VariableDeclarator: node => checkBinding(context, settings, node),
+			LogicalExpression: node => checkChain(context, settings, node),
+			VariableDeclarator: node =>
+				checkBinding(context, settings, node, reportedAliases, searchedArrays),
 			ArrayExpression: node => checkInline(context, settings, node),
 			ObjectExpression: node => checkInline(context, settings, node),
 			NewExpression: node => checkInline(context, settings, node),
+			CallExpression: node => checkInline(context, settings, node),
+			'Program:exit'() {
+				for (const check of searchedArrays) check();
+			},
 		};
 	},
-});
+} satisfies CreateRule;
 
 /** The configured limits merged over the defaults. Options are untrusted input, so non-number values are ignored. */
 function parseLimits([option]: Readonly<Options>) {
@@ -161,33 +162,22 @@ function parseLimits([option]: Readonly<Options>) {
 /** Reports each run of `===` comparisons against one discriminant in the outermost `||` chain of a test. */
 function checkChain(
 	context: Context,
-	{ limits, isCaseComparand }: Settings,
-	owned: Set<ESTree.IfStatement>,
+	{ limits, decisions }: Settings,
 	node: ESTree.LogicalExpression,
 ) {
 	if (node.operator !== '||') return;
 
 	const { parent } = node;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several hundred node types matter, so `default` covers the rest.
-	switch (parent.type) {
-		case 'LogicalExpression':
-			if (parent.operator === '||') return;
-			break;
-		// An expression whose parent is an `if` is its test.
-		case 'IfStatement':
-			if (owned.has(parent)) return;
-			break;
-		default:
-			break;
-	}
+	if (parent.type === 'LogicalExpression' && parent.operator === '||') return;
 
-	for (const { first, last, count, discriminant } of equalityRuns(
-		isCaseComparand,
-		logicalOperands(node, node.operator),
-	)) {
+	if (isSwitchTest(decisions, node)) return;
+
+	const runs = equalityRuns(decisions.isCaseComparand, node);
+	for (const { first, last, count, discriminant, guarded } of runs) {
+		const lookup = count <= limits.membership ? 'switchChain' : 'setChain';
 		context.report({
 			loc: { start: first.loc.start, end: last.loc.end },
-			messageId: count <= limits.membership ? 'switchChain' : 'setChain',
+			messageId: guarded ? 'switch-guarded' : lookup,
 			data: {
 				discriminant: context.sourceCode.getText(discriminant),
 				count,
@@ -197,46 +187,91 @@ function checkChain(
 	}
 }
 
-/**
- * Reports a `const` that holds a case table whose every read is a lookup (see `lookupOf`), or an array that is only
- * searched with `.includes` (see `checkSearchedArray`). An exported table is left to `checkExportedTable`. The checks
- * run from cheap to costly: the initializer's syntax (see `tableShapeOf` and `mayBuildArray`), the binding, each read,
- * and only then the entries.
- */
-function checkBinding(context: Context, settings: Settings, declarator: ESTree.VariableDeclarator) {
+/** Reports a local literal lookup, or defers a computed-array check until literal aliases have been handled. */
+function checkBinding(
+	context: Context,
+	settings: Settings,
+	declarator: ESTree.VariableDeclarator,
+	reportedAliases: Set<ESTree.VariableDeclarator>,
+	searchedArrays: (() => void)[],
+) {
 	const { init } = declarator;
 	if (init === null) return;
 
 	const { sourceCode } = context;
-	const shape = tableShapeOf(sourceCode, init);
-	if (shape === null && !mayBuildArray(init)) return;
+	const value = unwrap(init);
+	const emptyMap =
+		value.type === 'NewExpression' &&
+		value.arguments.length === 0 &&
+		globalCollectionName(sourceCode, value) === 'Map';
+	let shape: LookupShape | null = emptyMap ? null : tableShapeOf(sourceCode, value);
+	if (shape === null && !emptyMap && !mayBuildArray(init)) return;
 
 	const bound = constReads(sourceCode, declarator);
 	if (bound === null) return;
 	if (bound.exported) {
-		if (shape !== null) checkExportedTable(context, settings, shape, bound.reads);
+		if (shape?.frozen === true) checkExportedTable(context, settings, shape, bound.reads);
 		return;
 	}
 
-	const uses = usesOf(sourceCode, shape?.kind ?? 'array', bound.reads);
-	if (uses === null) return;
+	let references = bound.reads;
+	if (emptyMap) {
+		const map = initializedMap(
+			sourceCode,
+			settings.decisions.isCaseComparand,
+			bound.declaration,
+			references,
+		);
+		if (map === null) return;
+		({ shape, remaining: references } = map);
+	}
 
 	const binding = { ...bound, init } satisfies Binding;
-	const lookup = shape === null ? null : lookupOf(sourceCode, settings, shape, uses);
-	if (lookup === null) {
-		checkSearchedArray(context, binding, uses);
+	if (shape === null) {
+		const members: ESTree.MemberExpression[] = [];
+		for (const { identifier } of references) {
+			const use = tableUse(sourceCode, 'array', identifier);
+			if (use?.kind !== 'includes') return;
+			members.push(use.member);
+		}
+		searchedArrays.push(() => {
+			if (!reportedAliases.has(declarator)) checkSearchedArray(context, binding, members);
+		});
 		return;
 	}
-	reportBoundLookup(context, binding, lookup, uses);
+
+	const aliases: ESTree.VariableDeclarator[] = [];
+	const reads = usesOf(sourceCode, shape.kind, references, aliases);
+	if (reads === null) return;
+	if (
+		reads.every(({ node, use }) => isAuxiliary(use) || isSwitchTest(settings.decisions, node))
+	) {
+		return;
+	}
+
+	const uses = reads.map(({ use }) => use);
+	const lookup = lookupOf(sourceCode, settings, shape, uses, false);
+	if (lookup?.action === 'switch') {
+		for (const alias of aliases) reportedAliases.add(alias);
+		reportSwitch(context, binding.id, lookup);
+	} else if (aliases.length === 0 && lookup?.action === 'set') {
+		const members = includesMembers(uses);
+		if (members === null) {
+			context.report({
+				node: binding.id,
+				messageId: 'preferSet',
+				data: { name: binding.id.name },
+			});
+		} else {
+			reportSet(context, binding, members, 'fresh');
+		}
+	} else if (shape.kind === 'array' && aliases.length === 0) {
+		const members = includesMembers(uses);
+		if (members !== null) checkSearchedArray(context, binding, members);
+	}
 }
 
-/**
- * Reports each lookup in this file of an exported case table that a `switch` replaces (see `lookupOf`). Other modules
- * can read the table in any way, so the table stays, reads that are no lookup are skipped, and no table becomes a
- * `Set`. A read that changes the table (see `writesTable`) shows that it is no constant, so nothing is reported. Only
- * the reads that the `switch` replaces are reported, so neither a guard around a dispatch call nor a membership test of
- * a value table is.
- */
+/** Exported frozen containers stay in place. Report only local lookups whose keys or indices cannot change. */
 function checkExportedTable(
 	context: Context,
 	settings: Settings,
@@ -247,11 +282,7 @@ function checkExportedTable(
 	const tableReads: TableRead[] = [];
 	for (const { identifier } of reads) {
 		const use = tableUse(sourceCode, shape.kind, identifier);
-		if (use === null) {
-			if (writesTable(shape.kind, identifier)) return;
-		} else {
-			tableReads.push({ identifier, use });
-		}
+		if (use !== null) tableReads.push({ node: identifier, use });
 	}
 
 	const lookup = lookupOf(
@@ -259,22 +290,28 @@ function checkExportedTable(
 		settings,
 		shape,
 		tableReads.map(({ use }) => use),
+		true,
 	);
 	if (lookup?.action !== 'switch') return;
 
-	const { operation } = lookup;
-	for (const { identifier, use } of tableReads) {
-		if (replacesUse(operation, use)) {
+	const { operation, advice } = lookup;
+	for (const { node: identifier, use } of tableReads) {
+		if (replacesUse(operation, use) && !isSwitchTest(settings.decisions, identifier)) {
 			context.report({
 				node: identifier,
 				messageId: 'switchExportedLookup',
-				data: { name: identifier.name, count: shape.entries, how: switchCases(operation) },
+				data: {
+					name: identifier.name,
+					count: shape.entries,
+					how: switchCases(operation),
+					advice,
+				},
 			});
 		}
 	}
 }
 
-/** Whether the `switch` that replaces a table of the given operation replaces a read of it. */
+/** Whether the switch for the dominant operation replaces this read. */
 function replacesUse(operation: Operation, { kind }: TableUse) {
 	switch (kind) {
 		case 'membership':
@@ -291,11 +328,22 @@ function replacesUse(operation: Operation, { kind }: TableUse) {
 	}
 }
 
+function isAuxiliary({ kind }: TableUse) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other uses select an entry.
+	switch (kind) {
+		case 'size':
+		case 'type':
+			return true;
+		default:
+			return false;
+	}
+}
+
 /** How a report describes the cases of the `switch` that replaces a table of the given operation. */
 function switchCases(operation: Operation) {
 	switch (operation) {
 		case 'membership':
-			return 'whose fall-through cases return `true`';
+			return 'that tests membership';
 		case 'values':
 			return 'that returns each value';
 		case 'dispatch':
@@ -303,23 +351,29 @@ function switchCases(operation: Operation) {
 	}
 }
 
-/** Reports a table literal written where it is used, as in `['a', 'b'].includes(k)`. A bound table is left to `checkBinding`. */
+/** Reports a table written where it is read. A bound table is left to checkBinding. */
 function checkInline(
 	context: Context,
 	settings: Settings,
-	node: ESTree.ArrayExpression | ESTree.ObjectExpression | ESTree.NewExpression,
+	node:
+		| ESTree.ArrayExpression
+		| ESTree.ObjectExpression
+		| ESTree.NewExpression
+		| ESTree.CallExpression,
 ) {
-	const kind = tableKindOf(node);
-	if (kind === null) return;
-
 	const { sourceCode } = context;
-	const use = tableUse(sourceCode, kind, node);
-	if (use === null) return;
+	const { parent } = outermostWrapper(node);
+	if (parent.type === 'VariableDeclarator' && parent.id.type !== 'ObjectPattern') {
+		return;
+	}
 
 	const shape = tableShapeOf(sourceCode, node);
 	if (shape === null) return;
 
-	const lookup = lookupOf(sourceCode, settings, shape, [use]);
+	const use = tableUse(sourceCode, shape.kind, node);
+	if (use === null || isSwitchTest(settings.decisions, node)) return;
+
+	const lookup = lookupOf(sourceCode, settings, shape, [use], false);
 	if (lookup === null) return;
 	switch (lookup.action) {
 		case 'switch':
@@ -334,30 +388,36 @@ function checkInline(
 	}
 }
 
-/**
- * What replaces a table, judged by every read of it, or `null` when nothing does. A table at or under its limit
- * becomes a `switch` when its entries fit cases, and a dispatch table must also hold handlers. Above its limit, only an
- * array that tests membership remains, and it becomes a `Set`. The limit is checked before the entries.
- */
+/** Applies the operation limit and proves that the keys or indices can label cases. */
 function lookupOf(
 	sourceCode: SourceCode,
-	{ limits, isCaseComparand }: Settings,
-	shape: TableShape,
+	{ limits, decisions }: Settings,
+	shape: LookupShape,
 	uses: readonly TableUse[],
-) {
-	const operation = operationOf(uses);
-	if (operation === null) return null;
-	if (shape.entries <= limits[operation]) {
-		const values = caseValuesOf(isCaseComparand, shape);
-		if (values === null) return null;
-		return operation === 'dispatch' && !holdsHandlers(sourceCode, values)
-			? null
-			: ({ action: 'switch', shape, operation } satisfies SwitchLookup);
+	exported: boolean,
+): Lookup | null {
+	const profile = operationOf(uses);
+	if (profile === null) return null;
+
+	const { operation, receiver, predicate } = profile;
+	const aboveLimit = shape.entries > limits[operation];
+	if (aboveLimit && (shape.kind !== 'array' || operation !== 'membership' || predicate)) {
+		return null;
 	}
-	if (shape.kind !== 'array' || operation !== 'membership') return null;
-	return caseValuesOf(isCaseComparand, shape) === null
-		? null
-		: ({ action: 'set', shape } satisfies SetLookup);
+
+	const values = tableValuesOf(sourceCode, decisions.isCaseComparand, shape, uses, exported);
+	if (values === null) return null;
+	if (aboveLimit) return { action: 'set', shape };
+	if (operation === 'dispatch' && !holdsHandlers(sourceCode, values)) return null;
+
+	let advice = '';
+	if (values.some(value => requiresSnapshot(value))) {
+		advice += ' Preserve the identity, evaluation order, and effects of the original entries.';
+	}
+	if (receiver && values.some(value => value.type !== 'ArrowFunctionExpression')) {
+		advice += ' Preserve the original receiver when calling each handler.';
+	}
+	return { action: 'switch', shape, operation, advice };
 }
 
 /**
@@ -367,24 +427,27 @@ function lookupOf(
  * membership table.
  */
 function operationOf(uses: readonly TableUse[]) {
-	let calls = false;
-	let values = false;
-	let guards = false;
-	let membership = false;
-	for (const { kind } of uses) {
-		switch (kind) {
+	let operation: Operation | 'guard' | null = null;
+	let receiver = false;
+	let predicate = false;
+	for (const use of uses) {
+		if (use.selection === 'predicate') predicate = true;
+		switch (use.kind) {
 			case 'call':
-				calls = true;
+				if (operation === 'values') return null;
+				operation = 'dispatch';
+				receiver ||= use.receiver;
 				break;
 			case 'value':
-				values = true;
+				if (operation === 'dispatch') return null;
+				operation = 'values';
 				break;
 			case 'guard':
-				guards = true;
+				if (operation === null || operation === 'membership') operation = 'guard';
 				break;
 			case 'membership':
 			case 'includes':
-				membership = true;
+				operation ??= 'membership';
 				break;
 			case 'size':
 			case 'type':
@@ -392,32 +455,20 @@ function operationOf(uses: readonly TableUse[]) {
 		}
 	}
 
-	if (calls) return values ? null : 'dispatch';
-	if (values || guards) return 'values';
-	return membership ? 'membership' : null;
+	return operation === null
+		? null
+		: { operation: operation === 'guard' ? 'values' : operation, receiver, predicate };
 }
 
-/** Reports a bound case table as a `switch`, or a bound membership array above its limit as a `Set`. */
-function reportBoundLookup(
+function reportSwitch(
 	context: Context,
-	binding: Binding,
-	lookup: Lookup,
-	uses: readonly TableUse[],
+	node: ESTree.Node,
+	{ shape, operation, advice }: SwitchLookup,
 ) {
-	switch (lookup.action) {
-		case 'switch':
-			reportSwitch(context, binding.id, lookup);
-			return;
-		case 'set':
-			reportSet(context, binding, includesMembers(uses), 'fresh');
-	}
-}
-
-function reportSwitch(context: Context, node: ESTree.Node, { shape, operation }: SwitchLookup) {
 	context.report({
 		node,
 		messageId: switchMessage(operation),
-		data: { table: tableName(shape.kind), count: shape.entries },
+		data: { table: tableName(shape.kind), count: shape.entries, advice },
 	});
 }
 
@@ -451,10 +502,11 @@ function switchMessage(operation: Operation) {
  * once: there are several reads, or the one read can run repeatedly (see `runsOnce`). The initializer must build an
  * array (see `arrayEvidence`). The reads are checked first, because that check is cheaper.
  */
-function checkSearchedArray(context: Context, binding: Binding, uses: readonly TableUse[]) {
-	const members = includesMembers(uses);
-	if (members === null) return;
-
+function checkSearchedArray(
+	context: Context,
+	binding: Binding,
+	members: readonly ESTree.MemberExpression[],
+) {
 	const only = onlyElement(binding.reads);
 	if (only !== null && runsOnce(only, binding.variable.scope)) return;
 
@@ -482,13 +534,13 @@ function includesMembers(uses: readonly TableUse[]) {
 function reportSet(
 	context: Context,
 	{ id, init }: Binding,
-	members: readonly ESTree.MemberExpression[] | null,
+	members: readonly ESTree.MemberExpression[],
 	evidence: ArrayEvidence,
 ) {
 	const { sourceCode } = context;
 	const descriptor = { node: id, messageId: 'preferSet', data: { name: id.name } } as const;
 	const annotated = (id.typeAnnotation ?? null) !== null;
-	if (members === null || annotated || declaresValue(sourceCode.getScope(init), 'Set')) {
+	if (annotated || declaresValue(sourceCode.getScope(init), 'Set')) {
 		context.report(descriptor);
 		return;
 	}

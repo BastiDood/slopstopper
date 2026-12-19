@@ -106,9 +106,15 @@ function isInPrologue(statement: ESTree.ExpressionStatement) {
 
 /** The statements of a node that can open with a directive prologue: a program or a function body. */
 function prologueBody(node: ESTree.Node) {
-	return node.type === 'Program' || (node.type === 'BlockStatement' && isFunction(node.parent))
-		? node.body
-		: null;
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only programs and function bodies have directive prologues.
+	switch (node.type) {
+		case 'Program':
+			return node.body;
+		case 'BlockStatement':
+			return isFunction(node.parent) ? node.body : null;
+		default:
+			return null;
+	}
 }
 
 /** Whether a statement is a directive: a statement of one quoted string. */

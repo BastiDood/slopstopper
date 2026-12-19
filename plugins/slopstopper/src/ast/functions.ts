@@ -4,15 +4,7 @@ import { outermostWrapper } from '#ast/members.ts';
 
 /** Whether a node is a function that can have a block body: a function declaration, a function expression, or an arrow function. */
 export function isFunction(node: ESTree.Node) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the three function kinds have a block body, so `default` covers the rest.
-	switch (node.type) {
-		case 'FunctionDeclaration':
-		case 'FunctionExpression':
-		case 'ArrowFunctionExpression':
-			return true;
-		default:
-			return false;
-	}
+	return functionOf(node) !== null;
 }
 
 /**
@@ -55,15 +47,21 @@ export function enclosingCallback(node: ESTree.Node) {
  */
 export function enclosingFunction(node: ESTree.Node) {
 	for (let { parent } = node; parent !== null; { parent } = parent) {
-		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the three function kinds end the search, so `default` covers the rest.
-		switch (parent.type) {
-			case 'FunctionDeclaration':
-			case 'FunctionExpression':
-			case 'ArrowFunctionExpression':
-				return parent;
-			default:
-				break;
-		}
+		const fn = functionOf(parent);
+		if (fn !== null) return fn;
 	}
 	return null;
+}
+
+/** A runtime function, narrowed for callers that need its parameters and body. */
+export function functionOf(node: ESTree.Node) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the three function kinds have a block body, so `default` covers the rest.
+	switch (node.type) {
+		case 'FunctionDeclaration':
+		case 'FunctionExpression':
+		case 'ArrowFunctionExpression':
+			return node;
+		default:
+			return null;
+	}
 }

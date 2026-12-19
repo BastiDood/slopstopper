@@ -47,8 +47,8 @@ OXLINT_RULE_TESTER.run('merge-exclusive-branches', MERGE_EXCLUSIVE_BRANCHES, {
 		},
 		// A comparison of a parameter that is never reassigned merges on the positive comparison, which `!` can negate, ...
 		{
-			code: 'function g(k: number) { if (k === 1) x(); if (!(k === 1)) y(); }',
-			output: 'function g(k: number) { if (k === 1) { x(); } else y(); }',
+			code: 'export function g(k: number) { if (k === 1) x(); if (!(k === 1)) y(); }',
+			output: 'export function g(k: number) { if (k === 1) { x(); } else y(); }',
 			errors: on('k === 1'),
 		},
 		// ... like it can negate a negation.
@@ -59,50 +59,35 @@ OXLINT_RULE_TESTER.run('merge-exclusive-branches', MERGE_EXCLUSIVE_BRANCHES, {
 		},
 		// Negated numbers and `undefined` compare like literals.
 		{
-			code: 'function g(k: number) { if (k === -1) x(); if (k !== -1) y(); }',
-			output: 'function g(k: number) { if (k === -1) { x(); } else y(); }',
+			code: 'export function g(k: number) { if (k === -1) x(); if (k !== -1) y(); }',
+			output: 'export function g(k: number) { if (k === -1) { x(); } else y(); }',
 			errors: on('k === -1'),
 		},
 		{
-			code: 'function g(k?: number) { if (k === undefined) x(); if (k !== undefined) y(); }',
-			output: 'function g(k?: number) { if (k === undefined) { x(); } else y(); }',
+			code: 'export function g(k?: number) { if (k === undefined) x(); if (k !== undefined) y(); }',
+			output: 'export function g(k?: number) { if (k === undefined) { x(); } else y(); }',
 			errors: on('k === undefined'),
 		},
-		// A member cannot change when the first consequent always exits, because the second test then never runs after it.
+		// Even when the first branch returns, its test can fail and the second read can invoke a getter again.
 		{
-			code: 'function g(o: Door) { if (o.ready) { log(o); return 1; } if (!o.ready) return 2; }',
-			output: 'function g(o: Door) { if (o.ready) { log(o); return 1; } else return 2; }',
-			errors: on('o.ready'),
+			code: 'function g(o: Door) { if (o.ready) return 1; if (!o.ready) return 2; }',
+			output: null,
+			errors: snapshot({
+				condition: 'o.ready',
+				name: 'ready',
+				output: 'function g(o: Door) { const ready = o.ready;\nif (ready) { return 1; } else return 2; }',
+			}),
 		},
-		// The same holds for a comparison of a member.
 		{
 			code: 'function g(o: Door) { if (o.k === 1) return 1; if (o.k !== 1) return 2; }',
-			output: 'function g(o: Door) { if (o.k === 1) { return 1; } else return 2; }',
-			errors: on('o.k === 1'),
-		},
-		// The positive branch comes first, so the merge reorders the statements.
-		{
-			code: 'function g(o: Door) { if (!o.ready) return 1; if (o.ready) return 2; }',
-			output: 'function g(o: Door) { if (o.ready) { return 2; } else return 1; }',
-			errors: on('o.ready'),
-		},
-		// Nor when the rest of the first test and its consequent only read values.
-		{
-			code: 'function g(o: Door) { if (o.ready && o.size > 0) { const half = o.size / 2; } if (!o.ready) y(); }',
-			output: 'function g(o: Door) { if (o.ready) { if (o.size > 0) { const half = o.size / 2; } } else y(); }',
-			errors: on('o.ready'),
+			output: null,
+			errors: unsuggested('o.k === 1'),
 		},
 		{
-			code: 'function g(o: Door) { if (o.ready); if (!o.ready) y(); }',
-			output: 'function g(o: Door) { if (o.ready) { ; } else y(); }',
-			errors: on('o.ready'),
+			code: 'export function g(x) { if (x) eval("x = false"); if (!x) run(); }',
+			output: null,
+			errors: unsuggested('x'),
 		},
-		inertBranch(`\`\${o.size}\``),
-		inertBranch('o.items[0]'),
-		inertBranch('-o.size'),
-		inertBranch('o.size ?? 0'),
-		inertBranch('o.open ? o.size : 0'),
-		inertBranch('o.items?.length'),
 		// A loop runs the iterator protocol, which can change the member.
 		{
 			code: 'function g(o: Door) { if (o.ready) for (const item of o.items) {} if (!o.ready) y(); }',
@@ -208,15 +193,6 @@ interface Snapshot {
 	condition: string;
 	name: string;
 	output: string;
-}
-
-/** A split on `o.ready` whose first consequent only declares `const value = <expression>`, which reads members without writing. */
-function inertBranch(expression: string) {
-	return {
-		code: `function g(o: Door) { if (o.ready) { const value = ${expression}; } if (!o.ready) y(); }`,
-		output: `function g(o: Door) { if (o.ready) { const value = ${expression}; } else y(); }`,
-		errors: on('o.ready'),
-	};
 }
 
 function on(condition: string) {

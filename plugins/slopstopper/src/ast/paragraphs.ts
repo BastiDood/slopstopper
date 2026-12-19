@@ -49,49 +49,32 @@ interface Sibling extends Entry {
 	boundary: Boundary;
 }
 
-// Both rules visit the same immutable AST. Hold no list alive after its node is collected.
-const files = new WeakMap<SourceCode, WeakMap<readonly Statement[], readonly Entry[]>>();
+export class ParagraphIndex {
+	readonly #lists = new Map<readonly Statement[], readonly Entry[]>();
+	readonly #sourceCode: SourceCode;
 
-/** Analyze each executable Statement List independently. Module declarations have different ordering rules. */
-// oxlint-disable-next-line slopstopper/prefer-class-over-factory -- Both lint engines enumerate own visitor properties.
-export function paragraphVisitor(
-	sourceCode: SourceCode,
-	inspect: (list: readonly Entry[]) => void,
-	minimum: number,
-) {
-	const paragraphs = cacheFor(sourceCode);
-
-	return {
-		BlockStatement({ body }: ESTree.BlockStatement) {
-			visit(body);
-		},
-		StaticBlock({ body }: ESTree.StaticBlock) {
-			visit(body);
-		},
-		SwitchCase({ consequent }: ESTree.SwitchCase) {
-			visit(consequent);
-		},
-	} satisfies Visitor;
-
-	function visit(statements: readonly Statement[]) {
-		if (statements.length < minimum) return;
-
-		const known = paragraphs.get(statements);
-		if (typeof known !== 'undefined') return inspect(known);
-
-		const list = analyzeParagraphs(sourceCode, statements);
-		paragraphs.set(statements, list);
-		inspect(list);
+	constructor(sourceCode: SourceCode) {
+		this.#sourceCode = sourceCode;
 	}
-}
 
-function cacheFor(sourceCode: SourceCode) {
-	const known = files.get(sourceCode);
-	if (typeof known !== 'undefined') return known;
+	/** Analyze each executable Statement List independently. Module declarations have different ordering rules. */
+	visitor(inspect: (list: readonly Entry[]) => void, minimum: number) {
+		const visit = (statements: readonly Statement[]) => {
+			if (statements.length < minimum) return;
 
-	const cache = new WeakMap<readonly Statement[], readonly Entry[]>();
-	files.set(sourceCode, cache);
-	return cache;
+			const known = this.#lists.get(statements);
+			if (typeof known !== 'undefined') return inspect(known);
+
+			const list = analyzeParagraphs(this.#sourceCode, statements);
+			this.#lists.set(statements, list);
+			inspect(list);
+		};
+		return {
+			BlockStatement: ({ body }) => visit(body),
+			StaticBlock: ({ body }) => visit(body),
+			SwitchCase: ({ consequent }) => visit(consequent),
+		} satisfies Visitor;
+	}
 }
 
 function analyzeParagraphs(sourceCode: SourceCode, statements: readonly Statement[]) {

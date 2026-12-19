@@ -1,16 +1,9 @@
-import {
-	type Context,
-	defineRule,
-	type ESTree,
-	type Range,
-	type SourceCode,
-} from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree, Range, SourceCode } from '@oxlint/plugins';
 
 import { assertDefined } from '#assert.ts';
 import { isBound } from '#ast/bindings.ts';
-import { caseComparandsOf } from '#ast/case-comparand.ts';
-import { alwaysExits, switchMembers } from '#ast/decisions.ts';
-import { unwrap } from '#ast/discriminant.ts';
+import { alwaysExits, DecisionIndex } from '#ast/decisions.ts';
+import { equalityRuns, unwrap } from '#ast/discriminant.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { indentation } from '#ast/layout.ts';
 import { logicalOperands } from '#ast/logical-operands.ts';
@@ -27,6 +20,7 @@ import { type TypeServices, typeAtLocation, typeServicesOf } from '#type-service
 
 /** What checking a statement list needs from its file: how its tests negate (see `Negation`) and its type services. */
 interface FileContext {
+	decisions: DecisionIndex;
 	negation: Negation;
 	services: TypeServices | null;
 }
@@ -58,7 +52,7 @@ interface ExitPair {
  * keep every evaluation and exit. The inversion has no fix where moving the code would change a binding (see
  * `movesSafely`), or where its guard would end in a call (see `endsInCall`).
  */
-export const PREFER_EARLY_RETURN = defineRule({
+export const PREFER_EARLY_RETURN = {
 	meta: {
 		type: 'suggestion',
 		fixable: 'code',
@@ -79,10 +73,11 @@ export const PREFER_EARLY_RETURN = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, decisions = new DecisionIndex(context.sourceCode)) {
 		const { sourceCode } = context;
 		const file = {
-			negation: negationOf(sourceCode),
+			decisions,
+			negation: negationOf(sourceCode, decisions.isCaseComparand),
 			services: typeServicesOf(sourceCode),
 		} satisfies FileContext;
 		return {
@@ -94,15 +89,14 @@ export const PREFER_EARLY_RETURN = defineRule({
 			},
 		};
 	},
-});
+} satisfies CreateRule;
 
 /** Reports each `if` without `else` of a statement list that a ternary, a chain, or an inversion would simplify. */
 function checkList(
 	context: Context,
-	{ negation, services }: FileContext,
+	{ decisions, negation, services }: FileContext,
 	statements: readonly ESTree.Statement[],
 ) {
-	let owned: Set<ESTree.IfStatement> | null = null;
 	for (const [index, statement] of statements.entries()) {
 		if (statement.type !== 'IfStatement' || statement.alternate !== null) continue;
 
@@ -111,11 +105,17 @@ function checkList(
 		const split = pair === null ? splitOf(services, statement, tail) : null;
 		if (pair === null && split === null) continue;
 		if (
-			statements[index - 1]?.type === 'IfStatement' ||
-			statements[index + 1]?.type === 'IfStatement'
+			(statements[index - 1]?.type === 'IfStatement' ||
+				statements[index + 1]?.type === 'IfStatement') &&
+			decisions.owns(statement)
 		) {
-			owned ??= switchMembers(statements, caseComparandsOf(context.sourceCode));
-			if (owned.has(statement)) continue;
+			continue;
+		}
+
+		const { test } = statement;
+		if (test.type === 'LogicalExpression' && test.operator === '||') {
+			const { length } = equalityRuns(negation.isCaseComparand, test);
+			if (length > 0) continue;
 		}
 		if (pair !== null) reportPair(context, negation, pair);
 		else if (split !== null) reportSplit(context, negation, split);

@@ -5,12 +5,18 @@ import { PREFER_SWITCH } from './index.ts';
 OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 	valid: [
 		'function f(x) { if (x === 1 && ready()) return; if (x === 1 || x === 2) emit(); }',
-		// Too few cases: an `if` inside an `else` block does not continue the chain.
-		'if (x === 1) {} else { if (x === 2) {} }',
+		'if (x === 1) {} else { prepare(); if (x === 2) {} }',
+		'if (a[i] === 1) {} else if (a[j] === 2) {}',
+		'if (getKind() === 1) {} else if (getKind() === 2) {}',
+		'if (x % 4 === 1) {} else if (x % 5 === 2) {}',
+		'const group = [1,2]; group.push(3); if(group.includes(x)) a(); else if(x===4) b();',
+		'function f(Set) { if (new Set([1,2]).has(x)) a(); else if (x===3) b(); }',
+		'const result = a===1 ? 1 : b===2 ? 2 : 3;',
+		'const result = a===1 ? 1 : a===1 ? 2 : 3;',
+		'if ([1,2].includes(x)) a(); else if(x===2) b();',
 		// Tests that do not compare one discriminant with `===`.
 		'if (x == 1) {} else if (x == 2) {}',
 		'if (x === 1 || y === 2) {} else if (x === 3) {}',
-		'if (a[k] === 1) {} else if (a[k] === 2) {}',
 		// Comparisons against `null` and `undefined` guard values instead of naming cases.
 		'if (x === undefined) {} else if (x === null) {}',
 		// Different member chains.
@@ -28,6 +34,67 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		"if (x === 'a') {} else if (x === `a`) {}",
 	],
 	invalid: [
+		{
+			code: 'if (a[k] === 1) {} else if (a[k] === 2) {}',
+			output: null,
+			errors: mayChange('a[k]'),
+		},
+		{ code: 'if (x === 1) {} else { if (x === 2) {} }', output: null, errors: mayChange('x') },
+		{
+			code: 'if ((flags & MASK) === 1) {} else if ((flags & MASK) === 2) {}',
+			output: null,
+			errors: mayChange('flags & MASK'),
+		},
+		{
+			code: 'if (x % 10 === 1) {} else if (x % 10 === 2) {}',
+			output: null,
+			errors: mayChange('x % 10'),
+		},
+		{
+			code: 'export function f(x) { if (typeof x === "string") return 1; if (typeof x === "number") return 2; }',
+			output: 'export function f(x) { switch (typeof x) {\n\tcase "string":\n\t\treturn 1;\n\tcase "number":\n\t\treturn 2;\n} }',
+			errors: on('typeof x'),
+		},
+		{
+			code: 'export function f(x) { if ((x===1 || x===2) && ready()) return 1; if (x===3) return 2; }',
+			output: 'export function f(x) { switch (x) {\n\tcase 1:\n\tcase 2:\n\t\tif (ready()) return 1;\n\t\tbreak;\n\tcase 3:\n\t\treturn 2;\n} }',
+			errors: on('x'),
+		},
+		{
+			code: 'const result = x===1 ? a : x===2 ? b : x===3 ? c : d;',
+			output: null,
+			errors: [{ messageId: 'switch-expression' }],
+		},
+		{
+			code: 'const group = new Set([1,2]); if (group.has(x)) a(); else if ([3,4].includes(x)) b();',
+			output: null,
+			errors: [{ messageId: 'switch-membership' }],
+		},
+		{
+			code: 'if ([1,2].includes(x) || x===3) a(); else if(x===4) b();',
+			output: null,
+			errors: [{ messageId: 'switch-membership' }],
+		},
+		{
+			code: 'export function f(x) { if (x===1) return `a\nb`; if (x===2) return 2; }',
+			output: null,
+			errors: on('x'),
+		},
+		{
+			code: 'function f(x) { if (x===1 && (arguments[0]=2,false)) return 1; if (x===2) return 2; }',
+			output: null,
+			errors: mayChange('x'),
+		},
+		{
+			code: "function f() { let i=0; const o={get kind(){return ++i===1?'other':'b'}}; if(o.kind==='a')return 1; if(o.kind==='b')return 2; return 3; }",
+			output: null,
+			errors: mayChange('o.kind'),
+		},
+		{
+			code: "function f(o) { if(o.kind==='a' && (o.kind='b',false))return 1; if(o.kind==='b')return 2; return 3; }",
+			output: null,
+			errors: mayChange('o.kind'),
+		},
 		{
 			code: lines(
 				'export function collect(decision: string) {',
@@ -120,7 +187,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		// A failed rest breaks out of the case, because no later test can hold for the same value.
 		{
 			code: lines(
-				'function f(x: number) {',
+				'export function f(x: number) {',
 				'\tif (x === 1 && p) {',
 				'\t\ta();',
 				'\t} else if (x === 2) {',
@@ -129,7 +196,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 				'}',
 			),
 			output: lines(
-				'function f(x: number) {',
+				'export function f(x: number) {',
 				'\tswitch (x) {',
 				'\t\tcase 1:',
 				'\t\t\tif (p) {',
@@ -144,14 +211,14 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 			errors: on('x'),
 		},
 		{
-			code: 'function f(x: number) { if (x === 1 && p && q) return 1; if (x === 2) return 2; }',
-			output: 'function f(x: number) { switch (x) {\n\tcase 1:\n\t\tif (p && q) return 1;\n\t\tbreak;\n\tcase 2:\n\t\treturn 2;\n} }',
+			code: 'export function f(x: number) { if (x === 1 && p && q) return 1; if (x === 2) return 2; }',
+			output: 'export function f(x: number) { switch (x) {\n\tcase 1:\n\t\tif (p && q) return 1;\n\t\tbreak;\n\tcase 2:\n\t\treturn 2;\n} }',
 			errors: on('x'),
 		},
 		// A trailing guard would have to run when a rest fails, so it stays after the `switch`.
 		{
 			code: lines(
-				'function f(x: number) {',
+				'export function f(x: number) {',
 				'\tif (x === 1) return 1;',
 				'\tif (x === 2 && p) return 2;',
 				'\tif (x !== 3) return 0;',
@@ -159,7 +226,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 				'}',
 			),
 			output: lines(
-				'function f(x: number) {',
+				'export function f(x: number) {',
 				'\tswitch (x) {',
 				'\t\tcase 1:',
 				'\t\t\treturn 1;',
@@ -174,11 +241,11 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		},
 		// A final `else` would also have to run when a rest fails, so there is no rewrite.
 		{
-			code: 'function f(x: number) { if (x === 1 && p) a(); else if (x === 2) b(); else c(); }',
+			code: 'export function f(x: number) { if (x === 1 && p) a(); else if (x === 2) b(); else c(); }',
 			output: null,
 			errors: [{ messageId: 'preferSwitchConditionalElse', data: { discriminant: 'x' } }],
 		},
-		// A member chain with static keys is stable. A block that declares a name keeps its braces, and the final `else` becomes `default`.
+		// Member reads require a review for getters. A block that declares a name keeps its braces, and the final `else` becomes `default`.
 		{
 			code: lines(
 				'class A {',
@@ -195,52 +262,55 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 				'\t}',
 				'}',
 			),
-			output: lines(
-				'class A {',
-				"\tkind = '';",
-				'\tm() {',
-				'\t\tswitch (this.kind) {',
-				"\t\t\tcase 'a': {",
-				'\t\t\t\tconst y = 1;',
-				'\t\t\t\tg(y);',
-				'\t\t\t\tbreak;',
-				'\t\t\t}',
-				"\t\t\tcase 'b':",
-				'\t\t\t\tg(2);',
-				'\t\t\t\tbreak;',
-				'\t\t\tdefault:',
-				'\t\t\t\tg(3);',
-				'\t\t}',
-				'\t}',
-				'}',
+			errors: mayChange(
+				'this.kind',
+				lines(
+					'class A {',
+					"\tkind = '';",
+					'\tm() {',
+					'\t\tswitch (this.kind) {',
+					"\t\t\tcase 'a': {",
+					'\t\t\t\tconst y = 1;',
+					'\t\t\t\tg(y);',
+					'\t\t\t\tbreak;',
+					'\t\t\t}',
+					"\t\t\tcase 'b':",
+					'\t\t\t\tg(2);',
+					'\t\t\t\tbreak;',
+					'\t\t\tdefault:',
+					'\t\t\t\tg(3);',
+					'\t\t}',
+					'\t}',
+					'}',
+				),
 			),
-			errors: on('this.kind'),
 		},
 		{
 			code: "if (a.b.c === 1) {} else if (a.b['c'] === 2) {}",
-			output: 'switch (a.b.c) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}',
-			errors: on('a.b.c'),
+			errors: mayChange('a.b.c', 'switch (a.b.c) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}'),
 		},
 		{
 			code: 'if (a[0] === 1) {} else if (a[0] === 2) {}',
-			output: 'switch (a[0]) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}',
-			errors: on('a[0]'),
+			errors: mayChange('a[0]', 'switch (a[0]) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}'),
 		},
 		{
 			code: 'if (a?.b === 1) {} else if (a.b === 2) {}',
-			output: 'switch (a?.b) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}',
-			errors: on('a?.b'),
+			errors: mayChange('a?.b', 'switch (a?.b) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n}'),
 		},
 		{ code: 'if ((x) === 1) {} else if (x! === 2) {}', errors: mayChange('x') },
 		{
 			code: 'class A extends B { m() { if (super.k === 1) {} else if (super.k === 2) {} } }',
-			output: 'class A extends B { m() { switch (super.k) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n} } }',
-			errors: on('super.k'),
+			errors: mayChange(
+				'super.k',
+				'class A extends B { m() { switch (super.k) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n} } }',
+			),
 		},
 		{
 			code: 'class A { #k = 0; m() { if (this.#k === 1) {} else if (this.#k === 2) {} } }',
-			output: 'class A { #k = 0; m() { switch (this.#k) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n} } }',
-			errors: on('this.#k'),
+			errors: mayChange(
+				'this.#k',
+				'class A { #k = 0; m() { switch (this.#k) {\n\tcase 1:\n\t\tbreak;\n\tcase 2:\n} } }',
+			),
 		},
 		// Only the leading run that fits counts.
 		{
@@ -257,15 +327,17 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		},
 		// ... but no rewrite exists when it continues past its chain into the next statement.
 		{
-			code: 'function f(x: number) { if (y) return 0; else if (x === 1) return 1; if (x === 2) return 2; }',
+			code: 'export function f(x: number) { if (y) return 0; else if (x === 1) return 1; if (x === 2) return 2; }',
 			output: null,
 			errors: on('x'),
 		},
 		// An `if` outside any statement list, such as a loop body without a block, forms a list of its own.
 		{
 			code: 'while (o.c) if (o.k === 1) a(); else if (o.k === 2) b();',
-			output: 'while (o.c) switch (o.k) {\n\tcase 1:\n\t\ta();\n\t\tbreak;\n\tcase 2:\n\t\tb();\n}',
-			errors: on('o.k'),
+			errors: mayChange(
+				'o.k',
+				'while (o.c) switch (o.k) {\n\tcase 1:\n\t\ta();\n\t\tbreak;\n\tcase 2:\n\t\tb();\n}',
+			),
 		},
 		// A class declaration in a case body gets a block, like any block-scoped declaration.
 		{
@@ -287,19 +359,19 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		},
 		// The chain ends at an `if` with an `else`, or at an exit whose test does not compare the discriminant.
 		{
-			code: 'function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if (y) a(); else b(); }',
-			output: 'function f(x: number) { switch (x) {\n\tcase 1:\n\t\treturn 1;\n\tcase 2:\n\t\treturn 2;\n} if (y) a(); else b(); }',
+			code: 'export function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if (y) a(); else b(); }',
+			output: 'export function f(x: number) { switch (x) {\n\tcase 1:\n\t\treturn 1;\n\tcase 2:\n\t\treturn 2;\n} if (y) a(); else b(); }',
 			errors: on('x'),
 		},
 		{
-			code: 'function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if (y) return 3; return 4; }',
-			output: 'function f(x: number) { switch (x) {\n\tcase 1:\n\t\treturn 1;\n\tcase 2:\n\t\treturn 2;\n} if (y) return 3; return 4; }',
+			code: 'export function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if (y) return 3; return 4; }',
+			output: 'export function f(x: number) { switch (x) {\n\tcase 1:\n\t\treturn 1;\n\tcase 2:\n\t\treturn 2;\n} if (y) return 3; return 4; }',
 			errors: on('x'),
 		},
 		// The case body runs before the complement's test, so the rewrite is a suggestion.
 		{
 			code: lines(
-				'function f(x: number) {',
+				'export function f(x: number) {',
 				'\tif (x === 1) return;',
 				'\tif (x === 2) a();',
 				'\tif (x !== 2) b();',
@@ -308,7 +380,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 			errors: mayChange(
 				'x',
 				lines(
-					'function f(x: number) {',
+					'export function f(x: number) {',
 					'\tswitch (x) {',
 					'\t\tcase 1:',
 					'\t\t\treturn;',
@@ -337,25 +409,27 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 				'\treturn h(object);',
 				'}',
 			),
-			output: lines(
-				'function f(node: Node) {',
-				'\tswitch (node.type) {',
-				"\t\tcase 'Identifier':",
-				'\t\t\tg();',
-				'\t\t\treturn true;',
-				"\t\tcase 'MemberExpression': {",
-				"\t\t\tif (node.property.type === 'PrivateIdentifier') {",
-				'\t\t\t\treturn false;',
-				'\t\t\t}',
-				'\t\t\tconst { object } = node;',
-				'\t\t\treturn h(object);',
-				'\t\t}',
-				'\t\tdefault:',
-				'\t\t\treturn false;',
-				'\t}',
-				'}',
+			errors: mayChange(
+				'node.type',
+				lines(
+					'function f(node: Node) {',
+					'\tswitch (node.type) {',
+					"\t\tcase 'Identifier':",
+					'\t\t\tg();',
+					'\t\t\treturn true;',
+					"\t\tcase 'MemberExpression': {",
+					"\t\t\tif (node.property.type === 'PrivateIdentifier') {",
+					'\t\t\t\treturn false;',
+					'\t\t\t}',
+					'\t\t\tconst { object } = node;',
+					'\t\t\treturn h(object);',
+					'\t\t}',
+					'\t\tdefault:',
+					'\t\t\treturn false;',
+					'\t}',
+					'}',
+				),
 			),
-			errors: on('node.type'),
 		},
 		{
 			code: 'function f() { if (x === 1) return; if (x !== 2) return; g(); }',
@@ -363,7 +437,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		},
 		// No rewrite exists when parentheses group the guard's case with the rest of its test, ...
 		{
-			code: 'function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if ((x !== 3 || a) || b) return 0; g(); }',
+			code: 'export function f(x: number) { if (x === 1) return 1; if (x === 2) return 2; if ((x !== 3 || a) || b) return 0; g(); }',
 			output: null,
 			errors: on('x'),
 		},
@@ -380,7 +454,7 @@ OXLINT_RULE_TESTER.run('prefer-switch', PREFER_SWITCH, {
 		},
 		// A comment between a test and its consequent would be dropped, so there is no rewrite.
 		{
-			code: 'function f(x: number) { if (x === 1) /* one */ return 1; if (x === 2) return 2; }',
+			code: 'export function f(x: number) { if (x === 1) /* one */ return 1; if (x === 2) return 2; }',
 			output: null,
 			errors: on('x'),
 		},

@@ -1,6 +1,7 @@
 import type { ESTree, SourceCode } from '@oxlint/plugins';
 
 import { AssertionError, assertNotNull } from '#assert.ts';
+import { BindingIndex } from '#ast/bindings.ts';
 import { caseComparandsOf } from '#ast/case-comparand.ts';
 import { type CaseComparand, isCaseChain } from '#ast/discriminant.ts';
 import { logicalOperands } from '#ast/logical-operands.ts';
@@ -39,9 +40,12 @@ export type NegatedFormOf = (operand: ESTree.Expression) => NegatedForm;
  * Builds the `Negation` of a file, which flips only the relational comparisons that the type checker proves free of
  * `NaN` (see `provenForm`). Call it once per file.
  */
-export function negationOf(sourceCode: SourceCode) {
+export function negationOf(
+	sourceCode: SourceCode,
+	isCaseComparand = caseComparandsOf(new BindingIndex(sourceCode)),
+) {
 	return {
-		isCaseComparand: caseComparandsOf(sourceCode),
+		isCaseComparand,
 		formOf: provenFormsOf(sourceCode),
 	} satisfies Negation;
 }

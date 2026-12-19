@@ -56,6 +56,91 @@ test('fixing sibling branches preserves both loop diagnostics', () => {
 	expect(messages.map(({ ruleId }) => ruleId)).toEqual(loopRules);
 });
 
+test('one switch decision owns its comparisons, membership tests, and early returns', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
+	const code = `export function classify(value) {
+	const special = new Set([1, 2]);
+	if (special.has(value)) return 'special';
+	if ((value === 3 || value === 4) && ready()) return 'ready';
+	return 'other';
+}`;
+	const { messages, output } = linter.verifyAndFix(code, config, 'probe.js');
+	expect(output).toContain('special.has(value)');
+	expect(messages.map(({ messageId }) => messageId)).toEqual(['switch-membership']);
+});
+
+test('either decision rule can collect branches when ESLint retries interrupted setup', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const code = `function classify(x) {
+		if (x === 1) one();
+		else if (x === 2) two();
+		if (x) yes();
+		if (!x) no();
+	}`;
+	const cases = 'slopstopper/prefer-switch';
+	const stop = {
+		rules: {
+			setup: {
+				create() {
+					throw new Error('interrupted setup');
+				},
+			},
+		},
+	} satisfies ESLint.Plugin;
+	expect(() =>
+		linter.verify(
+			code,
+			[
+				{
+					plugins: { ...PLUGINS, stop },
+					rules: { [cases]: 'error', 'stop/setup': 'error' },
+				},
+			],
+			'probe.js',
+		),
+	).toThrow('interrupted setup');
+
+	const branches = 'slopstopper/merge-exclusive-branches';
+	const expected = ['preferSwitch', 'exclusiveBranches'];
+	const first = linter.verify(
+		linter.getSourceCode(),
+		[{ plugins: PLUGINS, rules: { [branches]: 'error', [cases]: 'error' } }],
+		'probe.js',
+	);
+	expect(first.map(({ messageId }) => messageId)).toEqual(expected);
+
+	const second = linter.verify(
+		linter.getSourceCode(),
+		[{ plugins: PLUGINS, rules: { [cases]: 'error', [branches]: 'error' } }],
+		'probe.js',
+	);
+	expect(second.map(({ messageId }) => messageId)).toEqual(expected);
+});
+
+test('automatic fixes keep repeated property reads in both kinds of decisions', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
+	const code = `export function classify(input) {
+	observe(input);
+	if (input.kind === 1) return 'one';
+	if (input.kind === 2) return 'two';
+	return 'other';
+}
+export function check(input) {
+	observe(input);
+	if (input.ready) return 1;
+	if (!input.ready) return 2;
+}`;
+	const { messages, output } = linter.verifyAndFix(code, config, 'probe.js');
+	expect(output.split('input.kind')).toHaveLength(3);
+	expect(output.split('input.ready')).toHaveLength(3);
+	expect(messages.map(({ messageId }) => messageId)).toEqual([
+		'preferSwitchMayChange',
+		'exclusiveBranchesMayChange',
+	]);
+});
+
 test('typescript-eslint defines every generated type-aware rule', () => {
 	const rules = PLUGINS['@typescript-eslint']?.rules ?? {};
 	const missing: string[] = [];

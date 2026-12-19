@@ -2,8 +2,24 @@ import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
 import { PREFER_SWITCH_LOOKUP } from './index.ts';
 
+const KEEP_ENTRIES =
+	' Preserve the identity, evaluation order, and effects of the original entries.';
+const KEEP_RECEIVER = ' Preserve the original receiver when calling each handler.';
+
 OXLINT_RULE_TESTER.run('prefer-switch-lookup', PREFER_SWITCH_LOOKUP, {
 	valid: [
+		'const a=b; const b=a; function check(x){ return b.includes(x); }',
+		'const m=new Map(); m.set(1,2); read(m.get(k)); m.set(2,3); use(m.get(k));',
+		'const m=new Map(); m.set(1,2); if(ok)m.set(2,3); use(m.get(k));',
+		'const m=new Map(); m.set(1,2); m.set(2,3); m.clear(); use(m.get(k));',
+		'const m=new Map(); m.set(1,2); m.set(2,3); function read(){return m.get(k)}',
+		'const m=new Map(); m.set(1,2); m.set(2,m.get(1)); use(m.get(k));',
+		'const rows=[1,2]; function f(x){return rows.every(v=>v===x)}',
+		'const v = x === 1 || x === 1;',
+		'const v = (x === 1 && a) || (y === 2 && b);',
+		'function f(x) { if ((x === 1 || x === 2) && ready()) return 1; if (x === 3) return 2; }',
+		'const v = (x === 1 || x === 2) ? a : x === 3 ? b : c;',
+		'const group = new Set([1,2]); if (group.has(x)) a(); else if ([3,4].includes(x)) b();',
 		// Only `===` counts.
 		'const v = x == 1 || x == 2;',
 		// Comparisons against `null`, `undefined`, or other references guard or narrow values instead of naming cases.
@@ -23,6 +39,30 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup', PREFER_SWITCH_LOOKUP, {
 		'function f() { if (x === 0) return; if (x === 1 || x === 2) return; }',
 	],
 	invalid: [
+		{
+			code: 'const m=new Map(); m.set(1,2); m.set(2,3); use(m.get(k));',
+			errors: table('switchValues', '`Map`', 2),
+		},
+		{
+			code: 'const {[k]: label}={a:1,b:2};use(label);',
+			errors: table('switchValues', 'object', 2),
+		},
+		{
+			code: 'const T={a:1,b:2}; const {[k]: label}=T;use(label);',
+			errors: table('switchValues', 'object', 2),
+		},
+		{
+			code: 'const v = (x === 1 && a) || (x === 2 && b) || fallback;',
+			errors: [{ messageId: 'switch-guarded' }],
+		},
+		{
+			code: 'if ((x === 1 && a) || (x === 2 && b)) run();',
+			errors: [{ messageId: 'switch-guarded' }],
+		},
+		{
+			code: 'const v = typeof x === "string" || typeof x === "number";',
+			errors: on('typeof x', 2),
+		},
 		// Negated numbers name cases like other literals.
 		{ code: 'const v = x === -1 || x === -2;', errors: on('x', 2) },
 		// Same-file `const` literals name cases.
@@ -95,11 +135,35 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// An inline table that is passed on, or that is no receiver of the lookup, is no lookup table.
 		'f({ a: 1, b: 2 });',
 		'const v = Object.hasOwn(k, { a: 1, b: 2 });',
-		// A value that builds a new object on every evaluation does not fit a `case`.
-		'const T = { a: { v: 1 }, b: 2 }; const v = T[k];',
-		// A template or operation that converts an object runs its `toString` on every evaluation.
-		`const O = {}; const T = { a: \`\${O}\`, b: 'y' }; const v = T[k];`,
-		"const O = {}; const T = { a: 'x' + O, b: 'y' }; const v = T[k];",
+		// A write to a projection or a call using it as a receiver can change the stored row.
+		'const T = { a: { v: 1 } }; use(T[k].v); T[j].v++;',
+		'const T = { a: { v: 1 } }; use(T[k].v); ({x: T[j].v} = source);',
+		'const T = { a: { v: 1 } }; use(T[k].v); T[j].v();',
+		'const T = { a: { inner: { v: 1 } } }; const row = T[k]; row.inner.v = 0;',
+		'export const T = { a: { v: 1 } }; use(T[k].v);',
+		{ code: 'const T = { a: { v: 1 }, b: { v: 2 } }; use(T[k].v);', options: [{ values: 1 }] },
+		// Initialization must prove the table's keys and keep steady storage.
+		'const T = { [key()]: 1, a: 2 }; use(T[k]);',
+		'const T = { get v() { return 1; } }; use(T[k]);',
+		'const T = { a: 1, __proto__: other }; use(T[k]);',
+		'const T = { ...other, a: 1 }; use(T[k]);',
+		'const T = { a: 1 }; const alias = T; alias[k] = 2; use(T[k]);',
+		'const T = { a: 1 }; export const alias = T; use(T[k]);',
+		'const T = [0, , 2]; use(T[k]);',
+		'const T = [1, ...items]; use(T[k]);',
+		'const T = [1, 2]; use(T.includes(k), T[i]);',
+		'const T = Object.freeze(new Map([["a", 1]])); use(T.get(k));',
+		'const T = new Map(); T.set("a", 1); use(T.get(k));',
+		'const T = Object.freeze({ a: 1 }); function f(Object: { hasOwn(o: unknown, k: string): boolean }) { return Object.hasOwn(T, k); }',
+		// Selectors must be pure and read data keys. A returned mutable row can change later matches.
+		'function f(key: string) { return [{ get key() { return "a"; } }].some(row => row.key === key); }',
+		'function f(key: string) { return [{ key: "a", ...other }].some(row => row.key === key); }',
+		'function f(key: string) { return ["a", "b"].some(value => value === transform(key)); }',
+		'const T = [{ key: "a", v: 1 }]; function f(key: string) { return T.find(row => row.key === key); }',
+		'const T = [{ key: "a", v: 1 }]; function f(key: string) { T.find(row => row.key === key)!.key = "b"; }',
+		// Owned branch tests produce no lookup diagnostic.
+		'const T = ["a"]; function f(k: string) { if (T.includes(k)) return 1; if (k === "b") return 2; }',
+		'const T = Object.freeze(["a"]); function f(k: string) { return T.includes(k) ? 1 : k === "b" ? 2 : 3; }',
 		// A static read uses the table as a namespace of constants.
 		"const K = { A: 'a', B: 'b' }; const v = K.A + K[k];",
 		// A write changes the table, also as a destructuring or loop target.
@@ -128,6 +192,8 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'const M = new Map<string, number>([]); const v = M.get(k);',
 		// A called handler that is also read as a value is no dispatch.
 		'const H = { a: () => 1, b: () => 2 }; log(H[k]); H[k]();',
+		'const H = { a: () => 1, b: () => 2 }; H[k](); log(H[k].name);',
+		'const H = { a: () => 1, b: () => 2 }; const h = H[k]; h(); log(h); H[k]();',
 		// A `Set` or `Map` above its limit is left alone.
 		{
 			code: "const S = new Set(['a', 'b', 'c']); const v = S.has(x);",
@@ -140,6 +206,78 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 	],
 	invalid: [
+		{
+			code: "const T = { a: { joins: false, spacing: null }, b: { joins: true, spacing: 'join' } } as const; type K = keyof typeof T; function f(k: K) { if (T[k].joins) return T[k]['spacing']; }",
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "const T = new Map([['a', { rank: -1 }], ['b', { rank: 2 }]]); use(T.get(k)?.rank);",
+			errors: table('switchValues', '`Map`', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const rank = ({ a: { v: 1 } })[k].v;',
+			errors: table('switchValues', 'object', 1, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "const DRAFT = 'draft'; enum State { Sent = 'sent' } const T = Object.freeze({ [DRAFT]: makeDraft(), [State.Sent]: makeSent() }); const r = T[k]; returnValue(r.ui.label);",
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'let live = 1; const original = snapshot(); const T = { a: live, b: original }; live = 2; const { label } = T[k]; use(label);',
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const T = { a: { v: 1 }, b: { v: 2 } }; const t = T; let row = t[k]; returnValue(row.v);',
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const T = { a: { v: 1 }, b: { v: 2 } }; const v = k in T ? T[k].v : 0;',
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const T = { a: build(), b: new Item() }; const v = Object.hasOwn(T, k);',
+			errors: table('switchMembership', 'object', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "const key = 'a'; const T = new Map([[key, build()], ['b', new Item()]]); const v = T.has(k);",
+			errors: table('switchMembership', '`Map`', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const T = Object.freeze([{ v: 1 }, { v: 2 }] as const); const v = T[k].v;',
+			errors: table('switchValues', 'array', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: 'const T = [makeHandler(), () => 2] as const; const v = T[k]();',
+			errors: table('switchDispatch', 'array', 2, { advice: KEEP_ENTRIES + KEEP_RECEIVER }),
+		},
+		{
+			code: 'const T = [{ v: 1 }, { v: 2 }]; const v = T[k][0];',
+			errors: table('switchValues', 'array', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "function f(k: string) { return Object.freeze(['a', 'b']).some(s => s === k); }",
+			errors: table('switchMembership', 'array', 2),
+		},
+		{
+			code: "const T = ['a', 'b']; function f(k: string) { return T.every(s => k !== s); }",
+			errors: table('switchMembership', 'array', 2),
+		},
+		{
+			code: "const T = [{ id: 'a', value: create() }, { id: 'b', value: 2 }]; function f(k: string) { return T.find(row => row.id === k)?.value; }",
+			errors: table('switchValues', 'array', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "const T = [{ id: 'a' }, { id: 'b' }]; function f(k: string) { return T.findIndex(row => row.id === k) >= 0; }",
+			errors: table('switchMembership', 'array', 2, { advice: KEEP_ENTRIES }),
+		},
+		{
+			code: "const T = ['a', 'b']; const U = T; function f(k: string) { return U.includes(k); }",
+			errors: table('switchMembership', 'array', 2),
+		},
+		{
+			code: "const T = ['a']; function f(k: string) { if (T.includes(k)) return 1; if (k === 'b') return 2; } const g = (k: string) => T.includes(k);",
+			errors: table('switchMembership', 'array', 1),
+		},
 		// An inline array tested for membership.
 		{
 			code: "const v = ['a', 'b'].includes(x);",
@@ -176,7 +314,7 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// A template or a nested operation of constant primitives reads the same string on every evaluation.
 		{
 			code: `const LIMIT = 256; enum E { A } const T = { a: \`at most \${LIMIT} of \${E.A}\`, b: 'x' + LIMIT + \`y\` }; const v = T[k];`,
-			errors: table('switchValues', 'object', 2),
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: 'const T = { a: 1, b: 2 }; const v = k in T;',
@@ -189,21 +327,26 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// A table of declared handlers whose found handler is called.
 		{
 			code: 'function a() {} function b() {} const H = { a, b }; H[k]();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES + KEEP_RECEIVER }),
+		},
+		// A guard after a call still belongs to dispatch.
+		{
+			code: 'const H = { a: () => 1 }; H[k](); if (H[j]) log(j);',
+			errors: table('switchDispatch', 'object', 1, { advice: KEEP_ENTRIES }),
 		},
 		// An `in` test guards the call.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; if (k in H) H[k]();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		// The found handler is called through a `const`.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; const h = H[k]; h();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: "const H = new Map([['a', () => 1], ['b', () => 2]]); H.get(k)?.();",
-			errors: table('switchDispatch', '`Map`', 2),
+			errors: table('switchDispatch', '`Map`', 2, { advice: KEEP_ENTRIES }),
 		},
 		// An array above the `membership` limit becomes a `Set`, and every `.includes` becomes `.has`.
 		{
@@ -264,15 +407,15 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// A found value that is exported can be called or read elsewhere, so it is a value read.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; export const h = H[k]; h();',
-			errors: table('switchValues', 'object', 2),
+			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		// A table exported by name or as the default export stays for other modules too.
 		{
-			code: "const A = ['a', 'b']; export { A as NAMES }; const f = (x: string) => A.includes(x);",
-			errors: exported('A', 2, 'whose fall-through cases return `true`'),
+			code: "const A = Object.freeze(['a', 'b']); export { A as NAMES }; const f = (x: string) => A.includes(x);",
+			errors: exported('A', 2, 'that tests membership'),
 		},
 		{
-			code: 'const T = { a: 1, b: 2 }; export default T; const v = T[k];',
+			code: 'const T = Object.freeze({ a: 1, b: 2 }); export default T; const v = T[k];',
 			errors: exported('T', 2, 'that returns each value'),
 		},
 		// A `[key, value]` pair of a `Map` can carry `as const`.
@@ -282,33 +425,38 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		// An exported table stays for other modules, so each lookup of it in this file is reported instead.
 		{
-			code: "export const CLASSES = ['x', 'y', 'z'] as const; export type C = (typeof CLASSES)[number]; const rank = (c: C) => CLASSES.indexOf(c);",
+			code: "export const CLASSES = Object.freeze(['x', 'y', 'z'] as const); export type C = (typeof CLASSES)[number]; const rank = (c: C) => CLASSES.indexOf(c);",
 			errors: exported('CLASSES', 3, 'that returns each value'),
 		},
 		// Iteration in this file does not keep the lookups of an exported table from being reported.
 		{
-			code: "export const A = ['a', 'b']; for (const a of A) f(a); const g = (x: string) => A.includes(x);",
-			errors: exported('A', 2, 'whose fall-through cases return `true`'),
+			code: "export const A = Object.freeze(['a', 'b']); for (const a of A) f(a); const g = (x: string) => A.includes(x);",
+			errors: exported('A', 2, 'that tests membership'),
 		},
 		// The membership test beside a value read is part of the same `switch`, so only the value read is reported.
 		{
-			code: "export const M = new Map([['a', 1], ['b', 2]]); const v = M.has(k) ? M.get(k) : 0;",
+			code: 'export const M = Object.freeze({ a: 1, b: 2 }); const v = Object.hasOwn(M, k) ? M[k] : 0;',
 			errors: [
 				{
 					messageId: 'switchExportedLookup',
-					data: { name: 'M', count: 2, how: 'that returns each value' },
-					column: 69,
+					data: { name: 'M', count: 2, how: 'that returns each value', advice: '' },
+					column: 80,
 				},
 			],
 		},
 		// The guard of a dispatch call is part of the call's `switch`, so only the call is reported.
 		{
-			code: 'export const H = { a: () => 1, b: () => 2 }; if (k in H) H[k]();',
+			code: 'export const H = Object.freeze({ a: () => 1, b: () => 2 }); if (k in H) H[k]();',
 			errors: [
 				{
 					messageId: 'switchExportedLookup',
-					data: { name: 'H', count: 2, how: 'whose cases call each handler' },
-					column: 57,
+					data: {
+						name: 'H',
+						count: 2,
+						how: 'whose cases call each handler',
+						advice: KEEP_ENTRIES,
+					},
+					column: 72,
 				},
 			],
 		},
@@ -341,29 +489,29 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// A found handler that is only tested before it is called still dispatches.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; H[k] && H[k]();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; function f(k: string) { const h = H[k]; if (!h) throw new Error(k); h(); }',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: "const H = new Map([['a', () => 1]]); const h = H.get(k); if (typeof h === 'function') h();",
-			errors: table('switchDispatch', '`Map`', 1),
+			errors: table('switchDispatch', '`Map`', 1, { advice: KEEP_ENTRIES }),
 		},
 		// An alias or a wrapper call can hold a function, so it counts as a handler.
 		{
 			code: 'function f1() {} function f2() {} const g1 = f1; const g2 = memoize(f2); const H = { a: g1, b: g2 }; H[k]();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES + KEEP_RECEIVER }),
 		},
 		// A comparison with `undefined` and a conditional test guard a dispatch call too.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; const h = H[k]; if (h === undefined) throw new Error(k); h();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; const r = H[k] ? H[k]() : 0;',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		// `split`, `splice`, and `toArray` return arrays, but their receivers are unknown, so the rewrite is a suggestion.
 		{
@@ -391,24 +539,24 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		// Imported and undeclared handlers can be functions, so their table dispatches.
 		{
 			code: "import { create, remove } from './handlers'; const HANDLERS = { create, remove }; HANDLERS[action](payload);",
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES + KEEP_RECEIVER }),
 		},
 		{
 			code: 'const H = { a: api.create, b: api.remove }; H[k]?.(payload);',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES + KEEP_RECEIVER }),
 		},
 		// More guards of a dispatch call: a nullish comparison, a bare test, and a `has` test.
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; const h = H[k]; if (h != null) h();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: 'const H = { a: () => 1, b: () => 2 }; if (H[k]) H[k]();',
-			errors: table('switchDispatch', 'object', 2),
+			errors: table('switchDispatch', 'object', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: "const H = new Map([['a', () => 1], ['b', () => 2]]); if (H.has(k)) H.get(k)();",
-			errors: table('switchDispatch', '`Map`', 2),
+			errors: table('switchDispatch', '`Map`', 2, { advice: KEEP_ENTRIES }),
 		},
 		{
 			code: "const S = new Map([['a', 1], ['b', 2]]); const v = S.has(k);",
@@ -539,10 +687,10 @@ function on(discriminant: string, count: number) {
 	return [{ messageId: 'switchChain', data: { discriminant, count } }];
 }
 
-function table(messageId: string, kind: string, count: number) {
-	return [{ messageId, data: { table: kind, count } }];
+function table(messageId: string, kind: string, count: number, { advice = '' } = {}) {
+	return [{ messageId, data: { table: kind, count, advice } }];
 }
 
 function exported(name: string, count: number, how: string) {
-	return [{ messageId: 'switchExportedLookup', data: { name, count, how } }];
+	return [{ messageId: 'switchExportedLookup', data: { name, count, how, advice: '' } }];
 }

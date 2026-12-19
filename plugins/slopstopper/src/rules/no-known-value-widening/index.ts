@@ -399,10 +399,15 @@ function parameterBinding(
 
 /** Whether a type is `unknown` or a union that holds `unknown`. */
 function containsUnknown(type: ESTree.TSType): boolean {
-	return (
-		type.type === 'TSUnknownKeyword' ||
-		(type.type === 'TSUnionType' && type.types.some(containsUnknown))
-	);
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only direct unknown types and unions qualify.
+	switch (type.type) {
+		case 'TSUnknownKeyword':
+			return true;
+		case 'TSUnionType':
+			return type.types.some(containsUnknown);
+		default:
+			return false;
+	}
 }
 
 /**

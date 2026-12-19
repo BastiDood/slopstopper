@@ -120,7 +120,7 @@ function bindsTighter({ parent }: ESTree.UnaryExpression, operator: '&&' | '||')
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only operators that bind tighter than a logical chain can hold an unparenthesized `!` as an operand, so `default` covers the rest.
 	switch (parent.type) {
 		case 'LogicalExpression':
-			return parent.operator === '??' || (parent.operator === '&&' && operator === '||');
+			return logicalBindsTighter(parent.operator, operator);
 		case 'UnaryExpression':
 		case 'AwaitExpression':
 		case 'BinaryExpression':
@@ -129,6 +129,17 @@ function bindsTighter({ parent }: ESTree.UnaryExpression, operator: '&&' | '||')
 		case 'TSTypeAssertion':
 			return true;
 		default:
+			return false;
+	}
+}
+
+function logicalBindsTighter(parent: ESTree.LogicalOperator, operator: '&&' | '||') {
+	switch (parent) {
+		case '??':
+			return true;
+		case '&&':
+			return operator === '||';
+		case '||':
 			return false;
 	}
 }

@@ -1,283 +1,233 @@
-import type { ESTree, SourceCode } from '@oxlint/plugins';
+import type { ESTree, SourceCode, Reference } from '@oxlint/plugins';
 
-import { onlyElement } from '#arrays.ts';
+import { assertDefined } from '#assert.ts';
 import { constInitializer, onlyDefinition } from '#ast/bindings.ts';
+import { isCaseLiteral } from '#ast/case-comparand.ts';
+import { caseLabelsOf, frozenValue, type TableShape, type ListShape } from '#ast/case-list.ts';
 import { type CaseComparand, unwrap } from '#ast/discriminant.ts';
-import { negatedNumber } from '#ast/literals.ts';
+import { isNullLiteral } from '#ast/literals.ts';
+import { outermostUse } from '#ast/members.ts';
 import { propertyName } from '#ast/property-keys.ts';
 
-/** The container of a table, which names it in a report. */
-export type TableKind = 'array' | 'set' | 'map' | 'object';
+import type { TableUse } from './uses.ts';
 
-/** A table that an object literal lists. */
-interface ObjectShape {
-	kind: 'object';
-	list: ESTree.ObjectExpression;
+interface InitializedMap {
+	kind: 'map';
 	entries: number;
+	values: ESTree.Expression[];
 }
 
-/**
- * A table that an array literal lists: an array, or the array literal that `new Set` or `new Map` takes, also through
- * `as const` or `satisfies` (see `unwrap`).
- */
-interface ListShape {
-	kind: 'array' | 'set' | 'map';
-	list: ESTree.ArrayExpression;
-	entries: number;
-}
+export type LookupShape = TableShape | InitializedMap;
 
-/** A table judged by syntax alone: its container, the literal that lists its entries, and how many it lists. */
-export type TableShape = ObjectShape | ListShape;
-
-/**
- * The shape of a table that an expression builds: an array literal, an object literal, or `new Set([...])` or
- * `new Map([...])` of the globals, whose array argument can carry an assertion. Returns `null` for anything else and for a table without entries, which a
- * `switch` has no case for. This check is cheap, so a caller runs it before it classifies reads or entries.
- */
-export function tableShapeOf(sourceCode: SourceCode, expression: ESTree.Expression) {
-	const node = unwrap(expression);
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only literals and `new` build a table, so `default` covers the rest.
-	switch (node.type) {
-		case 'ArrayExpression':
-			return listShape('array', node);
-		case 'ObjectExpression': {
-			const entries = node.properties.length;
-			return entries === 0
-				? null
-				: ({ kind: 'object', list: node, entries } satisfies ObjectShape);
-		}
-		case 'NewExpression': {
-			const kind = collectionKind(node);
-			const argument = onlyElement(node.arguments);
-			if (kind === null || argument === null || argument.type === 'SpreadElement') {
-				return null;
-			}
-
-			const list = unwrap(argument);
-			return list.type === 'ArrayExpression' && sourceCode.isGlobalReference(node.callee)
-				? listShape(kind, list)
-				: null;
-		}
-		default:
-			return null;
-	}
-}
-
-/**
- * The kind of table that a literal or a `new` expression builds, judged by its syntax alone, or `null` for any
- * constructor other than `Set` and `Map`. A caller runs this cheap check before `tableShapeOf`.
- */
-export function tableKindOf(
-	node: ESTree.ArrayExpression | ESTree.ObjectExpression | ESTree.NewExpression,
+/** Only consecutive sibling writes before all reads can act as a Map initializer. */
+export function initializedMap(
+	sourceCode: SourceCode,
+	isCaseComparand: CaseComparand,
+	declaration: ESTree.VariableDeclaration,
+	reads: readonly Reference[],
 ) {
-	switch (node.type) {
-		case 'ArrayExpression':
-			return 'array';
-		case 'ObjectExpression':
-			return 'object';
-		case 'NewExpression':
-			return collectionKind(node);
-	}
-}
+	if (declaration.declarations.length !== 1) return null;
 
-function listShape(kind: ListShape['kind'], list: ESTree.ArrayExpression) {
-	const entries = list.elements.length;
-	return entries === 0 ? null : ({ kind, list, entries } satisfies ListShape);
-}
+	let previous: ESTree.Statement = declaration;
+	const values: ESTree.Expression[] = [];
+	for (const { identifier } of reads) {
+		const receiver = outermostUse(identifier);
+		const member = receiver.parent;
+		if (
+			member?.type !== 'MemberExpression' ||
+			member.object !== receiver ||
+			propertyName(member.property, member.computed) !== 'set'
+		) {
+			break;
+		}
 
-/** The keyed collection, `Set` or `Map`, that a `new` expression constructs by name, or `null` for any other constructor. */
-function collectionKind({ callee }: ESTree.NewExpression) {
-	if (callee.type !== 'Identifier') return null;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the two keyed collections count, so `default` covers every other constructor.
-	switch (callee.name) {
-		case 'Set':
-			return 'set';
-		case 'Map':
-			return 'map';
-		default:
+		const call = member.parent;
+		if (
+			call.type !== 'CallExpression' ||
+			call.callee !== member ||
+			call.parent.type !== 'ExpressionStatement'
+		) {
 			return null;
+		}
+
+		const statement = call.parent;
+		const token = sourceCode.getTokenBefore(statement);
+		if (statement.parent !== declaration.parent || token?.range[1] !== previous.range[1]) {
+			return null;
+		}
+
+		const pair = pairOf(call.arguments);
+		if (pair === null || !isCaseComparand(pair.key)) return null;
+
+		values.push(pair.value);
+		previous = statement;
 	}
+
+	if (values.length < 2 || values.length === reads.length) return null;
+
+	const remaining = reads.slice(values.length);
+	const { variableScope } = sourceCode.getScope(declaration);
+	for (const { identifier, from } of remaining) {
+		if (identifier.range[0] < previous.range[1] || from.variableScope !== variableScope) {
+			return null;
+		}
+	}
+
+	const shape: InitializedMap = { kind: 'map', entries: values.length, values };
+	return { shape, remaining };
 }
 
-/**
- * The values of a table whose every entry fits a `case`, or `null` when an entry does not. Every key must be a case
- * comparand. Every value must be a function or an expression that reads the same value on every evaluation (see
- * `isCaseValue`), so that a `switch` that returns it behaves like the table. An array or `Set` lists keys only, so its
- * values are empty. The check reads syntax and case comparands only.
- */
-export function caseValuesOf(isCaseComparand: CaseComparand, shape: TableShape) {
+/** Collects payloads after proving that the applicable selector can name each case. */
+export function tableValuesOf(
+	sourceCode: SourceCode,
+	isCaseComparand: CaseComparand,
+	shape: LookupShape,
+	uses: readonly TableUse[],
+	exported: boolean,
+) {
 	const values: ESTree.Expression[] = [];
 	switch (shape.kind) {
 		case 'array':
+			return arrayValues(sourceCode, isCaseComparand, shape, uses, exported);
 		case 'set':
-			return shape.list.elements.every(element => {
-				const entry = expressionElement(element);
-				return entry !== null && isCaseComparand(entry);
-			})
-				? values
-				: null;
+			return caseLabelsOf(isCaseComparand, shape.list);
 		case 'map':
+			if ('values' in shape) return shape.values;
 			for (const element of shape.list.elements) {
-				const pair = pairOf(element);
-				if (
-					pair === null ||
-					!isCaseComparand(pair.key) ||
-					!isCaseValue(isCaseComparand, pair.value)
-				) {
-					return null;
-				}
+				const entry = expressionElement(element);
+				if (entry?.type !== 'ArrayExpression') return null;
+
+				const pair = pairOf(entry.elements);
+				if (pair === null || !isCaseComparand(pair.key)) return null;
 				values.push(pair.value);
 			}
 			return values;
 		case 'object':
 			for (const property of shape.list.properties) {
-				const value = casePropertyValue(isCaseComparand, property);
-				if (value === null) return null;
-				values.push(value);
+				if (property.type !== 'Property' || !isDataKey(isCaseComparand, property)) {
+					return null;
+				}
+				values.push(unwrap(property.value));
 			}
 			return values;
 	}
 }
 
-/**
- * The value of an object table's property when it fits a `case`, or `null` when it does not. The property must be a
- * plain or method property with a static name other than `__proto__`, and a computed key must be a literal case
- * comparand.
- */
-function casePropertyValue(
+/** Indexed lookups select a dense tuple by position. Searches select entries by value or by an own data key. */
+function arrayValues(
+	sourceCode: SourceCode,
 	isCaseComparand: CaseComparand,
-	property: ESTree.ObjectExpression['properties'][number],
+	{ list }: ListShape,
+	uses: readonly TableUse[],
+	exported: boolean,
 ) {
-	if (property.type !== 'Property' || property.kind !== 'init') return null;
+	const selectors = new Set<string>();
+	let indexed = false;
+	let primitive = false;
+	let requireFrozenRows = exported;
+	for (const use of uses) {
+		if (use.selection === 'index') indexed = true;
+		if (use.kind === 'includes' || use.selection === 'entry') primitive = true;
+		if (use.selection !== 'predicate') continue;
+		if (use.field === null) primitive = true;
+		else selectors.add(use.field);
+		if (use.exposesRow) requireFrozenRows = true;
+	}
 
-	const { key, computed, value } = property;
-	const name = propertyName(key, computed);
-	if (name === null || name === '__proto__') return null;
+	if (indexed && (primitive || selectors.size > 0)) return null;
 
-	const caseKey = !computed || (key.type !== 'PrivateIdentifier' && isCaseComparand(key));
-	return caseKey && isCaseValue(isCaseComparand, value) ? value : null;
-}
+	if (primitive) return selectors.size === 0 ? caseLabelsOf(isCaseComparand, list) : null;
 
-/**
- * Whether a table value fits a `case` that returns it: a function, or an expression that reads the same value on
- * every evaluation. Such an expression is a literal other than a regular expression, a negated number, an identifier,
- * a static member of an identifier, or a template literal or binary operation of constant primitives (see
- * `isConstantPrimitive`). An object or array literal, a call, or `new` builds a new value on every evaluation, so it
- * does not fit.
- */
-function isCaseValue(isCaseComparand: CaseComparand, expression: ESTree.Expression) {
-	const node = unwrap(expression);
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only functions and a few constant forms fit, so `default` covers the rest.
-	switch (node.type) {
-		case 'FunctionExpression':
-		case 'ArrowFunctionExpression':
-		case 'Identifier':
-			return true;
-		case 'Literal':
-			return !('regex' in node);
-		case 'TemplateLiteral':
-		case 'BinaryExpression':
-			return isConstantPrimitive(isCaseComparand, node);
-		case 'UnaryExpression':
-			return negatedNumber(node) !== null;
-		case 'MemberExpression': {
-			if (node.computed) return false;
-
-			const object = unwrap(node.object);
-			return object.type === 'Identifier';
+	const values: ESTree.Expression[] = [];
+	for (const element of list.elements) {
+		const value = expressionElement(element);
+		if (value === null) return null;
+		if (
+			selectors.size > 0 &&
+			!hasSelectorKeys(sourceCode, isCaseComparand, value, selectors, requireFrozenRows)
+		) {
+			return null;
 		}
-		default:
-			return false;
+		values.push(value);
 	}
+	return values;
 }
 
-/**
- * Whether an expression gives the same primitive on every evaluation: a case comparand, or a template literal or binary
- * operation whose every operand is such an expression. Converting or combining primitives runs no user code. An
- * operator that throws on its primitive operands, such as `in` or `1n + 1`, throws once the table is built, so no table
- * that a module can load holds one.
- */
-function isConstantPrimitive(
+/** A row predicate can only read own, stable data. Spreads and computed names could replace the selector property. */
+function hasSelectorKeys(
+	sourceCode: SourceCode,
 	isCaseComparand: CaseComparand,
-	expression: ESTree.Expression,
-): boolean {
-	const node = unwrap(expression);
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only templates and binary operations combine constants, so `default` covers the rest.
-	switch (node.type) {
-		case 'TemplateLiteral':
-			return node.expressions.every(part => isConstantPrimitive(isCaseComparand, part));
-		case 'BinaryExpression':
-			return (
-				node.left.type !== 'PrivateIdentifier' &&
-				isConstantPrimitive(isCaseComparand, node.left) &&
-				isConstantPrimitive(isCaseComparand, node.right)
-			);
-		default:
-			return isCaseComparand(node);
+	node: ESTree.Expression,
+	selectors: ReadonlySet<string>,
+	requireFrozen: boolean,
+) {
+	if (requireFrozen && node.type !== 'CallExpression') return false;
+
+	const row = node.type === 'CallExpression' ? frozenValue(sourceCode, node) : node;
+	if (row?.type !== 'ObjectExpression') return false;
+
+	const keys = new Map<string, ESTree.Expression>();
+	for (const property of row.properties) {
+		if (property.type !== 'Property' || property.kind !== 'init') return false;
+
+		const name = propertyName(property.key, property.computed);
+		if (name === null || name === '__proto__') return false;
+		if (selectors.has(name)) keys.set(name, unwrap(property.value));
 	}
+	return keys.size === selectors.size && [...keys.values()].every(key => isCaseComparand(key));
 }
 
-/**
- * Whether every value of a table (see `caseValuesOf`) can be a handler for a `switch` case to call. A value is ruled
- * out only when it is known to be no function (see `isHandler`). Only a `Map` or object table can be called, so an
- * array or `Set` never reaches this check.
- */
+/** A static or constant computed data key. The literal prototype setter changes lookup semantics. */
+function isDataKey(
+	isCaseComparand: CaseComparand,
+	{ kind, key, computed }: ESTree.ObjectMethodProperty | ESTree.ObjectProperty,
+) {
+	if (kind !== 'init') return false;
+
+	const name = propertyName(key, computed);
+	return name === null
+		? computed && key.type !== 'PrivateIdentifier' && isCaseComparand(unwrap(key))
+		: computed || name !== '__proto__';
+}
+
+/** A primitive literal can move into a case without redoing an initializer or creating a new identity. */
+export function requiresSnapshot(node: ESTree.Expression) {
+	return !isCaseLiteral(node) && !isNullLiteral(node);
+}
+
+/** Whether every payload can be a handler. Known nonfunctions make the dispatch ambiguous. */
 export function holdsHandlers(sourceCode: SourceCode, values: readonly ESTree.Expression[]) {
 	return values.every(value => isHandler(sourceCode, value));
 }
 
-/**
- * The key and value of a `Map` entry written as `[key, value]`, also through `as const` or `satisfies` (see `unwrap`),
- * or `null` for any other element.
- */
-function pairOf(element: ESTree.ArrayExpression['elements'][number]) {
-	const entry = expressionElement(element);
-	if (entry === null) return null;
+/** The key and value of a Map entry written as a dense pair, with optional type wrappers. */
+function pairOf(elements: ESTree.ArrayExpression['elements']) {
+	if (elements.length !== 2) return null;
 
-	const pair = unwrap(entry);
-	if (pair.type !== 'ArrayExpression' || pair.elements.length !== 2) return null;
-
-	const [key, value] = pair.elements.map(expressionElement);
-	return key === null ||
-		typeof key === 'undefined' ||
-		value === null ||
-		typeof value === 'undefined'
-		? null
-		: { key, value };
+	const [key, value] = elements;
+	const keyNode = expressionElement(assertDefined(key));
+	const valueNode = expressionElement(assertDefined(value));
+	return keyNode === null || valueNode === null ? null : { key: keyNode, value: valueNode };
 }
 
-/** An array element that is an expression, or `null` for a hole or a spread. */
 function expressionElement(element: ESTree.ArrayExpression['elements'][number]) {
-	return element === null || element.type === 'SpreadElement' ? null : element;
+	return element === null || element.type === 'SpreadElement' ? null : unwrap(element);
 }
 
-/**
- * Whether a table value that fits a `case` (see `isCaseValue`) can be a function: a function expression, a static
- * member, or a name. A name is ruled out only when it is bound to a `const` whose initializer is known to be no
- * function, such as a literal. An imported or undeclared name, an alias, or a wrapper call such as `memoize(f)` can
- * hold one.
- */
-function isHandler(sourceCode: SourceCode, expression: ESTree.Expression) {
-	const node = unwrap(expression);
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only functions, members, and names can be handlers, so `default` covers the rest.
-	switch (node.type) {
-		case 'FunctionExpression':
-		case 'ArrowFunctionExpression':
-		case 'MemberExpression':
-			return true;
-		case 'Identifier': {
-			const definition = onlyDefinition(sourceCode, node);
-			const init = definition === null ? null : constInitializer(definition);
-			return init === null || !isNonFunction(unwrap(init));
-		}
-		default:
-			return false;
-	}
+/** Names and computed values can hold handlers even when syntax does not identify the function. */
+function isHandler(sourceCode: SourceCode, node: ESTree.Expression) {
+	if (node.type !== 'Identifier') return !isNonFunction(node);
+
+	const definition = onlyDefinition(sourceCode, node);
+	if (definition?.node.type === 'ClassDeclaration') return false;
+
+	const init = definition === null ? null : constInitializer(definition);
+	return init === null || !isNonFunction(unwrap(init));
 }
 
-/** Whether an expression evaluates to something other than a function: a literal, a template, an operator, or an object or array literal. */
+/** Expressions whose syntax proves that they cannot supply a handler. */
 function isNonFunction(node: ESTree.Expression) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only literal and operator forms are known to be no function, so `default` covers the rest.
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only known nonfunction expressions can rule out dispatch.
 	switch (node.type) {
 		case 'Literal':
 		case 'TemplateLiteral':
@@ -285,6 +235,7 @@ function isNonFunction(node: ESTree.Expression) {
 		case 'BinaryExpression':
 		case 'ObjectExpression':
 		case 'ArrayExpression':
+		case 'ClassExpression':
 			return true;
 		default:
 			return false;

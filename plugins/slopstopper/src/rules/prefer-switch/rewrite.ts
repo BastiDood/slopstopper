@@ -63,10 +63,15 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 	);
 
 	if (isElseIf && lastIndex !== firstIndex) return null;
-	if (decision.hasIndependentBranches) {
-		for (let index = firstIndex; index <= lastIndex; ++index) {
-			const statement = assertDefined(statements[index]);
-			if (sourceCode.getFirstToken(statement, isMultilineText) !== null) return null;
+
+	const end = ending.kind === 'guard' ? statements.length : lastIndex + 1;
+	for (let index = firstIndex; index < end; ++index) {
+		const statement = assertDefined(statements[index]);
+		if (
+			statement.loc.start.line !== statement.loc.end.line &&
+			sourceCode.getFirstToken(statement, isMultilineText) !== null
+		) {
+			return null;
 		}
 	}
 

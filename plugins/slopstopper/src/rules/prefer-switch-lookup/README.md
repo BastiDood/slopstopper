@@ -87,62 +87,67 @@ const isKnown = (id: string) => IDS.has(id);
 
 Each option is the largest number of entries that the rule turns into a `switch`, and each is an integer of at least `1`. The defaults come from the benchmark below.
 
-| Option       | Operation                                | Reads                                                                                                                                                                           |
-| ------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `membership` | Tests whether a value is one of the keys | `\|\|` chains, `A.includes(k)`, `A.indexOf(k)` compared for equality with `-1` or by `> -1`, `<= -1`, `>= 0`, or `< 0`, `S.has(k)`, `M.has(k)`, `k in O`, `Object.hasOwn(O, k)` |
-| `values`     | Looks up the value of a key              | `O[k]`, `M.get(k)`, or `A.indexOf(k)` read as a position, including a test of the value, as in `if (O[k])`                                                                      |
-| `dispatch`   | Calls the function found for a key       | `O[k](input)`, `O[k]?.(input)`, `M.get(k)?.(input)`, or `const h = O[k]` that is called and otherwise only tested                                                               |
+| Option       | Operation                                | Reads                                                                                                                                                                                                                      |
+| ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `membership` | Tests whether a value is one of the keys | `\|\|` chains, `A.includes(k)`, `A.indexOf(k)` compared for equality with `-1` or by `> -1`, `<= -1`, `>= 0`, or `< 0`, `A.some(predicate)`, `A.every(predicate)`, `S.has(k)`, `M.has(k)`, `k in O`, `Object.hasOwn(O, k)` |
+| `values`     | Looks up the value of a key              | `O[k]`, `const { [k]: value } = O`, `M.get(k)`, `A[k]` on a dense tuple, or `A.indexOf(k)` and `A.findIndex(predicate)` read as positions, including a test of the value, as in `if (O[k])`                                |
+| `dispatch`   | Calls the function found for a key       | `O[k](input)`, `O[k]?.(input)`, `M.get(k)?.(input)`, or `const h = O[k]` that is called and otherwise only tested                                                                                                          |
 
 ## Tables
 
-A table is one of these literals with at least one entry, written where it is used or bound to a `const`:
+The rule recognizes these containers with at least one entry, written at the lookup site or bound to a `const`.
 
-- An array literal whose every element is a [case comparand](#case-comparands), with or without `as const`.
-- `new Set([a, b])` of case comparands, or `new Map([[key, value]])` whose every key is a case comparand. The array argument and each `[key, value]` pair can carry `as const` or `satisfies`. A local class that shadows `Set` or `Map` does not count.
-- An object literal with static keys and no spreads, accessors, or `__proto__` key. A computed key counts when it is a string or number literal, as in `{ ['a']: 1 }`, since it names the same key as a plain one. Any other computed key, such as `[E.A]`, rules the table out.
+- An array literal searched for [case comparands](#case-comparands), or a dense array literal indexed by position.
+- A global `Set` built from an array of case comparands, or a global `Map` built from literal `[key, value]` entries whose keys are case comparands.
+- An object literal with data keys and no spreads, accessors, or prototype setter. A computed key can be a case comparand, such as `{ [STATUS.Draft]: draftValue }`.
 
-### Values
+Type assertions and `satisfies` can wrap tables, entry lists, and entries. The global `Object.freeze` can wrap an array or object literal. Freezing a `Map` or `Set` leaves its entries mutable.
 
-A value of a `Map` or object must fit a `case` that returns it:
+### Selecting Values
 
-- **Fits:** a literal other than a regular expression, a negated number, an identifier, a static member of an identifier, or a function. A template literal or binary operation fits when every operand is a [case comparand](#case-comparands) or another such template or operation, as in `` `at most ${LIMIT}` `` or `'x' + LIMIT + 'y'`.
-- **Does not fit:** an object or array literal, a call, or `new`. Each builds a new value on every evaluation, which a `case` would do on every call. Neither does a template or operation with any other operand, such as `` `${O}` `` for an object `O`, which runs its `toString` on every call. A table that holds one is not reported.
-
-### Reads
-
-A bound table must be a `const`. Each read of it decides whether a `switch` can replace it:
-
-- **Lookups:** the reads in the [options table](#options). A key read through a name, as in `K[A]` or `K[E.A]`, is a lookup, even when the name holds a constant.
-- **Size and type reads:** `.length`, `.size`, and a `typeof` type query, as in `(typeof CLASSES)[number]`. These do not stop the report.
-- **Other reads:** iteration, a write, passing the table on, or a static member read such as `K.A`, `K['A']`, `K[-1]`, or `K[true]`. Any of these leaves the table alone, because a `switch` cannot replace it.
-
-### Operations
-
-The reads decide which operation a table performs:
-
-- **Dispatch:** one of the found values is called, and every value can be a function. A function expression, a name, or a static member can hold a function. This covers a declared function, an imported or undeclared name, an alias, and a wrapper call such as `const g = memoize(f)`.
-- **No dispatch:** a literal holds no function, and neither does a `const` whose initializer is a literal, a template, an operator, or an object or array literal. A table that holds such a value and is called is not reported. Neither is a table whose found value is called and also read some other way.
-- **Guards:** an `in` or `has` test guards a dispatch call. So does a found value that is only tested: the test of an `if`, a loop, or a conditional, the operand of `!`, the left side of `&&`, a comparison with `null` or `undefined`, or a `typeof` compared with a string. For example, `H[k] && H[k]()` and `const h = H[k]; if (!h) throw new Error('Missing handler'); h()` both dispatch.
-- **Values:** any other value read or test makes the table a value table.
-- **Membership:** a table with only membership tests is a membership table.
-
-## Exported Tables
-
-A table counts as exported when `export const` declares it, or when `export { T }` or `export default T` names it.
-
-Other modules can read an exported table in any way, such as iterating it, so the rule never asks to remove one. Instead, it reports each lookup of the table in its own file that a local `switch` replaces. The export stays for the other modules.
-
-- **Operation and limit:** these come from the lookups in the file. Reads that are no lookup are skipped.
-- **Writes:** a write in the file shows that the table is no constant, so none of its lookups is reported. Examples are `T[k] = v`, `delete T.a`, `A.push(x)`, `S.add(x)`, and `M.set(k, v)`.
-- **Reported reads:** only the reads that the `switch` replaces. For a dispatch table, these are the calls, not the `in` or `has` tests that guard them. For a value table, these are the value reads, not the membership tests beside them.
-- **Found values:** a found value that is bound to an exported `const` counts as a value read, since other modules can read it without calling it.
-- **No `Set` advice:** an exported table above its limit, and an exported array that is no case table, are left alone. Other modules can depend on the array itself.
+The keys or indices determine the cases. A case can select a primitive, object, tuple, or handler that the original table already initialized. Keep projections, destructuring, and tests of the selected value where they originally ran.
 
 ```ts
-export const CLASSES = ['low', 'medium', 'high'] as const;
+const LABELS = {
+	draft: { ui: { text: 'Draft' } },
+	sent: { ui: { text: 'Sent' } },
+};
+const row = LABELS[status];
+const { text } = row.ui;
+```
+
+If the entries capture mutable values, allocate objects or functions, or call code, preserve their identity, evaluation order, and effects. For example, a case can return a snapshot initialized at the original table's scope and time. Even a membership test can use a table with initializer effects.
+
+Preserve lookup behavior for missing keys and duplicate keys. For example, `T[key].value` can throw where `T[key]?.value` returns `undefined`. A `Map` uses the last value written for a duplicate key, and `find` and `findIndex` select the first matching row. Object and array indexing also coerce keys and can find inherited properties.
+
+### Searching Arrays
+
+The rule recognizes `includes`, `indexOf`, and simple `some`, `every`, `find`, and `findIndex` predicates. A predicate compares its element, or one own data field of a literal row, with a stable local name using strict equality. For `every`, only strict inequality qualifies, which tests that the key is absent.
+
+```ts
+const OPTIONS = [
+	{ kind: 'list', caption: 'List view' },
+	{ kind: 'grid', caption: 'Grid view' },
+];
+const caption = (kind: string) => OPTIONS.find(option => option.kind === kind)?.caption;
+```
+
+A row key must be a case comparand. A search that can expose the whole row requires frozen rows so that callers cannot change future matches. Predicates with additional conditions, dynamic field access, or calls are outside the rule's scope.
+
+### Reads and Dispatch
+
+The rule follows stable local aliases and allows `.length`, `.size`, and `typeof` queries. Iteration, passing the container on, static member reads such as `T.Draft`, or modifying entries leave a local table alone. An empty local `Map` can also supply cases when at least two consecutive `.set(key, value)` statements immediately follow its declaration. Each key must name a case, all reads must follow initialization in the same variable scope, and later writes disqualify the map. A read in a nested function could run before the last write, so the rule skips it.
+
+A table called directly or through a local alias uses the `dispatch` limit when its selected values can be handlers. Membership tests and guards, such as `if (!handler)`, can accompany the calls. A mix of dispatch and value reads leaves the table alone. The rule skips calls of methods on a selected row. A direct call such as `T[k](input)` passes `T` as the receiver, so preserve it when the handler can use it.
+
+### Exported Tables
+
+An exported array or object frozen with `Object.freeze` can keep its existing export and receive diagnostics on individual local lookups. Mutable exported containers, including `Map` and `Set`, can gain or lose entries in another module, so the rule leaves them alone. Frozen arrays searched by row keys need frozen rows too.
+
+```ts
+export const CLASSES = Object.freeze(['low', 'medium', 'high'] as const);
 export type Class = (typeof CLASSES)[number];
 
-// Reported: a local `switch` that returns each rank replaces this lookup.
 const rank = (c: Class) => CLASSES.indexOf(c);
 ```
 
@@ -193,6 +198,10 @@ These do not count:
 ## Type Information
 
 With `typescript-eslint` type information, a comparand also counts when its type is a single literal type: a string, number, or bigint literal, `true`, `false`, or an enum member. This covers imported and declared constants, as in `declare const A: 'a'`. Unions such as `boolean` or a whole enum, `any`, `unknown`, and `never` do not count.
+
+## Guarded Alternatives
+
+For `(x === A && a) || (x === B && b) || fallback`, a switch must still evaluate the fallback when the selected result is falsy. The rule reports these alternatives without a fix. Repeated identical comparisons alone do not count as different cases. When an outer decision already groups the comparisons or membership calls, `prefer-switch` reports the decision once.
 
 ## Negated Chains
 
@@ -306,6 +315,6 @@ A project whose lookups mostly reuse runtime strings, or whose keys share long p
 - Only `===` counts in a chain. `==` comparisons and `&&` chains are not reported.
 - The compared value of a chain must be an identifier, `this`, `super.name`, or a member chain with static keys. Calls and dynamic keys such as `a[k]` are not compared.
 - Only contiguous runs count in a chain. An operand that does not fit ends the run, and the next comparison can start a new one, so one chain can hold several runs on different values. Each run is reported once, and nested `||` chains count as one chain.
-- The test of an `if` in a decision that `prefer-switch` owns is left to that rule, also when `prefer-switch` skips the decision because of an unlabeled `break`.
+- Tests in a branch decision owned by `prefer-switch` are left to that rule.
 - `k in O` and `O[k]` also find inherited keys such as `toString`, which a `switch` does not. Check that the looked-up keys cannot name an inherited property before rewriting.
-- A bound `let` is not reported. An exported table is reported only through its lookups in its own file (see [Exported Tables](#exported-tables)).
+- A table initialized in a `let` declaration is outside the rule's scope. Stable `let` aliases of a `const` table can participate.

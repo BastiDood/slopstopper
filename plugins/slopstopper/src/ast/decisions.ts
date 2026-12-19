@@ -1,14 +1,17 @@
-import type { ESTree, Visitor } from '@oxlint/plugins';
+import type { ESTree, SourceCode, Variable, Visitor } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { assertDefined } from '#assert.ts';
+import { BindingIndex, constInitializer, unwrittenDefinition } from '#ast/bindings.ts';
+import { caseComparandsOf } from '#ast/case-comparand.ts';
+import { type CaseTest, CaseTests } from '#ast/case-test.ts';
 import {
 	type CaseComparand,
-	type CaseSide,
+	operandKey,
 	caseSide,
 	referenceKey,
 	unwrap,
 } from '#ast/discriminant.ts';
-import { negatedNumber } from '#ast/literals.ts';
 import { leadingOperand, logicalOperands } from '#ast/logical-operands.ts';
 import { flipEquality, isEquality, isInequality } from '#ast/operators.ts';
 
@@ -28,7 +31,8 @@ export interface SwitchDecision {
 	discriminant: ESTree.Expression;
 	branches: SwitchBranch[];
 	hasIndependentBranches: boolean;
-	hasPlainDiscriminant: boolean;
+	hasMembership: boolean;
+	hasGuard: boolean;
 	ending: SwitchEnding;
 	statements: StatementList;
 	firstIndex: number;
@@ -92,7 +96,7 @@ type Decision = SwitchDecision | SplitDecision;
 /** A statement list under split, with the rule's case comparands and the receiver of its decisions. */
 interface ListWalk {
 	statements: StatementList;
-	isCaseComparand: CaseComparand;
+	index: DecisionIndex;
 	onDecision: (decision: Decision) => void;
 }
 
@@ -105,51 +109,211 @@ interface ChainStart {
 
 /** The cases of an equality decision so far. Unknown case values count as distinct. */
 interface Cases {
-	isCaseComparand: CaseComparand;
+	index: DecisionIndex;
 	key: string | null;
 	discriminant: ESTree.Expression | null;
 	values: Set<string>;
 	count: number;
 	lastValue: string | null;
 	branches: SwitchBranch[];
-	hasPlainDiscriminant: boolean;
+	hasMembership: boolean;
+	hasGuard: boolean;
 	ending: SwitchEnding | null;
 }
 
-/**
- * Visitor handlers that split every statement list of a file into decisions and pass each one to `onDecision`. An
- * `if` outside any statement list, such as a loop body without a block, forms a list of its own. Every list is entered
- * before the statements in it, so the decisions of an `if` are known before the visitor reaches the `if`. A rule
- * spreads the handlers into its own visitor.
- */
-// oxlint-disable-next-line slopstopper/prefer-class-over-factory -- Oxlint and ESLint read a visitor's handlers with `Object.keys`, so they must be own properties of a plain object that rules spread into their visitor.
-export function decisionVisitor(
-	isCaseComparand: CaseComparand,
-	onDecision: (decision: Decision) => void,
-) {
-	return {
-		Program({ body }: ESTree.Program) {
-			splitDecisions({ statements: body, isCaseComparand, onDecision });
-		},
-		BlockStatement({ body }: ESTree.BlockStatement) {
-			splitDecisions({ statements: body, isCaseComparand, onDecision });
-		},
-		StaticBlock({ body }: ESTree.StaticBlock) {
-			splitDecisions({ statements: body, isCaseComparand, onDecision });
-		},
-		SwitchCase({ consequent }: ESTree.SwitchCase) {
-			splitDecisions({ statements: consequent, isCaseComparand, onDecision });
-		},
-		TSModuleBlock({ body }: ESTree.TSModuleBlock) {
-			splitDecisions({ statements: body, isCaseComparand, onDecision });
-		},
-		IfStatement(node: ESTree.IfStatement) {
-			const { parent } = node;
-			const isElseIf = parent.type === 'IfStatement' && parent.alternate === node;
-			if (isElseIf || holdsStatements(parent)) return;
-			splitDecisions({ statements: [node], isCaseComparand, onDecision });
-		},
-	} satisfies Visitor;
+export class DecisionIndex {
+	#dynamic = false;
+	readonly #bindings: BindingIndex;
+	readonly #parser: CaseTests;
+	readonly #stable = new Map<Variable, boolean>();
+	readonly isCaseComparand: CaseComparand;
+	readonly switches: SwitchDecision[] = [];
+	readonly splits: SplitDecision[] = [];
+	readonly #lists = new WeakSet<ESTree.Node>();
+	readonly #tests = new WeakMap<ESTree.Expression, CaseTest | null>();
+	readonly #conditionals = new WeakMap<ESTree.ConditionalExpression, ESTree.Expression | null>();
+	readonly #owned = new WeakSet<ESTree.IfStatement>();
+
+	constructor(sourceCode: SourceCode) {
+		this.#bindings = new BindingIndex(sourceCode);
+		this.isCaseComparand = caseComparandsOf(this.#bindings);
+		this.#parser = new CaseTests(this.#bindings, this.isCaseComparand);
+	}
+
+	/** Each reporter can start traversal independently. #inList parses each statement list once. */
+	visitor() {
+		return {
+			CallExpression: ({ callee }) => {
+				if (this.#dynamic || callee.type === 'Super') return;
+
+				const target = unwrap(callee);
+				if (target.type === 'Identifier' && target.name === 'eval') this.#dynamic = true;
+			},
+			WithStatement: () => {
+				this.#dynamic = true;
+			},
+			Program: ({ body }) => this.#inList(body),
+			BlockStatement: ({ body }) => this.#inList(body),
+			StaticBlock: ({ body }) => this.#inList(body),
+			SwitchCase: ({ consequent }) => this.#inList(consequent),
+			TSModuleBlock: ({ body }) => this.#inList(body),
+			IfStatement: node => {
+				const { parent } = node;
+				if (
+					(parent.type === 'IfStatement' && parent.alternate === node) ||
+					holdsStatements(parent)
+				) {
+					return;
+				}
+				this.#inList([node]);
+			},
+		} satisfies Visitor;
+	}
+
+	/** A parsed selector or split condition can be read once only if the skipped evaluations have no effects.
+	 * Members can invoke getters, loose equality can coerce objects, and sloppy parameters can alias arguments.
+	 */
+	isStable(expression: ESTree.Expression) {
+		return !this.#dynamic && this.#stableRead(unwrap(expression));
+	}
+
+	#stableRead(node: ESTree.Expression): boolean {
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Everything outside these parsed forms may have observable reads.
+		switch (node.type) {
+			case 'ThisExpression':
+			case 'Literal':
+				return true;
+			case 'UnaryExpression':
+				return this.#stableRead(unwrap(node.argument));
+			case 'BinaryExpression':
+				return this.#stableComparison(node);
+			case 'Identifier': {
+				if (
+					node.name === 'undefined' &&
+					this.#bindings.sourceCode.isGlobalReference(node)
+				) {
+					return true;
+				}
+
+				const variable = this.#bindings.resolve(node);
+				if (variable === null) return false;
+
+				const known = this.#stable.get(variable);
+				if (typeof known !== 'undefined') return known;
+
+				const definition = unwrittenDefinition(variable);
+				const stable =
+					definition !== null &&
+					(variable.scope.type === 'global'
+						? constInitializer(definition) !== null
+						: variable.scope.isStrict || definition.type !== 'Parameter');
+				this.#stable.set(variable, stable);
+				return stable;
+			}
+			default:
+				return false;
+		}
+	}
+
+	#stableComparison(node: ESTree.BinaryExpression | ESTree.PrivateInExpression) {
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only strict comparisons avoid coercion.
+		switch (node.operator) {
+			case '===':
+			case '!==':
+				return this.#stableRead(unwrap(node.left)) && this.#stableRead(unwrap(node.right));
+			default:
+				return false;
+		}
+	}
+
+	owns(member: ESTree.IfStatement) {
+		if (this.#owned.has(member)) return true;
+
+		let head = member;
+		while (true) {
+			const block = head.parent;
+			const branch =
+				block.type === 'BlockStatement' && block.body.length === 1 ? block : head;
+			if (branch.parent.type !== 'IfStatement' || branch.parent.alternate !== branch) break;
+			head = branch.parent;
+		}
+
+		const { parent } = head;
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Unbraced bodies form singleton lists.
+		switch (parent.type) {
+			case 'Program':
+			case 'BlockStatement':
+			case 'StaticBlock':
+			case 'TSModuleBlock':
+				this.#inList(parent.body);
+				break;
+			case 'SwitchCase':
+				this.#inList(parent.consequent);
+				break;
+			default:
+				this.#inList([head]);
+		}
+		if (
+			head !== member &&
+			!this.#owned.has(member) &&
+			member.parent.type === 'BlockStatement'
+		) {
+			this.#inList(member.parent.body);
+		}
+		return this.#owned.has(member);
+	}
+
+	#inList(statements: StatementList) {
+		const [first] = statements;
+		if (typeof first === 'undefined' || this.#lists.has(first)) return;
+		this.#lists.add(first);
+		if (first.type === 'IfStatement' && this.#owned.has(first)) return;
+
+		splitDecisions({
+			statements,
+			index: this,
+			onDecision: decision => {
+				if (decision.kind === 'split') {
+					this.splits.push(decision);
+					return;
+				}
+				this.switches.push(decision);
+				for (const member of decision.members) this.#owned.add(member);
+			},
+		});
+	}
+
+	conditional(node: ESTree.ConditionalExpression) {
+		const known = this.#conditionals.get(node);
+		if (typeof known !== 'undefined') return known;
+
+		const result = this.#conditional(node);
+		this.#conditionals.set(node, result);
+		return result;
+	}
+
+	#conditional({ test, alternate }: ESTree.ConditionalExpression) {
+		if (alternate.type !== 'ConditionalExpression') return null;
+
+		const first = this.test(test);
+		if (first === null) return null;
+
+		const next = this.test(alternate.test);
+		if (next?.key !== first.key) return null;
+		for (const value of next.values) {
+			if (first.values.has(value)) return null;
+		}
+		return first.discriminant;
+	}
+
+	test(expression: ESTree.Expression) {
+		const known = this.#tests.get(expression);
+		if (typeof known !== 'undefined') return known;
+
+		const parsed = this.#parser.parse(expression);
+		this.#tests.set(expression, parsed);
+		return parsed;
+	}
 }
 
 /** Whether a node holds a statement list (see `StatementList`). */
@@ -165,21 +329,6 @@ export function holdsStatements(node: ESTree.Node) {
 		default:
 			return false;
 	}
-}
-
-/** The branches that already belong to a switch decision in this list. */
-export function switchMembers(statements: StatementList, isCaseComparand: CaseComparand) {
-	const owned = new Set<ESTree.IfStatement>();
-	splitDecisions({
-		statements,
-		isCaseComparand,
-		onDecision(decision) {
-			if (decision.kind === 'switch') {
-				for (const member of decision.members) owned.add(member);
-			}
-		},
-	});
-	return owned;
 }
 
 /**
@@ -240,18 +389,19 @@ function splitAt(walk: ListWalk, index: number) {
  * Also returns the last member and whether every member always exits.
  */
 function switchAt(
-	{ statements, isCaseComparand }: ListWalk,
+	{ statements, index: decisions }: ListWalk,
 	{ link: head, index: firstIndex, exits: headExits }: ChainStart,
 ) {
 	const cases: Cases = {
-		isCaseComparand,
+		index: decisions,
 		key: null,
 		discriminant: null,
 		values: new Set<string>(),
 		count: 0,
 		lastValue: null,
 		branches: [],
-		hasPlainDiscriminant: true,
+		hasMembership: false,
+		hasGuard: false,
 		ending: null,
 	};
 
@@ -281,8 +431,10 @@ function switchAt(
 		exits &&= alwaysExits(link.consequent);
 
 		const { alternate } = link;
-		if (alternate?.type === 'IfStatement') {
-			link = alternate;
+		const nested =
+			alternate?.type === 'BlockStatement' ? onlyElement(alternate.body) : alternate;
+		if (nested?.type === 'IfStatement') {
+			link = nested;
 			isSibling = false;
 			continue;
 		}
@@ -311,7 +463,8 @@ function switchAt(
 		discriminant: cases.discriminant,
 		branches: cases.branches,
 		hasIndependentBranches,
-		hasPlainDiscriminant: cases.hasPlainDiscriminant,
+		hasMembership: cases.hasMembership,
+		hasGuard: cases.hasGuard,
 		ending:
 			cases.ending ??
 			(last.alternate === null
@@ -334,40 +487,20 @@ function switchAt(
  * decision can hold for the same value, so only a final `else` or a `default` would still run.
  */
 function addCases(cases: Cases, member: ESTree.IfStatement) {
-	const { test } = member;
-	const condition = test.type === 'LogicalExpression' && test.operator === '&&' ? test : null;
-	const comparisons =
-		condition === null ? logicalOperands(test, '||') : [leadingOperand(condition, '&&')];
-
-	const sides: (CaseSide & { value: string | null })[] = [];
-	let { key } = cases;
-	for (const comparison of comparisons) {
-		const side = caseSide(cases.isCaseComparand, '===', comparison);
-		if (side === null || (key !== null && side.key !== key)) return false;
-		({ key } = side);
-		const value = operandKey(side.comparand);
-		if (
-			value !== null &&
-			(cases.values.has(value) || sides.some(added => added.value === value))
-		) {
-			return false;
-		}
-		sides.push({ ...side, value });
+	const test = cases.index.test(member.test);
+	if (test === null || (cases.key !== null && cases.key !== test.key)) return false;
+	for (const value of test.values) {
+		if (cases.values.has(value)) return false;
 	}
 
-	cases.key = key;
-	const comparands: ESTree.Expression[] = [];
-	let value: string | null = null;
-	for (const side of sides) {
-		cases.discriminant ??= side.node;
-		cases.hasPlainDiscriminant &&= side.node.type === 'Identifier';
-		({ value } = side);
-		addValue(cases, value);
-		comparands.push(side.comparand);
-	}
-
-	cases.lastValue = sides.length === 1 ? value : null;
-	cases.branches.push({ member, comparands, condition });
+	cases.key = test.key;
+	cases.discriminant ??= test.discriminant;
+	cases.hasMembership ||= test.membership;
+	cases.hasGuard ||= test.condition !== null;
+	cases.count += test.comparands.length;
+	for (const value of test.values) cases.values.add(value);
+	cases.lastValue = test.singleValue;
+	cases.branches.push({ member, comparands: test.comparands, condition: test.condition });
 	return true;
 }
 
@@ -378,15 +511,12 @@ function addCases(cases: Cases, member: ESTree.IfStatement) {
  * `condition`, because the `default` must also run when that condition fails.
  */
 function addDefault(cases: Cases, statement: ESTree.IfStatement, exits: boolean) {
-	if (
-		statement.alternate !== null ||
-		cases.branches.some(({ condition }) => condition !== null)
-	) {
+	if (statement.alternate !== null || cases.hasGuard) {
 		return false;
 	}
 
 	const { test } = statement;
-	const complement = caseSide(cases.isCaseComparand, '!==', test);
+	const complement = caseSide(cases.index.isCaseComparand, '!==', test);
 	if (
 		complement?.key === cases.key &&
 		cases.lastValue !== null &&
@@ -399,20 +529,15 @@ function addDefault(cases: Cases, statement: ESTree.IfStatement, exits: boolean)
 	if (!exits || !alwaysExits(statement.consequent)) return false;
 
 	const guard = leadingOperand(test, '||');
-	const side = guard === test ? complement : caseSide(cases.isCaseComparand, '!==', guard);
+	const side = guard === test ? complement : caseSide(cases.index.isCaseComparand, '!==', guard);
 	if (side === null || side.key !== cases.key) return false;
 
 	const value = operandKey(side.comparand);
 	if (value !== null && cases.values.has(value)) return false;
-	addValue(cases, value);
-	cases.ending = { kind: 'guard', guard: statement, comparand: side.comparand };
-	return true;
-}
-
-/** Records an accepted case. Unknown values count without a structural key. */
-function addValue(cases: Cases, value: string | null) {
 	++cases.count;
 	if (value !== null) cases.values.add(value);
+	cases.ending = { kind: 'guard', guard: statement, comparand: side.comparand };
+	return true;
 }
 
 /**
@@ -503,35 +628,6 @@ function sameOperand(left: ESTree.Expression, right: ESTree.Expression) {
 }
 
 /**
- * A structural key for a comparison operand: a reference, `undefined`, or the type and value of a literal, a template
- * literal without expressions, or a negated number. Returns `null` for anything else.
- */
-function operandKey(node: ESTree.Expression) {
-	const target = unwrap(node);
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only references and literals have a structural key, so `default` covers the rest.
-	switch (target.type) {
-		case 'Literal':
-			return 'regex' in target ? null : `${typeof target.value}:${String(target.value)}`;
-		case 'TemplateLiteral': {
-			const [quasi] = target.quasis;
-			const { value } = assertDefined(quasi);
-			const { cooked } = value;
-			return target.expressions.length === 0 && typeof cooked === 'string'
-				? `string:${cooked}`
-				: null;
-		}
-		case 'UnaryExpression': {
-			const value = negatedNumber(target);
-			return value === null ? null : `number:${String(value)}`;
-		}
-		case 'Identifier':
-			return target.name;
-		default:
-			return referenceKey(target);
-	}
-}
-
-/**
  * Whether a statement always exits: a `return`, `throw`, `continue`, or `break`, alone or as the last statement of a
  * block. An unlabeled `break` counts too; `prefer-switch` skips decisions that hold one.
  */
@@ -550,4 +646,44 @@ export function alwaysExits(statement: ESTree.Directive | ESTree.Statement): boo
 		default:
 			return false;
 	}
+}
+
+/** Only the case labels belong to the enclosing decision. Additional guards are independent. */
+export function isSwitchTest(index: DecisionIndex, node: ESTree.Node) {
+	let current = node;
+	while (current.parent !== null) {
+		const { parent } = current;
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Stop outside a test or its collection receiver.
+		switch (parent.type) {
+			case 'IfStatement':
+				return parent.test === current && index.owns(parent);
+			case 'ConditionalExpression': {
+				if (parent.test !== current) return false;
+
+				const outer = parent.parent;
+				return (
+					index.conditional(parent) !== null ||
+					(outer.type === 'ConditionalExpression' &&
+						outer.alternate === parent &&
+						index.conditional(outer) !== null)
+				);
+			}
+			case 'LogicalExpression':
+				if (parent.operator === '&&' && parent.left !== current) return false;
+				break;
+			case 'CallExpression':
+			case 'MemberExpression':
+			case 'NewExpression':
+			case 'TSAsExpression':
+			case 'TSSatisfiesExpression':
+			case 'TSNonNullExpression':
+			case 'TSTypeAssertion':
+			case 'ChainExpression':
+				break;
+			default:
+				return false;
+		}
+		current = parent;
+	}
+	return false;
 }

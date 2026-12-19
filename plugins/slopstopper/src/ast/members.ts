@@ -6,10 +6,15 @@ import type { ESTree } from '@oxlint/plugins';
  */
 export function isCallee(wrapper: ESTree.Node) {
 	const { parent } = wrapper;
-	return (
-		(parent?.type === 'CallExpression' && parent.callee === wrapper) ||
-		(parent?.type === 'TaggedTemplateExpression' && parent.tag === wrapper)
-	);
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only direct calls and tags preserve the method receiver.
+	switch (parent?.type) {
+		case 'CallExpression':
+			return parent.callee === wrapper;
+		case 'TaggedTemplateExpression':
+			return parent.tag === wrapper;
+		default:
+			return false;
+	}
 }
 
 /**

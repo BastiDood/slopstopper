@@ -9,7 +9,7 @@ import {
 
 import { AssertionError, assertDefined } from '#assert.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
-import { propertyName } from '#ast/property-keys.ts';
+import { literalKey, propertyName } from '#ast/property-keys.ts';
 import { isWithin } from '#ast/ranges.ts';
 import { typeAtLocation, type TypeServices, typeServicesOf } from '#type-services.ts';
 
@@ -154,8 +154,8 @@ function keyOf(services: TypeServices | null, key: ESTree.PropertyKey, computed:
 	if (staticKey !== null || !computed || services === null) return staticKey;
 
 	const type = typeAtLocation(services, key);
-	const value = type?.value;
-	return typeof value === 'string' || typeof value === 'number' ? `.${value}` : null;
+	const name = literalKey(type?.value);
+	return name === null ? null : `.${name}`;
 }
 
 /**

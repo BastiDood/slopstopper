@@ -18,9 +18,19 @@ import { isTypeQueryName } from '#ast/members.ts';
  */
 export function isUnwritten(sourceCode: SourceCode, identifier: ESTree.IdentifierReference) {
 	const variable = resolvedVariable(sourceCode, identifier);
-	if (variable === null) return false;
+	return variable !== null && isUnwrittenLocal(variable);
+}
+
+/** A unique local definition with no writes other than initialization. */
+export function isUnwrittenLocal(variable: Variable) {
+	return unwrittenDefinition(variable) !== null;
+}
+
+export function unwrittenDefinition(variable: Variable) {
 	const definition = onlyElement(variable.defs);
-	return definition !== null && isLocalBinding(definition.type) && isNeverReassigned(variable);
+	return definition !== null && isLocalBinding(definition.type) && isNeverReassigned(variable)
+		? definition
+		: null;
 }
 
 /** Whether a definition binds a local name. Imports are live bindings that the exporting module can change. */
@@ -68,11 +78,41 @@ export function unvisitedVariable(
 	return variable;
 }
 
-/** The variable that an identifier resolves to, or `null` when it resolves to none. */
+/** Resolve a single reference without retaining the scope. */
 export function resolvedVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference) {
 	const { references } = sourceCode.getScope(identifier);
 	const reference = references.find(candidate => candidate.identifier === identifier);
 	return reference?.resolved ?? null;
+}
+
+/** Index each scope once when analyzing many references in one file. */
+export class BindingIndex {
+	readonly sourceCode: SourceCode;
+	readonly #scopes = new Map<Scope, Map<Reference['identifier'], Variable>>();
+
+	constructor(sourceCode: SourceCode) {
+		this.sourceCode = sourceCode;
+	}
+
+	onlyDefinition(identifier: ESTree.IdentifierReference) {
+		const variable = this.resolve(identifier);
+		return variable === null ? null : onlyElement(variable.defs);
+	}
+
+	resolve(identifier: ESTree.IdentifierReference) {
+		const scope = this.sourceCode.getScope(identifier);
+		let index = this.#scopes.get(scope);
+		if (typeof index === 'undefined') {
+			index = new Map<Reference['identifier'], Variable>();
+			for (const reference of scope.references) {
+				if (reference.resolved !== null) {
+					index.set(reference.identifier, reference.resolved);
+				}
+			}
+			this.#scopes.set(scope, index);
+		}
+		return index.get(identifier) ?? null;
+	}
 }
 
 /**
@@ -116,7 +156,7 @@ export function constReads(sourceCode: SourceCode, declarator: ESTree.VariableDe
 	const reads = readsOf(variable);
 	return reads.length === 0
 		? null
-		: { id, variable, reads, exported: isExportedVariable(variable) };
+		: { id, declaration: parent, variable, reads, exported: isExportedVariable(variable) };
 }
 
 /**

@@ -1,10 +1,10 @@
-import { defineRule, type Context, type Range, type SourceCode } from '@oxlint/plugins';
+import type { CreateRule, Context, Range, SourceCode } from '@oxlint/plugins';
 
 import { assertDefined } from '#assert.ts';
-import { type Entry, paragraphVisitor } from '#ast/paragraphs.ts';
+import { type Entry, ParagraphIndex } from '#ast/paragraphs.ts';
 import { extentStart } from '#ast/ranges.ts';
 
-export const GROUP_RELATED_STATEMENTS = defineRule({
+export const GROUP_RELATED_STATEMENTS = {
 	meta: {
 		type: 'layout',
 		fixable: 'whitespace',
@@ -23,10 +23,10 @@ export const GROUP_RELATED_STATEMENTS = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
-		return paragraphVisitor(context.sourceCode, list => checkSpacing(context, list), 2);
+	create(context, paragraphs = new ParagraphIndex(context.sourceCode)) {
+		return paragraphs.visitor(list => checkSpacing(context, list), 2);
 	},
-});
+} satisfies CreateRule;
 
 /** Leave same-line code alone and preserve a line terminator even when joining two statements. */
 function checkSpacing(context: Context, list: readonly Entry[]) {

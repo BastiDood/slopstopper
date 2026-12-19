@@ -18,7 +18,16 @@ TYPED_RULE_TESTER.run('prefer-switch-lookup', eslintRule(PREFER_SWITCH_LOOKUP), 
 		// The same comparands name the keys of a table.
 		{
 			code: 'declare const A: "a"; declare const B: "b"; const T = [A, B]; const f = (x: "a" | "b") => T.includes(x);',
-			errors: [{ messageId: 'switchMembership', data: { table: 'array', count: 2 } }],
+			errors: [
+				{
+					messageId: 'switchMembership',
+					data: {
+						table: 'array',
+						count: 2,
+						advice: ' Preserve the identity, evaluation order, and effects of the original entries.',
+					},
+				},
+			],
 		},
 		// The parser of ESLint leaves an unannotated binding without `typeAnnotation`, and the `Set` rewrite still applies.
 		{
