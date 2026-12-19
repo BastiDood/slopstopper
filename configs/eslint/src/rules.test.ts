@@ -18,6 +18,7 @@ for (const { plugins, rules } of compose(CORE, NODE, VITEST, TANSTACK_QUERY, TAN
 	if (typeof rules === 'undefined') continue;
 	for (const name in rules) {
 		if (!Object.hasOwn(rules, name)) continue;
+
 		const rule = rules[name];
 		if (typeof rule === 'undefined') continue;
 		if (name.startsWith(TYPESCRIPT_PREFIX)) TYPE_AWARE_RULE_NAMES.push(name);

@@ -33,5 +33,6 @@ export const NO_MULTIPLE_OPTIONAL_PARAMETERS = defineRule({
 function check(context: Context, node: { params: ESTree.ParamPattern[] } & ESTree.Node) {
 	let count = 0;
 	for (const parameter of node.params) if (isOptionalParameter(parameter)) ++count;
+
 	if (count > 1) context.report({ node, messageId: 'multipleOptional', data: { count } });
 }

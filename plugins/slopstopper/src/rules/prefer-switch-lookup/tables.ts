@@ -52,6 +52,7 @@ export function tableShapeOf(sourceCode: SourceCode, expression: ESTree.Expressi
 			if (kind === null || argument === null || argument.type === 'SpreadElement') {
 				return null;
 			}
+
 			const list = unwrap(argument);
 			return list.type === 'ArrayExpression' && sourceCode.isGlobalReference(node.callee)
 				? listShape(kind, list)
@@ -148,9 +149,11 @@ function casePropertyValue(
 	property: ESTree.ObjectExpression['properties'][number],
 ) {
 	if (property.type !== 'Property' || property.kind !== 'init') return null;
+
 	const { key, computed, value } = property;
 	const name = propertyName(key, computed);
 	if (name === null || name === '__proto__') return null;
+
 	const caseKey = !computed || (key.type !== 'PrivateIdentifier' && isCaseComparand(key));
 	return caseKey && isCaseValue(isCaseComparand, value) ? value : null;
 }
@@ -179,6 +182,7 @@ function isCaseValue(isCaseComparand: CaseComparand, expression: ESTree.Expressi
 			return negatedNumber(node) !== null;
 		case 'MemberExpression': {
 			if (node.computed) return false;
+
 			const object = unwrap(node.object);
 			return object.type === 'Identifier';
 		}
@@ -229,8 +233,10 @@ export function holdsHandlers(sourceCode: SourceCode, values: readonly ESTree.Ex
 function pairOf(element: ESTree.ArrayExpression['elements'][number]) {
 	const entry = expressionElement(element);
 	if (entry === null) return null;
+
 	const pair = unwrap(entry);
 	if (pair.type !== 'ArrayExpression' || pair.elements.length !== 2) return null;
+
 	const [key, value] = pair.elements.map(expressionElement);
 	return key === null ||
 		typeof key === 'undefined' ||

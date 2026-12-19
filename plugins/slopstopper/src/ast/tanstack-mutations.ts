@@ -77,6 +77,7 @@ function boundMethod(sourceCode: SourceCode, visited: Variable[], { defs }: Vari
 			continue;
 		}
 		if (node.id === name) return methodOf(sourceCode, visited, node.init);
+
 		const key = patternKey(node.id, name);
 		const method = key === null ? null : mutationMethod(key);
 		return method !== null && isMutationResult(sourceCode, visited, node.init) ? method : null;
@@ -95,6 +96,7 @@ function isConstDeclarator({ parent }: ESTree.VariableDeclarator) {
  */
 function patternKey(pattern: ESTree.BindingPattern, binding: ESTree.Node) {
 	if (pattern.type !== 'ObjectPattern') return null;
+
 	const property = pattern.properties.find(
 		candidate =>
 			candidate.type === 'Property' &&
@@ -135,8 +137,10 @@ function isMutationResult(
 function isMutationFactory(sourceCode: SourceCode, callee: ESTree.Expression) {
 	const node = unwrap(callee);
 	if (node.type !== 'Identifier') return false;
+
 	const variable = resolvedVariable(sourceCode, node);
 	if (variable === null || variable.defs.length === 0) return isFactoryName(node.name);
+
 	const definition = onlyElement(variable.defs);
 	return definition !== null && isFactoryImport(definition.node);
 }
@@ -144,6 +148,7 @@ function isMutationFactory(sourceCode: SourceCode, callee: ESTree.Expression) {
 /** Whether a node is an import specifier of `useMutation` or `createMutation` from a TanStack Query adapter package. */
 function isFactoryImport(node: ESTree.Node) {
 	if (node.type !== 'ImportSpecifier') return false;
+
 	const { imported, parent } = node;
 	return (
 		parent.type === 'ImportDeclaration' &&

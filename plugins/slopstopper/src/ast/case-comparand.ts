@@ -38,6 +38,7 @@ function isConstantReference(sourceCode: SourceCode, node: ESTree.Expression) {
 		case 'Identifier': {
 			const definition = onlyDefinition(sourceCode, node);
 			if (definition === null) return false;
+
 			const value = constValue(definition);
 			return value !== null && isCaseLiteral(value);
 		}
@@ -49,6 +50,7 @@ function isConstantReference(sourceCode: SourceCode, node: ESTree.Expression) {
 			const definition = onlyDefinition(sourceCode, object);
 			if (definition === null) return false;
 			if (definition.node.type === 'TSEnumDeclaration') return true;
+
 			const value = constValue(definition);
 			return value?.type === 'ObjectExpression' && hasLiteralProperty(value, key);
 		}

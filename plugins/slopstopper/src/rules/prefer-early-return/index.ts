@@ -105,6 +105,7 @@ function checkList(
 	let owned: Set<ESTree.IfStatement> | null = null;
 	for (const [index, statement] of statements.entries()) {
 		if (statement.type !== 'IfStatement' || statement.alternate !== null) continue;
+
 		const tail = statements.slice(index + 1);
 		const pair = exitPairOf(statement, tail);
 		const split = pair === null ? splitOf(services, statement, tail) : null;
@@ -129,6 +130,7 @@ function exitPairOf(statement: ESTree.IfStatement, tail: readonly ESTree.Stateme
 	const exit = exitOf(soleStatement(statement.consequent));
 	const [next] = tail;
 	if (exit === null || typeof next === 'undefined') return null;
+
 	const following = exitOf(next);
 	return following?.keyword === exit.keyword
 		? ({
@@ -178,6 +180,7 @@ function reportPair(context: Context, negation: Negation, pair: ExitPair) {
 		keyword === 'return' ? (booleanValue(consequent) ?? booleanValue(alternate)) : null;
 	if (literal !== null) {
 		if (booleanValue(consequent) !== null && booleanValue(alternate) !== null) return;
+
 		const operator = literal ? '||' : '&&';
 		context.report({
 			node: statement,
@@ -228,6 +231,7 @@ function chainText(
 	const other = literalInBranch ? alternate : consequent;
 	const kept = [test.range, other.range];
 	if (dropsComment(sourceCode, { range: [statement.range[0], end], kept })) return null;
+
 	const condition =
 		literalInBranch === (operator === '||')
 			? chainOperand(sourceCode.getText(test), test.type)
@@ -284,6 +288,7 @@ function ternaryText(
 ) {
 	const kept = [test.range, consequent.range, alternate.range];
 	if (dropsComment(sourceCode, { range: [statement.range[0], end], kept })) return null;
+
 	const inverted = readsNegated(negation, test);
 	const condition = inverted
 		? negatedText(sourceCode, negation, test)
@@ -300,6 +305,7 @@ function ternaryText(
 function readsNegated(negation: Negation, test: ESTree.Expression) {
 	if (isNegated(test)) return true;
 	if (test.type !== 'LogicalExpression' || test.operator === '??') return false;
+
 	const operands = logicalOperands(test, test.operator);
 	const { length: before } = operands.filter(operand => isNegated(operand));
 	// The outer `!` alone matches one negated operand, so only two or more can outnumber what the rewrite leaves.
@@ -350,6 +356,7 @@ function splitOf(
 	const { consequent } = statement;
 	const last = tail.at(-1);
 	if (consequent.type !== 'BlockStatement' || typeof last === 'undefined') return null;
+
 	const branch = consequent.body;
 	if (branch.length === 0 || !exits(services, consequent) || !exits(services, last)) return null;
 	return lineCount(tail) + 2 <= lineCount(branch)
@@ -383,6 +390,7 @@ function callsNever(services: TypeServices | null, expression: ESTree.Expression
 	const call = unwrap(expression);
 	const awaited = call.type === 'AwaitExpression' ? unwrap(call.argument) : call;
 	if (services === null || awaited.type !== 'CallExpression') return false;
+
 	const type = typeAtLocation(services, expression);
 	const { checker } = services;
 	return type !== null && checker.isTypeAssignableTo(type, checker.getNeverType());
@@ -408,6 +416,7 @@ function reportSplit(context: Context, negation: Negation, split: Split) {
 			const tailRange = spanOf(tail);
 			const last = assertDefined(tail.at(-1));
 			if (!movesSafely(sourceCode, statement, tailRange) || endsInCall(last)) return null;
+
 			const text = invertedText(sourceCode, negation, split);
 			return text === null
 				? null
@@ -483,6 +492,7 @@ function invertedText(
 	const tailRange = spanOf(tail);
 	const kept = [statement.test.range, branchRange, tailRange];
 	if (dropsComment(sourceCode, { range: [statement.range[0], tailRange[1]], kept })) return null;
+
 	const indent = indentation(sourceCode, statement);
 	const unit = indentation(sourceCode, assertDefined(branch[0])).slice(indent.length);
 	const condition = negatedText(sourceCode, negation, statement.test);

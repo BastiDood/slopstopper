@@ -31,6 +31,7 @@ export function returnedCallback(wrapper: ESTree.Node) {
 				: null;
 		case 'ReturnStatement': {
 			if (parent.argument !== wrapper) return null;
+
 			const callback = enclosingCallback(parent);
 			return callback === null ? null : outermostWrapper(callback);
 		}

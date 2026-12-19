@@ -201,7 +201,6 @@ function splitAt(walk: ListWalk, index: number) {
 	let link: ESTree.Statement | null = statement;
 	let at = index;
 	let exits = true;
-
 	while (link?.type === 'IfStatement') {
 		const found = switchAt(walk, { link, index: at, exits });
 		if (found !== null) {
@@ -263,9 +262,9 @@ function switchAt(
 	let lastIndex = index;
 	let isSibling = false;
 	let hasIndependentBranches = false;
-
 	while (true) {
 		const needsExclusiveCases = isSibling && !exits;
+
 		if (!addCases(cases, link)) {
 			if (isSibling && exits && addDefault(cases, link, exits)) {
 				members.push(link);
@@ -398,9 +397,11 @@ function addDefault(cases: Cases, statement: ESTree.IfStatement, exits: boolean)
 	}
 
 	if (!exits || !alwaysExits(statement.consequent)) return false;
+
 	const guard = leadingOperand(test, '||');
 	const side = guard === test ? complement : caseSide(cases.isCaseComparand, '!==', guard);
 	if (side === null || side.key !== cases.key) return false;
+
 	const value = operandKey(side.comparand);
 	if (value !== null && cases.values.has(value)) return false;
 	addValue(cases, value);
@@ -478,6 +479,7 @@ function conditionKey(target: ESTree.Expression): string | null {
 	switch (target.type) {
 		case 'UnaryExpression': {
 			if (target.operator !== '!') return null;
+
 			const key = conditionKey(unwrap(target.argument));
 			return key === null ? null : `!${key}`;
 		}

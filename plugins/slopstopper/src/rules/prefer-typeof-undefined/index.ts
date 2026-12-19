@@ -27,6 +27,7 @@ export const PREFER_TYPEOF_UNDEFINED = defineRule({
 		return {
 			BinaryExpression(node) {
 				if (!isStrictEquality(node.operator)) return;
+
 				const { left, right } = node;
 				const operand = otherOperand(sourceCode, left, right);
 				if (operand === null) return;

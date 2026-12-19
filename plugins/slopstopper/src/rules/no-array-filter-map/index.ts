@@ -39,6 +39,7 @@ export const NO_ARRAY_FILTER_MAP = defineRule({
 			CallExpression(node) {
 				const passes = passesOf(node);
 				if (passes === null || !isArrayReceiver(sourceCode, services, passes.inner)) return;
+
 				const { inner, outer } = passes;
 				context.report({
 					node,
@@ -59,6 +60,7 @@ function passesOf({ callee }: ESTree.CallExpression) {
 	const name = methodName(callee);
 	const partner = name === null ? null : partnerOf(name);
 	if (partner === null) return null;
+
 	const outer = assertNotNull(methodTarget(callee));
 	const innerCall = unwrap(outer.object);
 	return innerCall.type === 'CallExpression' && methodName(innerCall.callee) === partner

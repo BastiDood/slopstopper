@@ -97,8 +97,10 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 			AccessorProperty: node => checkProperty(context, node),
 			AssignmentExpression({ operator, left, right }) {
 				if (operator !== '=' || left.type !== 'Identifier') return;
+
 				const definition = onlyDefinition(sourceCode, left);
 				if (definition === null) return;
+
 				const { node: declarator } = definition;
 				if (
 					declarator.type !== 'VariableDeclarator' ||
@@ -115,6 +117,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 			ReturnStatement(node) {
 				const { argument } = node;
 				if (argument === null) return;
+
 				const owner = enclosingFunction(node);
 				if (owner === null) return;
 				checkAnnotated(context, owner.returnType, {
@@ -139,6 +142,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 			},
 			CallExpression(node) {
 				if (node.arguments.length === 0) return;
+
 				const callee = unwrap(node.callee);
 				if (callee.type === 'Identifier') namedCalls.push(node);
 				else checkGuardCall(context, node);
@@ -172,6 +176,7 @@ function checkAnnotated(
 	flow: Flow,
 ) {
 	if (annotation === null || typeof annotation === 'undefined') return;
+
 	const { sourceCode } = context;
 	const { messageId, value, subject } = flow;
 	const { typeAnnotation: target } = annotation;
@@ -226,6 +231,7 @@ function checkAssertion(context: Context, node: ESTree.TSAsExpression | ESTree.T
 		type: messageLabel(sourceCode.getText(typeAnnotation)),
 		value: messageLabel(sourceCode.getText(expression)),
 	};
+
 	if (node.type === 'TSTypeAssertion') {
 		context.report({ node, messageId: 'assertion', data });
 		return;
@@ -271,6 +277,7 @@ function isAssertion({ type }: ESTree.Node) {
 function widensKnownValue(sourceCode: SourceCode, target: ESTree.TSType, value: ESTree.Expression) {
 	const node = unwrap(value);
 	if (!hasKnownType(sourceCode, [], node)) return false;
+
 	const widening = wideningTarget(sourceCode, target);
 	return widening === 'open dictionary' ? !isEmptyObject(node) : widening !== null;
 }
@@ -287,8 +294,10 @@ function hasKnownType(
 	const node = unwrap(expression);
 	if (isKnownValue(node)) return true;
 	if (node.type !== 'Identifier') return false;
+
 	const variable = unvisitedVariable(sourceCode, visited, node);
 	if (variable === null) return false;
+
 	const init = firstConstInitializer(variable);
 	return init !== null && hasKnownType(sourceCode, visited, init);
 }
@@ -309,6 +318,7 @@ function addGuardNames(guardNames: Set<string>, { parent }: ESTree.TSTypePredica
 		case 'FunctionExpression':
 		case 'ArrowFunctionExpression': {
 			if (owner.id !== null) guardNames.add(owner.id.name);
+
 			const { parent: declarator } = outermostWrapper(owner);
 			if (declarator.type === 'VariableDeclarator' && declarator.id.type === 'Identifier') {
 				guardNames.add(declarator.id.name);
@@ -327,6 +337,7 @@ function checkGuardCall(context: Context, { callee, arguments: args }: ESTree.Ca
 	const { sourceCode } = context;
 	const guard = calledFunction(sourceCode, callee);
 	if (guard === null) return;
+
 	const narrowed = narrowedParameter(guard);
 	if (narrowed === null) return;
 
@@ -417,6 +428,7 @@ function hasKnownArgumentType(
 		case 'CallExpression': {
 			const called = calledFunction(sourceCode, expression.callee);
 			if (called === null) return false;
+
 			const { returnType } = called;
 			return (
 				returnType !== null &&
@@ -443,6 +455,7 @@ function hasKnownBindingType(
 	const definition = onlyElement(variable.defs);
 	const annotation = definition === null ? null : bindingAnnotation(definition);
 	if (annotation !== null) return !isUnsafeValue(sourceCode, written(annotation.typeAnnotation));
+
 	const init = firstConstInitializer(variable);
 	return init !== null && hasKnownArgumentType(sourceCode, visited, init);
 }
@@ -454,8 +467,10 @@ function hasKnownBindingType(
 function calledFunction(sourceCode: SourceCode, callee: ESTree.Expression) {
 	const node = unwrap(callee);
 	if (node.type !== 'Identifier') return functionOf(node);
+
 	const definition = onlyDefinition(sourceCode, node);
 	if (definition === null) return null;
+
 	const { type, node: declaration } = definition;
 	switch (type) {
 		case 'FunctionName':

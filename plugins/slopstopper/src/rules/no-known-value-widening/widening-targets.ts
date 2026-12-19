@@ -51,6 +51,7 @@ function referenceTarget(sourceCode: SourceCode, type: ESTree.TSTypeReference) {
 
 	const alias = expand(sourceCode, written(type));
 	if (alias === null) return null;
+
 	const target = aliasTarget(sourceCode, alias);
 	return alias.substitutions.size === 0 || target === 'open dictionary' ? target : null;
 }

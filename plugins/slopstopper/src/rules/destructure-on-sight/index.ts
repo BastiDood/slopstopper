@@ -121,9 +121,11 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 				const loop = parent.parent.type === 'ForOfStatement' ? parent.parent : null;
 				const site: Site | null = loop === null ? null : { type: 'loop', body: loop.body };
 				if (site === null && (id.type !== 'Identifier' || node.init === null)) return;
+
 				for (const variable of sourceCode.getDeclaredVariables(node)) {
 					const identifier = onlyElement(variable.identifiers);
 					if (identifier === null || outermostBindingPattern(identifier) !== id) continue;
+
 					const result = findCandidate(sourceCode, services, variable, identifier, site);
 					if (result === null) continue;
 					if (typeof result === 'string') {
@@ -158,10 +160,10 @@ function checkFunction(
 	const { sourceCode } = context;
 	const candidates: Candidate[] = [];
 	let isStrict: boolean | null = null;
-
 	for (const variable of sourceCode.getDeclaredVariables(node)) {
 		const id = onlyElement(variable.identifiers);
 		if (id === null) continue;
+
 		const root = outermostBindingPattern(id);
 		const parameter = params.find(
 			param => param === root || (param.type === 'AssignmentPattern' && param.left === root),
@@ -190,12 +192,14 @@ function checkFunction(
 			binding: parameterBinding(sourceCode, id, isStrict),
 		});
 	}
+
 	if (candidates.length === 0) return;
 
 	const groups = soleReadGroups(candidates);
 	for (const candidate of candidates) {
 		if (!isGrouped(groups, candidate)) reportCandidate(context, candidate);
 	}
+
 	for (const [property, members] of groups) {
 		if (members.length >= 2) reportGroup(context, property, members);
 	}
@@ -286,17 +290,20 @@ function findCandidate(
 			return null;
 		}
 		if (site?.type === 'loop' && !isInside(reference.identifier, site.body)) return null;
+
 		const read = propertyRead(reference);
 		if (read !== null) {
 			reads.push(read);
 			continue;
 		}
 		if (site?.body?.type !== 'BlockStatement') return null;
+
 		const found = earlyProjection(sourceCode, reference.identifier, site.body);
 		if (found !== null) projection = found;
 		else if (projection === null) return null;
 		else remaining.push(reference);
 	}
+
 	if (remaining.length > 0) {
 		if (projection === null || reads.length > 0) return null;
 		if (hasConsecutivePatterns(projection, remaining)) return 'destructureProjection';
@@ -318,6 +325,7 @@ function findCandidate(
 		if (!names.includes(name)) names.push(name);
 		isNarrowing ||= narrowing;
 	}
+
 	const isDestructurable =
 		names.length === 0 ||
 		(services === null ? !isNarrowing : hasEveryProperty(services, id, names));
@@ -358,8 +366,10 @@ function soleReadGroups(candidates: readonly Candidate[]) {
 		) {
 			continue;
 		}
+
 		const property = onlyElement(candidate.names);
 		if (property === null) continue;
+
 		const members = groups.get(property);
 		if (typeof members === 'undefined') groups.set(property, [candidate]);
 		else members.push(candidate);
@@ -372,6 +382,7 @@ function isGrouped(groups: ReadonlyMap<string, readonly Candidate[]>, candidate:
 	const { names } = candidate;
 	const property = onlyElement(names);
 	if (property === null) return false;
+
 	const members = groups.get(property);
 	return typeof members !== 'undefined' && members.length >= 2 && members.includes(candidate);
 }
@@ -401,6 +412,7 @@ function outermostBindingPattern(id: ESTree.BindingIdentifier) {
 /** How a parameter takes the pattern, by whether its function is strict and whether parentheses enclose it. */
 function parameterBinding(sourceCode: SourceCode, id: ESTree.BindingIdentifier, isStrict: boolean) {
 	if (isStrict) return 'strictParameter';
+
 	const next = sourceCode.getTokenAfter(id);
 	return next?.value === '=>' ? 'bareArrowParameter' : 'parameter';
 }
@@ -517,7 +529,6 @@ function isNarrowingOperator(operator: ESTree.BinaryOperator) {
  */
 function destructuring(sourceCode: SourceCode, rewrites: readonly Rewrite[]) {
 	const fixes: Fix[] = [];
-
 	for (const {
 		candidate: { variable, id, binding, reads, names, projection },
 		pattern,
@@ -525,6 +536,7 @@ function destructuring(sourceCode: SourceCode, rewrites: readonly Rewrite[]) {
 	} of rewrites) {
 		const scopes = [variable.scope];
 		for (const { scope } of reads) if (!scopes.includes(scope)) scopes.push(scope);
+
 		const isSafe = names.every(name => {
 			const local = localOf(name);
 			return typeof local === 'string'
@@ -581,11 +593,13 @@ function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, project
 	const { variable, names } = candidate;
 	const { pattern, variables } = projection;
 	const { scope } = variable;
+
 	if (!canMoveProjection(sourceCode, projection)) return null;
 	// Keep semicolonless directives separate and avoid exposing a new directive.
 	if (candidate.binding !== 'declarator') {
 		const previous = sourceCode.getTokenBefore(projection.declaration);
 		if (previous?.type === 'String') return null;
+
 		const next = sourceCode.getTokenAfter(projection.declaration);
 		if (next?.type === 'String') return null;
 	}
@@ -600,6 +614,7 @@ function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, project
 	) {
 		return null;
 	}
+
 	const locals = new Map<string, Variable>();
 	const additions: string[] = [];
 	for (const name of names) {
@@ -607,6 +622,7 @@ function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, project
 		if (local === null) additions.push(name);
 		else locals.set(name, local);
 	}
+
 	const replacement = extendPattern(sourceCode, pattern, additions);
 	return replacement === null
 		? null
@@ -638,11 +654,14 @@ function extendPattern(
 	additions: readonly string[],
 ) {
 	const original = sourceCode.getText(pattern);
+
 	if (additions.length === 0) return original;
 	if (pattern.type !== 'ObjectPattern') return null;
 	if (dropsComment(sourceCode, { range: pattern.range, kept: [] })) return null;
+
 	const close = sourceCode.getLastToken(pattern);
 	if (close === null) return null;
+
 	const last = sourceCode.getTokenBefore(close);
 	const separator = [',', '{'].some(value => value === last?.value) ? '' : ',';
 	return `${original.slice(0, close.range[0] - pattern.range[0]).trimEnd()}${separator} ${additions.join(', ')} }`;

@@ -26,6 +26,7 @@ export const NO_TYPE_PREDICATES = defineRule({
 			TSTypePredicate(node) {
 				const subject =
 					node.parameterName.type === 'TSThisType' ? 'this' : node.parameterName.name;
+
 				if (node.asserts) {
 					const owner = node.parent.parent;
 					const data = {

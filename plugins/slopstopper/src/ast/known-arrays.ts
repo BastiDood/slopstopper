@@ -64,8 +64,10 @@ export function arrayEvidence(sourceCode: SourceCode, expression: ESTree.Express
 			return isGlobal(sourceCode, node.callee, 'Array') ? 'fresh' : null;
 		case 'CallExpression': {
 			if (isGlobal(sourceCode, node.callee, 'Array')) return 'fresh';
+
 			const target = methodTarget(node.callee);
 			if (target === null) return null;
+
 			const { name, object } = target;
 			if (isGlobal(sourceCode, object, 'Array')) return isArrayFactory(name) ? 'fresh' : null;
 			if (returnsNewArray(name)) {
@@ -94,8 +96,10 @@ export function mayBuildArray(expression: ESTree.Expression) {
 			return true;
 		case 'CallExpression': {
 			if (isArrayName(node.callee)) return true;
+
 			const target = methodTarget(node.callee);
 			if (target === null) return false;
+
 			const { name, object } = target;
 			return isArrayName(object)
 				? isArrayFactory(name)
@@ -171,6 +175,7 @@ function isKnownArray(
 		case 'CallExpression': {
 			const name = methodName(node.callee);
 			if (name === null || !returnsNewArray(name)) return false;
+
 			const { object } = assertNotNull(methodTarget(node.callee));
 			return isKnownArray(sourceCode, visited, object);
 		}
@@ -192,11 +197,11 @@ function isKnownArrayBinding(
 ) {
 	const variable = unvisitedVariable(sourceCode, visited, identifier);
 	if (variable === null || !isNeverReassigned(variable)) return false;
-
 	for (const { typeAnnotation } of variable.identifiers) {
 		const annotation = typeAnnotation ?? null;
 		if (annotation !== null) return isArrayAnnotation(annotation.typeAnnotation);
 	}
+
 	const init = firstConstInitializer(variable);
 	return init !== null && isKnownArray(sourceCode, visited, init);
 }
@@ -234,6 +239,7 @@ function returnsNewArray(name: string) {
 export function methodTarget(callee: ESTree.Expression) {
 	const member = unwrap(callee);
 	if (member.type !== 'MemberExpression') return null;
+
 	const { property, computed, object } = member;
 	const name = propertyName(property, computed);
 	return name === null ? null : ({ name, property, object } satisfies MethodTarget);

@@ -58,6 +58,7 @@ function checkReturnType(context: Context, signature: Signature) {
 	const { sourceCode } = context;
 	const { returnType } = signature;
 	if (returnType === null || typeof returnType === 'undefined') return;
+
 	const { typeAnnotation } = returnType;
 	if (!returnsUnknown(sourceCode, written(typeAnnotation))) return;
 

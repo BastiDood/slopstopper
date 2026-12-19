@@ -45,6 +45,7 @@ export const PREFER_PREFIX_INCREMENT = defineRule({
 		return {
 			UpdateExpression(node) {
 				if (node.prefix || !isDiscarded(node)) return;
+
 				const { argument, operator } = node;
 				context.report({
 					node,
@@ -69,6 +70,7 @@ export const PREFER_PREFIX_INCREMENT = defineRule({
 				if (operator === null || left === null || numberValue(node.right) !== 1) return;
 
 				const data = { assignment: node.operator, operator };
+
 				if (dropsComment(sourceCode, { range: node.range, kept: [left.range] })) {
 					context.report({ node, messageId: 'preferUpdate', data });
 					return;
@@ -171,6 +173,7 @@ function isNumericCounter(sourceCode: SourceCode, identifier: ESTree.IdentifierR
 /** Whether a reference is no write besides the initialization, or a write that keeps a number a number. */
 function isNumericWrite(reference: Reference) {
 	if (reference.init || !reference.isWrite()) return true;
+
 	const { parent } = reference.identifier;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only updates and compound assignments keep a number a number, so `default` covers the rest.
 	switch (parent.type) {

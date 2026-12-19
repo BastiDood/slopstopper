@@ -84,7 +84,6 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 	const importResolvers: ImportResolver[] = [];
 	let hasImportParsers = false;
 	const restrictions = new RestrictionLists();
-
 	for (const {
 		configs: entryConfigs,
 		extraFileExtensions: entryExtensions,
@@ -102,6 +101,7 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 		if (typeof entryImportParsers !== 'undefined') {
 			for (const parser in entryImportParsers) {
 				if (!Object.hasOwn(entryImportParsers, parser)) continue;
+
 				const extensions = importParsers[parser] ?? [];
 				appendAll(extensions, entryImportParsers[parser]);
 				importParsers[parser] = extensions;
@@ -140,6 +140,7 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 	// the plugin's default.
 	const importSettings: NonNullable<Linter.Config['settings']> = {};
 	let hasImportSettings = hasImportParsers;
+
 	if (hasImportParsers) importSettings['import-x/parsers'] = importParsers;
 	if (importExtensions.length > 0) {
 		importSettings['import-x/extensions'] = importExtensions;
@@ -181,10 +182,13 @@ function restrictionRules(lists: RestrictionLists) {
 	const rules: Linter.RulesRecord = {};
 	const imports = lists.importsRule();
 	if (imports !== null) rules['no-restricted-imports'] = imports;
+
 	const globals = lists.globalsRule();
 	if (globals !== null) rules['no-restricted-globals'] = globals;
+
 	const properties = lists.propertiesRule();
 	if (properties !== null) rules['no-restricted-properties'] = properties;
+
 	const syntax = lists.syntaxRule();
 	if (syntax !== null) rules['no-restricted-syntax'] = syntax;
 	return rules;

@@ -98,6 +98,7 @@ export function transparentArgument(
 /** Whether a reference names a same-file interface, declared once, that extends nothing and is an empty object type. */
 function isEmptyInterface(sourceCode: SourceCode, { typeName }: ESTree.TSTypeReference) {
 	if (typeName.type !== 'Identifier') return false;
+
 	const declaration = typeDeclaration(sourceCode, typeName);
 	return (
 		declaration?.type === 'TSInterfaceDeclaration' &&

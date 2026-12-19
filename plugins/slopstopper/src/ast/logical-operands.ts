@@ -19,6 +19,7 @@ export function splitLeading(sourceCode: SourceCode, chain: ESTree.LogicalExpres
 	const leading = leadingOperand(chain, chain.operator);
 	const operator = sourceCode.getTokenAfter(leading);
 	if (leading.range[0] !== chain.range[0] || operator?.value !== chain.operator) return null;
+
 	const [, start] = operator.range;
 	return { leading, start, text: sourceCode.text.slice(start, chain.range[1]).trim() };
 }

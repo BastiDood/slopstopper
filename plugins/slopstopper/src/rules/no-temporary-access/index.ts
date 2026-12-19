@@ -56,6 +56,7 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 			MemberExpression(node) {
 				const call = unwrapTypes(node.object);
 				if (!isTemporary(call)) return;
+
 				const wrapper = outermostWrapper(node);
 				if (isCallee(wrapper) || isReceiver(wrapper)) return;
 

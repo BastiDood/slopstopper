@@ -105,6 +105,7 @@ function checkEmptyLiteral(context: Context, node: EmptyLiteral) {
 		case 'PropertyDefinition': {
 			const { key, computed, value } = parent;
 			if (value !== node || isAnnotated(parent)) return;
+
 			const name = keyName(key, computed) ?? context.sourceCode.getText(key);
 			context.report({
 				node,
@@ -193,6 +194,7 @@ function lacksContextualType(pattern: ESTree.Node) {
  */
 function isUncontextualFunction(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	if (node.type === 'FunctionDeclaration' || node.parent.type === 'MethodDefinition') return true;
+
 	const binding = initializedBinding(node);
 	return binding !== null && !isAnnotated(binding);
 }

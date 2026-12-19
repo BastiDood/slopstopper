@@ -51,7 +51,6 @@ export function compose(...entries: Entry[]): ComposedConfig {
 	const overrides: OxlintOverride[] = [];
 	const rules: Rules = {};
 	const restrictions = new RestrictionLists();
-
 	for (const {
 		config: {
 			plugins: entryPlugins,
@@ -97,6 +96,7 @@ export function compose(...entries: Entry[]): ComposedConfig {
 			overrides.push({ files, rules: scopedRules });
 		}
 	}
+
 	if (usesSyntax) jsPlugins.set(ESLINT_JS_PLUGIN.name, ESLINT_JS_PLUGIN);
 
 	return {
@@ -116,10 +116,13 @@ export function compose(...entries: Entry[]): ComposedConfig {
 function writeRestrictionRules(rules: Rules, lists: RestrictionLists) {
 	const imports = lists.importsRule();
 	if (imports !== null) rules['no-restricted-imports'] = imports;
+
 	const globals = lists.globalsRule();
 	if (globals !== null) rules['no-restricted-globals'] = globals;
+
 	const properties = lists.propertiesRule();
 	if (properties !== null) rules['no-restricted-properties'] = properties;
+
 	const syntax = lists.syntaxRule();
 	if (syntax !== null) rules['eslint-js/no-restricted-syntax'] = syntax;
 	return syntax !== null;

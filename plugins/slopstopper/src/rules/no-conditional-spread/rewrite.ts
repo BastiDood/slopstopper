@@ -81,6 +81,7 @@ export function spreadSuggestions(
 ) {
 	const receiver = receiverOf(services, spread.parent);
 	if (receiver === null) return null;
+
 	const { literal, members } = receiver;
 	const index = members.indexOf(spread);
 	const before = members.slice(0, index);
@@ -90,10 +91,13 @@ export function spreadSuggestions(
 	const sole = members.length === 1;
 	const trailingKeys = literal.type === 'ObjectExpression' && after.length > 0;
 	if (sole || trailingKeys) return null;
+
 	const inserted = valueInsertions(sourceCode, receiver, value);
 	if (inserted === null) return null;
+
 	const trailing = memberInsertions(sourceCode, receiver, after);
 	if (trailing === null) return null;
+
 	const fix = insertionFix(sourceCode, receiver, {
 		base: literalText(sourceCode, receiver, before),
 		condition,
@@ -118,6 +122,7 @@ function receiverOf(services: TypeServices | null, node: ESTree.Node) {
 	const target = literalMembers(node);
 	const declaration = declarationOf(node);
 	if (target === null || declaration === null) return null;
+
 	const { name, annotation, statement } = declaration;
 	return annotation === null ||
 		isReadonlyType(annotation) ||
@@ -145,6 +150,7 @@ function declarationOf(node: ESTree.Node) {
 	) {
 		return null;
 	}
+
 	const { parent: declaration } = parent;
 	if (
 		declaration.type !== 'VariableDeclaration' ||
@@ -153,9 +159,11 @@ function declarationOf(node: ESTree.Node) {
 	) {
 		return null;
 	}
+
 	const { parent: owner } = declaration;
 	const statement = owner.type === 'ExportNamedDeclaration' ? owner : declaration;
 	if (!holdsStatements(statement.parent)) return null;
+
 	const { name, typeAnnotation } = parent.id;
 	return {
 		name,
@@ -234,8 +242,10 @@ function setsPrototype(member: ESTree.Node) {
  */
 function declaredTypeOf(services: TypeServices | null, annotation: ESTree.TSType) {
 	if (services === null) return null;
+
 	const type = typeAtLocation(services, annotation);
 	if (type === null) return null;
+
 	const { checker } = services;
 	return { checker, type: checker.getNonNullableType(type) } satisfies DeclaredType;
 }
@@ -309,8 +319,10 @@ function objectInsertions(
 	const statements: Copied[] = [];
 	for (const member of members) {
 		if (member.type !== 'Property' || isAccessor(member) || member.method) return null;
+
 		const { key, value, computed } = member;
 		if (!assignsQuietly(value)) return null;
+
 		const written = propertyName(key, computed);
 		// A literal's static `__proto__` key sets the literal's prototype or defines an own property. The assignment would
 		// set the receiver's prototype instead. CORE `no-proto` reports that.
@@ -321,6 +333,7 @@ function objectInsertions(
 		) {
 			return null;
 		}
+
 		const target =
 			written !== null && takesDot(key, computed, written)
 				? `${name}.${written}`
@@ -382,6 +395,7 @@ function arrayInsertions(
 ) {
 	if (elements.some(element => element.type === 'SpreadElement')) return null;
 	if (declared !== null && !acceptsPush(declared)) return null;
+
 	const texts = elements.map(element => movedText(sourceCode, element)).join(', ');
 	return [
 		{
@@ -413,8 +427,10 @@ function insertionFix(
 	{ base, condition, inserted, trailing }: Rewrite,
 ) {
 	if (inserted.length === 0) return null;
+
 	const ranges = [base, condition, ...inserted, ...trailing].flatMap(({ kept }) => kept);
 	if (dropsComment(sourceCode, { range: literal.range, kept: ranges })) return null;
+
 	const statements = inserted.map(({ text }) => text);
 	const indent = indentation(sourceCode, statement);
 	// One single-line statement stands alone. Several statements, or one that spans lines, go into a block. CORE `curly`

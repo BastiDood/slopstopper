@@ -142,6 +142,7 @@ export const STEPDOWN_ORDER = defineRule({
 		return {
 			FunctionDeclaration(node) {
 				if (node.id === null || node.body === null) return;
+
 				const list = holdingList(node);
 				if (checkedLists.has(list)) return;
 				checkedLists.add(list);
@@ -210,12 +211,12 @@ function checkStatements(
 ) {
 	const { sourceCode } = context;
 	const { groups, orphans } = groupOverloads(statements, statementElement);
-
 	const vertices: Vertex[] = [];
 	const helpers: { vertex: Vertex; key: string; implementation: ESTree.BindingIdentifier }[] = [];
 	const loose: ESTree.Node[] = [];
 	for (const [position, { first, last, label, unit }] of groups.entries()) {
 		const extent = { first, last };
+
 		if (unit === null) {
 			vertices.push(createVertex({ label, node: first, owner: first, position, extent }));
 			loose.push(first);
@@ -316,6 +317,7 @@ function thisMemberUse(node: ESTree.ThisExpression) {
 
 	const name = keyName(parent.property, parent.computed);
 	if (name === null) return null;
+
 	const member = thisOwner(node);
 	if (member?.parent.type !== 'ClassBody') return null;
 
@@ -384,7 +386,6 @@ function checkClass(context: Context, body: ESTree.ClassBody, thisUses: readonly
 	/** Getters and setters of one property that sit next to each other, which must stay together. */
 	const accessorPairs: { upper: Vertex; lower: Vertex }[] = [];
 	const loose: ESTree.Node[] = [];
-
 	for (const [position, { first, last, label, unit }] of groups.entries()) {
 		const owner = unit?.implementation ?? first;
 		const vertex = createVertex({
@@ -420,6 +421,7 @@ function checkClass(context: Context, body: ESTree.ClassBody, thisUses: readonly
 
 	const classVertices = { members, instanceHelpers, staticHelpers };
 	for (const use of thisUses) link(classVertices, use);
+
 	for (const use of classNameUses(sourceCode, body)) link(classVertices, use);
 	assignComponents(vertices);
 
@@ -436,6 +438,7 @@ function checkClass(context: Context, body: ESTree.ClassBody, thisUses: readonly
 		// A member without a semicolon could absorb the start of a different member moved below it.
 		return loose.some(member => {
 			if (member.type === 'StaticBlock' || member.range[0] >= end) return false;
+
 			const last = sourceCode.getLastToken(member);
 			const next = sourceCode.getTokenAfter(member);
 			return last?.value !== ';' && next !== null && start <= next.range[0];
@@ -568,6 +571,7 @@ function classNameUses(sourceCode: SourceCode, body: ESTree.ClassBody) {
 					? keyName(parent.property, parent.computed)
 					: null;
 			if (name === null) continue;
+
 			const member = directMember(identifier, body);
 			if (member !== null) {
 				uses.push({ member, name, static: true, position: identifier.range[0] });
@@ -640,7 +644,6 @@ function report(
 	reorder: (order: readonly Vertex[]) => Replacement | null,
 ) {
 	const violations: { helper: Vertex; user: Vertex }[] = [];
-
 	for (const helper of vertices) {
 		let nearest: Vertex | null = null;
 		for (const user of helper.users) {
@@ -652,12 +655,14 @@ function report(
 				nearest = user;
 			}
 		}
+
 		if (nearest !== null) violations.push({ helper, user: nearest });
 	}
 
 	if (violations.length === 0) return;
 
 	const replacement = reorder(stepdownOrder(vertices));
+
 	for (const { helper, user } of violations) {
 		context.report({
 			node: helper.node,
@@ -818,11 +823,12 @@ function rewrite(sourceCode: SourceCode, reordering: Reordering) {
 	let text = '';
 	let start: number | null = null;
 	let end = 0;
-
 	for (const [index, slot] of vertices.entries()) {
 		const unit = assertDefined(order[index]);
 		if (unit === slot) continue;
+
 		const [slotStart, slotEnd] = assertDefined(ranges.get(slot));
+
 		if (start === null) start = slotStart;
 		else text += source.slice(end, slotStart);
 		text += source.slice(...assertDefined(ranges.get(unit)));
@@ -841,6 +847,7 @@ function movedRanges(sourceCode: SourceCode, { vertices, order }: Reordering) {
 	const ranges = new Map<Vertex, Range>();
 	for (const [index, slot] of vertices.entries()) {
 		if (order[index] === slot) continue;
+
 		const range = extentRange(sourceCode, slot.extent);
 		if (range === null) return null;
 		ranges.set(slot, range);

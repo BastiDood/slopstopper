@@ -52,8 +52,10 @@ export const NO_NEGATED_GROUP = defineRule({
 			UnaryExpression(node) {
 				const { operator, argument } = node;
 				if (operator !== '!' || isSwappableTest(node)) return;
+
 				const group = deMorganChain(negation.isCaseComparand, argument);
 				if (group === null) return;
+
 				// Flipping every relational comparison leaves the fewest `!(condition)`, and needs no type information.
 				const flippedWrappers = distributedWrappers(suggested, group);
 				if (flippedWrappers > 1) return;

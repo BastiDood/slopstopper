@@ -99,11 +99,13 @@ export const NO_PRIVATE_MODIFIER = defineRule({
 			},
 			BinaryExpression(node) {
 				if (stack.length === 0 || node.operator !== 'in') return;
+
 				const name = propertyName(node.left, true);
 				if (name !== null) bail(stack, name);
 			},
 			TSIndexedAccessType({ indexType }) {
 				if (stack.length === 0 || indexType.type !== 'TSLiteralType') return;
+
 				const name = propertyName(indexType.literal, true);
 				if (name !== null) bail(stack, name);
 			},
@@ -119,10 +121,10 @@ function enter({ sourceCode, filename }: Context, stack: ClassState[], node: EST
 	const { body } = node;
 	const groups = new Map<string, Group>();
 	const unnamed: Member[] = [];
-
 	for (const element of body.body) {
 		const member = keyedMember(element);
 		if (member === null) continue;
+
 		const { key } = member;
 
 		// A nested class member with the same name would shadow `#name` for references inside the nested class.
@@ -155,6 +157,7 @@ function enter({ sourceCode, filename }: Context, stack: ClassState[], node: EST
 	}
 
 	const bindings = new Set<ESTree.Node>();
+
 	if (groups.size > 0) collectBindings(sourceCode, node, bindings);
 
 	stack.push({ body, groups, unnamed, bindings });
@@ -174,6 +177,7 @@ function exit(context: Context, stack: ClassState[]) {
 
 	for (const [name, group] of groups) {
 		const edits = group.fixable ? completeEdits(sourceCode, name, group) : null;
+
 		for (const member of group.members) {
 			if (!isPrivate(member)) continue;
 			context.report({
@@ -193,6 +197,7 @@ function exit(context: Context, stack: ClassState[]) {
 function disableParameterProperties(groups: Map<string, Group>, { params }: ESTree.Function) {
 	for (const parameter of params) {
 		if (parameter.type !== 'TSParameterProperty') continue;
+
 		const binding =
 			parameter.parameter.type === 'AssignmentPattern'
 				? parameter.parameter.left
@@ -207,7 +212,6 @@ function disableParameterProperties(groups: Map<string, Group>, { params }: ESTr
 function groupOf(groups: Map<string, Group>, name: string) {
 	let group = groups.get(name);
 	if (typeof group === 'object') return group;
-
 	group = {
 		members: [],
 		fixable: true,
@@ -235,7 +239,6 @@ function isConvertible(members: readonly Member[]) {
 	let getters = 0;
 	let setters = 0;
 	let isStatic = false;
-
 	for (const member of members) {
 		if (!isPrivate(member)) return false;
 		if (fields + methods + getters + setters === 0) isStatic = member.static;
@@ -315,6 +318,7 @@ function declarationEdit(sourceCode: SourceCode, member: Member, name: string) {
 		token = sourceCode.getTokenAfter(token)
 	) {
 		if (token.value !== 'private') continue;
+
 		const next = sourceCode.getTokenAfter(token, { includeComments: true });
 		if (next === null) throw new AssertionError('the key follows the `private` keyword');
 		return {
@@ -424,7 +428,6 @@ function checkPattern(sourceCode: SourceCode, stack: readonly ClassState[], node
 
 	const { key } = node;
 	const name = propertyName(key, node.computed);
-
 	if (name === null) {
 		const value = destructuredValue(pattern);
 		if (node.computed && value !== null) bailAll(stack, value);
@@ -432,6 +435,7 @@ function checkPattern(sourceCode: SourceCode, stack: readonly ClassState[], node
 	}
 
 	if (!hasGroup(stack, name)) return;
+
 	const declaration = splittableDeclaration(pattern, node);
 	if (declaration === null) {
 		bail(stack, name);
@@ -526,6 +530,7 @@ function bailAll(stack: Iterable<ClassState>, object: ESTree.Node) {
 				? owner?.body === state.body
 				: object.type === 'Identifier' && state.bindings.has(object);
 		if (!isOwn) continue;
+
 		for (const group of state.groups.values()) group.fixable = false;
 	}
 }

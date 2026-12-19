@@ -90,6 +90,7 @@ export function firstConstInitializer({ defs }: Variable) {
 /** The initializer of a `const` declarator that binds an identifier, as written, or `null` for any other definition. */
 export function constInitializer({ node }: Definition) {
 	if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier') return null;
+
 	const { init, parent } = node;
 	return parent.type === 'VariableDeclaration' && parent.kind === 'const' ? init : null;
 }
@@ -108,8 +109,10 @@ export function constReads(sourceCode: SourceCode, declarator: ESTree.VariableDe
 	) {
 		return null;
 	}
+
 	const variable = onlyElement(sourceCode.getDeclaredVariables(declarator));
 	if (variable === null) return null;
+
 	const reads = readsOf(variable);
 	return reads.length === 0
 		? null

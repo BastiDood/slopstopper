@@ -51,6 +51,7 @@ export function tableUse(
 ): TableUse | null {
 	const wrapper = outermostUse(node);
 	if (isTypeQueryName(wrapper)) return { kind: 'type' };
+
 	switch (kind) {
 		case 'array':
 			return arrayUse(wrapper);
@@ -67,6 +68,7 @@ export function tableUse(
 function arrayUse(wrapper: ESTree.Node): TableUse | null {
 	const member = staticMember(wrapper);
 	if (member === null) return null;
+
 	const { name, call } = member;
 	if (call === null) return name === 'length' ? { kind: 'size' } : null;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only two array methods look an entry up, so `default` covers every other name.
@@ -84,6 +86,7 @@ function arrayUse(wrapper: ESTree.Node): TableUse | null {
 function setUse(wrapper: ESTree.Node): TableUse | null {
 	const member = staticMember(wrapper);
 	if (member === null) return null;
+
 	const { name, call } = member;
 	if (call === null) return name === 'size' ? { kind: 'size' } : null;
 	return name === 'has' ? { kind: 'membership' } : null;
@@ -93,6 +96,7 @@ function setUse(wrapper: ESTree.Node): TableUse | null {
 function mapUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | null {
 	const member = staticMember(wrapper);
 	if (member === null) return null;
+
 	const { name, call } = member;
 	if (call === null) return name === 'size' ? { kind: 'size' } : null;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only two `Map` methods look an entry up, so `default` covers every other name.
@@ -144,6 +148,7 @@ export function writesTable(kind: TableKind, node: ESTree.Node) {
 	const { parent } = wrapper;
 	if (parent?.type !== 'MemberExpression' || parent.object !== wrapper) return false;
 	if (isWritten(parent)) return true;
+
 	const name = propertyName(parent.property, parent.computed);
 	return name !== null && isCallee(outermostWrapper(parent)) && changesInPlace(kind, name);
 }
@@ -200,6 +205,7 @@ function staticMember(wrapper: ESTree.Node) {
 	if (parent?.type !== 'MemberExpression' || parent.object !== wrapper || isWritten(parent)) {
 		return null;
 	}
+
 	const name = propertyName(parent.property, parent.computed);
 	return name === null ? null : { node: parent, name, call: methodCall(parent) };
 }
@@ -209,6 +215,7 @@ function methodCall(member: ESTree.MemberExpression) {
 	const wrapper = outermostWrapper(member);
 	const { parent } = wrapper;
 	if (parent.type !== 'CallExpression' || parent.callee !== wrapper) return null;
+
 	const argument = onlyElement(parent.arguments);
 	return argument === null || argument.type === 'SpreadElement' ? null : parent;
 }
@@ -221,6 +228,7 @@ function indexOfUse(call: ESTree.CallExpression): TableUse {
 	const wrapper = outermostWrapper(call);
 	const { parent } = wrapper;
 	if (parent.type !== 'BinaryExpression') return { kind: 'value' };
+
 	const onLeft = parent.left === wrapper;
 	const bound = boundValue(onLeft ? parent.right : parent.left);
 	const operator = onLeft ? parent.operator : mirrored(parent.operator);
@@ -283,6 +291,7 @@ function resultUse(sourceCode: SourceCode, lookup: ESTree.Expression): TableUse 
 
 	const { parent } = wrapper;
 	if (parent.type !== 'VariableDeclarator' || parent.init !== wrapper) return { kind: 'value' };
+
 	const binding = constReads(sourceCode, parent);
 	if (binding === null || binding.exported) return { kind: 'value' };
 
@@ -331,6 +340,7 @@ function isTested(sourceCode: SourceCode, wrapper: ESTree.Node) {
 function isComparedWithString(typeofExpression: ESTree.UnaryExpression) {
 	const { parent } = typeofExpression;
 	if (parent.type !== 'BinaryExpression' || !isEquality(parent.operator)) return false;
+
 	const other = parent.left === typeofExpression ? parent.right : parent.left;
 	return other.type === 'Literal' && typeof other.value === 'string';
 }
@@ -369,6 +379,7 @@ function isHasOwnCall(
 	table: ESTree.Node,
 ) {
 	if (args.length !== 2 || args[0] !== table) return false;
+
 	const target = methodTarget(callee);
 	return target?.name === 'hasOwn' && isGlobal(sourceCode, target.object, 'Object');
 }

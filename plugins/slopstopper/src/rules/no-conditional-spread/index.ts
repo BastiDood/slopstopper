@@ -132,6 +132,7 @@ export const NO_CONDITIONAL_SPREAD = defineRule({
 			SpreadElement(node) {
 				const placement = placementOf(node);
 				if (placement === null) return;
+
 				const omission = omissionOf(file, node);
 				if (omission === null) return;
 				context.report({
@@ -209,11 +210,13 @@ function syntacticOmission(
 ) {
 	const { sourceCode, negation } = file;
 	const written = argument === spread.argument;
+
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only conditionals and logical expressions choose a temporary literal, so `default` covers the rest.
 	switch (argument.type) {
 		case 'ConditionalExpression': {
 			const split = placeholderBranchOf(file, argument);
 			if (split === null) return null;
+
 			const {
 				branch,
 				placeholder: { value: placeholder, fresh },
@@ -221,9 +224,11 @@ function syntacticOmission(
 			} = split;
 			// `no-non-boolean-logical` reports an `&&` or `||` branch. Its spread is reported once that branch is fixed.
 			if (isAndOr(unwrap(value))) return null;
+
 			const allocates =
 				(fresh && isEmptyLiteral(placeholder)) || isCollectionLiteral(unwrap(value));
 			if (!allocates) return null;
+
 			const condition = branchCondition(sourceCode, negation, argument, value);
 			// A placeholder that comes through a `const` or an assertion gets no suggestion. The rewrite would drop the assertion
 			// or leave the `const` unread.
@@ -233,6 +238,7 @@ function syntacticOmission(
 			const { operator, left, right } = argument;
 			// `no-non-boolean-logical` reports an `&&` or `||` with a literal operand.
 			if (operator !== '??') return null;
+
 			// `unicorn/no-useless-fallback-in-spread` autofixes `{ ...(x ?? {}) }` into `{ ...x }`, which allocates nothing.
 			const leftToUnicorn =
 				written && isEmptyObject(right) && spread.parent.type === 'ObjectExpression';
@@ -283,6 +289,7 @@ function placeholderBranchOf(
 			value: alternate,
 		} satisfies PlaceholderBranch;
 	}
+
 	const no = valueOf(file, alternate);
 	return isPlaceholder(sourceCode, no.value)
 		? ({
@@ -335,10 +342,13 @@ function valueOf(file: FileContext, node: ESTree.Expression) {
  */
 function followedConst({ sourceCode, followsConsts }: FileContext, bare: ESTree.Expression) {
 	if (!followsConsts || bare.type !== 'Identifier') return null;
+
 	const variable = resolvedVariable(sourceCode, bare);
 	if (variable === null || isExportedVariable(variable)) return null;
+
 	const read = onlyElement(readsOf(variable));
 	if (read === null) return null;
+
 	const init = firstConstInitializer(variable);
 	return init === null
 		? null

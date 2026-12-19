@@ -68,9 +68,11 @@ function quantifierOf(call: ESTree.CallExpression) {
 
 	const { property } = callee;
 	if (property.type === 'PrivateIdentifier') return null;
+
 	const dual = dualOf(property.name);
 	const argument = onlyElement(args);
 	if (dual === null || argument === null || hasOptionalLink(call)) return null;
+
 	const predicate = predicateOf(argument);
 	if (predicate === null) return null;
 
@@ -164,7 +166,6 @@ function reportQuantifier(
 	const outer = parent.type === 'UnaryExpression' && parent.operator === '!' ? parent : null;
 	const target = outer ?? call;
 	const data = { quantifier: property.name, dual };
-
 	if (dropsComment(sourceCode, { range: target.range, kept: [call.range] })) {
 		context.report({ node: target, messageId: 'negatedQuantifierCallback', data });
 		return;

@@ -97,7 +97,6 @@ function isTagged(node: ESTree.TemplateLiteral) {
 function isInPrologue(statement: ESTree.ExpressionStatement) {
 	const body = prologueBody(statement.parent);
 	if (body === null) return false;
-
 	for (const sibling of body) {
 		if (sibling === statement) return true;
 		if (!isDirective(sibling)) return false;

@@ -19,6 +19,7 @@ export function earlyProjection(
 ) {
 	const node = identifier.parent;
 	if (node.type !== 'VariableDeclarator' || node.init !== identifier) return null;
+
 	const { id, parent } = node;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only object and array patterns project the initializer.
 	switch (id.type) {
@@ -38,6 +39,7 @@ export function earlyProjection(
 	) {
 		return null;
 	}
+
 	const variables = sourceCode.getDeclaredVariables(node);
 	return variables.length > 0
 		? ({ declaration: parent, pattern: id, variables } satisfies Projection)
@@ -51,10 +53,12 @@ export function hasConsecutivePatterns(
 ) {
 	const { parent } = declaration;
 	if (pattern.type !== 'ObjectPattern' || parent.type !== 'BlockStatement') return false;
+
 	const start = parent.body.indexOf(declaration) + 1;
 	return references.every(({ identifier }, index) => {
 		const statement = parent.body[start + index];
 		if (statement?.type !== 'VariableDeclaration' || statement.kind !== 'const') return false;
+
 		const [next] = statement.declarations;
 		return (
 			statement.declarations.length === 1 &&
@@ -70,8 +74,10 @@ export function isProjectedOutput({ identifier, from }: Reference, { variables }
 	if (property.type !== 'Property' || !property.shorthand || property.value !== identifier) {
 		return false;
 	}
+
 	const record = property.parent;
 	if (record.type !== 'ObjectExpression') return false;
+
 	const call = record.parent;
 	if (
 		call.type !== 'CallExpression' ||
@@ -81,6 +87,7 @@ export function isProjectedOutput({ identifier, from }: Reference, { variables }
 	) {
 		return false;
 	}
+
 	const { callee } = call;
 	return (
 		callee.type === 'MemberExpression' &&
@@ -91,6 +98,7 @@ export function isProjectedOutput({ identifier, from }: Reference, { variables }
 		callee.property.name === 'push' &&
 		record.properties.some(entry => {
 			if (entry.type !== 'Property' || entry.value.type !== 'Identifier') return false;
+
 			const local = findVariable(from, entry.value.name);
 			return local !== null && variables.includes(local);
 		})
@@ -137,6 +145,7 @@ export function projectedLocal({ pattern, variables }: Projection, name: string)
 		) {
 			continue;
 		}
+
 		const { name: local } = property.value;
 		return variables.find(variable => variable.name === local) ?? null;
 	}

@@ -61,6 +61,7 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 	const { range: lastRange } = assertDefined(
 		ending.kind === 'guard' ? statements.at(-1) : statements[lastIndex],
 	);
+
 	if (isElseIf && lastIndex !== firstIndex) return null;
 	if (decision.hasIndependentBranches) {
 		for (let index = firstIndex; index <= lastIndex; ++index) {
@@ -148,6 +149,7 @@ function isMultilineText({ type, loc }: Token | Comment) {
 function clause({ caseIndent }: Layout, { labels, body, isLast }: Clause) {
 	let text = '';
 	for (const label of labels) text += `\n${caseIndent}${label}`;
+
 	if (body.isScoped) text += ' {';
 	if (body.text !== '') text += `\n${caseIndent}\t${body.text}`;
 	if (!isLast && !body.exits) text += `\n${caseIndent}\tbreak;`;

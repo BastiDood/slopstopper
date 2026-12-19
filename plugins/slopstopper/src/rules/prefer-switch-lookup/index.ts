@@ -149,6 +149,7 @@ function parseLimits([option]: Readonly<Options>) {
 	if (typeof option !== 'object' || option === null || Array.isArray(option)) {
 		return DEFAULT_LIMITS;
 	}
+
 	const { membership, values, dispatch } = option;
 	return {
 		membership: typeof membership === 'number' ? membership : DEFAULT_LIMITS.membership,
@@ -165,6 +166,7 @@ function checkChain(
 	node: ESTree.LogicalExpression,
 ) {
 	if (node.operator !== '||') return;
+
 	const { parent } = node;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several hundred node types matter, so `default` covers the rest.
 	switch (parent.type) {
@@ -204,17 +206,21 @@ function checkChain(
 function checkBinding(context: Context, settings: Settings, declarator: ESTree.VariableDeclarator) {
 	const { init } = declarator;
 	if (init === null) return;
+
 	const { sourceCode } = context;
 	const shape = tableShapeOf(sourceCode, init);
 	if (shape === null && !mayBuildArray(init)) return;
+
 	const bound = constReads(sourceCode, declarator);
 	if (bound === null) return;
 	if (bound.exported) {
 		if (shape !== null) checkExportedTable(context, settings, shape, bound.reads);
 		return;
 	}
+
 	const uses = usesOf(sourceCode, shape?.kind ?? 'array', bound.reads);
 	if (uses === null) return;
+
 	const binding = { ...bound, init } satisfies Binding;
 	const lookup = shape === null ? null : lookupOf(sourceCode, settings, shape, uses);
 	if (lookup === null) {
@@ -247,6 +253,7 @@ function checkExportedTable(
 			tableReads.push({ identifier, use });
 		}
 	}
+
 	const lookup = lookupOf(
 		sourceCode,
 		settings,
@@ -254,6 +261,7 @@ function checkExportedTable(
 		tableReads.map(({ use }) => use),
 	);
 	if (lookup?.action !== 'switch') return;
+
 	const { operation } = lookup;
 	for (const { identifier, use } of tableReads) {
 		if (replacesUse(operation, use)) {
@@ -303,11 +311,14 @@ function checkInline(
 ) {
 	const kind = tableKindOf(node);
 	if (kind === null) return;
+
 	const { sourceCode } = context;
 	const use = tableUse(sourceCode, kind, node);
 	if (use === null) return;
+
 	const shape = tableShapeOf(sourceCode, node);
 	if (shape === null) return;
+
 	const lookup = lookupOf(sourceCode, settings, shape, [use]);
 	if (lookup === null) return;
 	switch (lookup.action) {
@@ -380,6 +391,7 @@ function operationOf(uses: readonly TableUse[]) {
 				break;
 		}
 	}
+
 	if (calls) return values ? null : 'dispatch';
 	if (values || guards) return 'values';
 	return membership ? 'membership' : null;
@@ -442,8 +454,10 @@ function switchMessage(operation: Operation) {
 function checkSearchedArray(context: Context, binding: Binding, uses: readonly TableUse[]) {
 	const members = includesMembers(uses);
 	if (members === null) return;
+
 	const only = onlyElement(binding.reads);
 	if (only !== null && runsOnce(only, binding.variable.scope)) return;
+
 	const evidence = arrayEvidence(context.sourceCode, binding.init);
 	if (evidence !== null) reportSet(context, binding, members, evidence);
 }
@@ -478,6 +492,7 @@ function reportSet(
 		context.report(descriptor);
 		return;
 	}
+
 	switch (evidence) {
 		case 'fresh':
 			context.report({

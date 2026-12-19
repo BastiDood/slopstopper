@@ -116,8 +116,10 @@ function usesValue(services: TypeServices | null, node: ESTree.Expression): bool
 function isPredicateReturn(services: TypeServices | null, value: ESTree.Expression) {
 	const callback = returnedCallback(outermostWrapper(value));
 	if (callback === null) return false;
+
 	const { parent } = callback;
 	if (parent.type !== 'CallExpression' || parent.arguments[0] !== callback) return false;
+
 	const target = methodTarget(parent.callee);
 	return target === null || !isPredicateMethod(target.name)
 		? false
@@ -151,6 +153,7 @@ function isNonBoolean(
 	operand: ESTree.Expression,
 ) {
 	if (services === null) return isVisiblyNonBoolean(sourceCode, unwrap(operand));
+
 	const type = typeAtLocation(services, operand);
 	const { checker } = services;
 	return type === null

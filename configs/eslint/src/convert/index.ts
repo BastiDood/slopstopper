@@ -51,8 +51,10 @@ const UNICORN_LITERAL_ESCAPES = [
 export function writeEslintRules(target: Linter.RulesRecord, rules: OxlintRules) {
 	for (const name in rules) {
 		if (!Object.hasOwn(rules, name)) continue;
+
 		const rule = rules[name];
 		if (typeof rule === 'undefined') continue;
+
 		const eslintName = toEslintRuleName(name);
 		if (!isSupportedInEslint(eslintName)) continue;
 		for (const replacement of renamedInEslint(eslintName)) {
@@ -66,6 +68,7 @@ export function toEslintRuleName(name: string) {
 	if (separator === -1) return name;
 
 	const rule = name.slice(separator + 1);
+
 	switch (name.slice(0, separator)) {
 		case 'eslint-js':
 			return rule;
@@ -102,6 +105,7 @@ function indexByNamespace(...ruleSets: Record<string, 'off'>[]) {
 	for (const ruleSet of ruleSets) {
 		for (const name in ruleSet) {
 			if (!Object.hasOwn(ruleSet, name) || !isSupportedInEslint(name)) continue;
+
 			const namespace = namespaceOf(name);
 			let names = byNamespace.get(namespace);
 			if (typeof names === 'undefined') {
@@ -165,8 +169,10 @@ export function writeExtensionRules(
 	if (typeof extensions === 'undefined') return;
 	for (const name in extensions) {
 		if (!Object.hasOwn(extensions, name)) continue;
+
 		const entry = target[name];
 		if (typeof entry === 'undefined') continue;
+
 		const extension = `@typescript-eslint/${name}`;
 		const deprecated = extensions[name]?.meta?.deprecated;
 		if (typeof deprecated !== 'undefined' && deprecated !== false) {

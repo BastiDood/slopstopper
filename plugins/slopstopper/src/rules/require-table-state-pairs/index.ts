@@ -35,12 +35,12 @@ export const REQUIRE_TABLE_STATE_PAIRS = defineRule({
 			CallExpression(node) {
 				const options = tableOptionsObject(node);
 				if (options === null) return;
+
 				const keys = staticKeys(options);
 				if (keys === null) return;
 
 				const state = nestedKeys(keys.get('state'));
 				if (state === null) return;
-
 				for (const [slice, property] of state) {
 					const handler = handlerName(slice);
 					if (keys.has(handler)) continue;
@@ -77,6 +77,7 @@ function nestedKeys(property: ESTree.ObjectMethodProperty | ESTree.ObjectPropert
 	if (typeof property === 'undefined') {
 		return new Map<string, ESTree.ObjectMethodProperty | ESTree.ObjectProperty>();
 	}
+
 	const object = heldObject(property.value);
 	return object === null ? null : staticKeys(object);
 }
@@ -115,6 +116,7 @@ function staticKeys({ properties }: ESTree.ObjectExpression) {
 	const keys = new Map<string, ESTree.ObjectMethodProperty | ESTree.ObjectProperty>();
 	for (const property of properties) {
 		if (property.type === 'SpreadElement') return null;
+
 		const name = propertyName(property.key, property.computed);
 		if (name === null) return null;
 		keys.set(name, property);

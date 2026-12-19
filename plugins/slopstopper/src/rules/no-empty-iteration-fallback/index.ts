@@ -33,6 +33,7 @@ export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
 		return {
 			ArrayExpression(node) {
 				if (!isEmptyArray(node)) return;
+
 				const use = outermostWrapper(node);
 				const fallback = use.parent;
 				if (
@@ -61,6 +62,7 @@ export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
 				) {
 					result = useOf(branch);
 				}
+
 				const callback = returnedCallback(result);
 				if (
 					callback === null ||
@@ -100,6 +102,7 @@ function followConstReads(sourceCode: SourceCode, expression: ESTree.Expression)
 	while (use.parent?.type === 'VariableDeclarator' && use.parent.init === use) {
 		const binding = constReads(sourceCode, use.parent);
 		if (binding === null || binding.exported) break;
+
 		const read = onlyElement(binding.reads);
 		if (read === null || !read.isReadOnly()) break;
 		// A self-reference in another branch must not lead back to the same initializer.
@@ -118,6 +121,7 @@ function isIterationSource(expression: ESTree.Node) {
 			return parent.right === expression;
 		case 'MemberExpression': {
 			if (parent.object !== expression) return false;
+
 			const member = outermostWrapper(parent);
 			const call = member.parent;
 			return (

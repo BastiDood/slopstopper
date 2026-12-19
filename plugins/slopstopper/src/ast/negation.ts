@@ -157,12 +157,14 @@ export function readsTruthiness(node: ESTree.Expression) {
 export function negatedText(sourceCode: SourceCode, negation: Negation, test: ESTree.Expression) {
 	const group = distributableGroup(negation, test);
 	if (group !== null) return distributedText(sourceCode, negation, group);
+
 	const { text } = sourceCode;
 	const { start, end, text: replacement } = negate(sourceCode, negation.formOf, true, test);
 	const [testStart, testEnd] = test.range;
 	if (start >= testStart) {
 		return text.slice(testStart, start) + replacement + text.slice(end, testEnd);
 	}
+
 	const {
 		range: [, closingEnd],
 	} = assertNotNull(sourceCode.getTokenAfter(test));
@@ -182,6 +184,7 @@ function distributedText(
 	return distributeNegation(sourceCode, chain, operand => {
 		const group = distributableGroup(negation, operand);
 		if (group === null) return negate(sourceCode, negation.formOf, true, operand);
+
 		const [start, end] = group.range;
 		const text = distributedText(sourceCode, negation, group);
 		const grouped = openingParenthesis(sourceCode, operand) !== null;
@@ -205,7 +208,6 @@ export function distributeNegation(
 	let output = '';
 	let [cursor] = chain.range;
 	let previous: ESTree.Expression | null = null;
-
 	for (const operand of logicalOperands(chain, chain.operator)) {
 		if (previous !== null) {
 			const token = sourceCode.getFirstTokenBetween(
@@ -256,6 +258,7 @@ export function distributedWrappers(negation: Negation, chain: ESTree.LogicalExp
 function operandWrappers(negation: Negation, operand: ESTree.Expression): number {
 	const form = negation.formOf(operand);
 	if (form.kind !== 'prefix') return 0;
+
 	const chain = deMorganChain(negation.isCaseComparand, form.operand);
 	if (chain !== null) return Math.min(distributedWrappers(negation, chain), 1);
 	return bindsLooserThanNot(form.operand.type) ? 1 : 0;
@@ -293,6 +296,7 @@ export function negate(
 	const form = formOf(operand);
 	const edit = formEdit(sourceCode, truthiness, form);
 	if (form.cancelled.length === 0) return edit;
+
 	const { text } = sourceCode;
 	const [start] = operand.range;
 	let kept = '';
@@ -315,6 +319,7 @@ export function negate(
  */
 function formEdit(sourceCode: SourceCode, truthiness: boolean, form: NegatedForm) {
 	const [start, end] = form.operand.range;
+
 	switch (form.kind) {
 		case 'drop': {
 			const { argument } = form.operand;
@@ -359,6 +364,7 @@ export function openingParenthesis(sourceCode: SourceCode, node: ESTree.Node) {
 	const closing = sourceCode.getTokenAfter(node);
 	if (opening?.value !== '(' || closing?.value !== ')') return null;
 	if (!isStatementTest(node)) return opening;
+
 	const outer = sourceCode.getTokenBefore(opening);
 	const after = sourceCode.getTokenAfter(closing);
 	return outer?.value === '(' && after?.value === ')' ? opening : null;

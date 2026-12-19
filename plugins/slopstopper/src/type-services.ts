@@ -123,6 +123,7 @@ export function typeServicesOf({ parserServices: { program, esTreeNodeToTSNodeMa
 	) {
 		return null;
 	}
+
 	// The checks confirm only the two entry points. The plugin declares the rest of their API itself so that it
 	// imports neither `typescript` nor `@typescript-eslint/utils`, and trusts typescript-eslint to provide it as declared.
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Oxlint types `parserServices` as an untyped record.
@@ -193,6 +194,7 @@ export function isWritableKey(checker: TypeChecker, type: Type, key: string) {
 	if (typeof property !== 'undefined') {
 		return writableInEveryMember(checker, type, key, checker.getTypeOfSymbol(property));
 	}
+
 	const keyTypes = keyTypesOf(checker, key);
 	return checker
 		.getIndexInfosOfType(type)
@@ -214,6 +216,7 @@ function writableInEveryMember(checker: TypeChecker, type: Type, key: string, wh
 	return unionMembers(type).every(member => {
 		const own = checker.getPropertyOfType(member, key);
 		if (typeof own === 'undefined') return false;
+
 		const declarations = own.getDeclarations();
 		return (
 			declarations?.some(declaration => isReadonlyDeclaration(declaration)) !== true &&

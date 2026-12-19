@@ -50,6 +50,7 @@ export const PREFER_SWITCH = defineRule({
 			},
 			CallExpression({ callee }) {
 				if (callee.type === 'Super') return;
+
 				const target = unwrap(callee);
 				if (target.type === 'Identifier' && target.name === 'eval') hasDynamicScope = true;
 			},
@@ -76,7 +77,6 @@ function reportDecision(context: Context, decision: SwitchDecision, hasDynamicSc
 	const { head, ending, branches } = decision;
 	const discriminant = sourceCode.getText(decision.discriminant);
 	const loc = { start: head.loc.start, end: head.consequent.loc.start };
-
 	if (ending.kind === 'else' && branches.some(({ condition }) => condition !== null)) {
 		context.report({ loc, messageId: 'preferSwitchConditionalElse', data: { discriminant } });
 		return;
@@ -139,6 +139,7 @@ function isStable(sourceCode: SourceCode, discriminant: ESTree.Expression) {
 function isStableLocal(sourceCode: SourceCode, discriminant: ESTree.Expression) {
 	const target = unwrap(discriminant);
 	if (target.type !== 'Identifier') return false;
+
 	const variable = resolvedVariable(sourceCode, target);
 	return (
 		variable !== null &&

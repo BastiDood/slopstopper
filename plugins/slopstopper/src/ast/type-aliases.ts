@@ -53,6 +53,7 @@ export function fullyExpanded(sourceCode: SourceCode, resolved: ResolvedType) {
 export function expand(sourceCode: SourceCode, resolved: ResolvedType) {
 	const { type } = resolved;
 	if (type.type !== 'TSTypeReference' || type.typeName.type !== 'Identifier') return null;
+
 	const declaration = typeDeclaration(sourceCode, type.typeName);
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only type parameters and aliases expand, so `default` covers every other declaration.
 	switch (declaration?.type) {
@@ -126,6 +127,7 @@ export function within({ substitutions, expanding }: ResolvedType, type: ESTree.
  */
 export function globalTypeName(sourceCode: SourceCode, { typeName }: ESTree.TSTypeReference) {
 	if (typeName.type !== 'Identifier') return null;
+
 	const variable = resolvedVariable(sourceCode, typeName);
 	return variable === null || variable.defs.length === 0 ? typeName.name : null;
 }

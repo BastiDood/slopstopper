@@ -31,7 +31,6 @@ export type CaseComparand = (node: ESTree.Expression) => boolean;
 export function equalityRuns(isCaseComparand: CaseComparand, operands: ESTree.Expression[]) {
 	const runs: EqualityRun[] = [];
 	let run: EqualityRun | null = null;
-
 	for (const operand of operands) {
 		const side = caseSide(isCaseComparand, '===', operand);
 		if (run !== null && side?.key === run.key) {
@@ -121,6 +120,7 @@ export function referenceKey(target: ESTree.Expression): string | null {
 		case 'MemberExpression': {
 			const name = memberKey(target);
 			if (name === null) return null;
+
 			const object =
 				target.object.type === 'Super' ? 'super' : referenceKey(unwrap(target.object));
 			return object === null ? null : `${object}[${name}]`;
@@ -136,6 +136,7 @@ export function referenceKey(target: ESTree.Expression): string | null {
  */
 function memberKey({ property, computed }: ESTree.MemberExpression) {
 	if (property.type === 'PrivateIdentifier') return `#${property.name}`;
+
 	const name = propertyName(unwrap(property), computed);
 	return name === null ? null : JSON.stringify(name);
 }

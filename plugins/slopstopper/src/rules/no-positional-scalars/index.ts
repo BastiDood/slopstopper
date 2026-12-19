@@ -96,6 +96,7 @@ function check(
 ) {
 	const counts = countScalarKinds(settings, node.params);
 	if (counts === null) return;
+
 	const { thresholds } = settings;
 	const kind = SCALAR_KINDS.find(candidate => counts[candidate] >= thresholds[candidate]);
 	if (typeof kind === 'string') {
@@ -111,7 +112,6 @@ function check(
 function parseThresholds(options: Readonly<Options>) {
 	const thresholds = { ...DEFAULT_THRESHOLDS };
 	const [option] = options;
-
 	if (typeof option === 'object' && option !== null && !Array.isArray(option)) {
 		for (const kind of SCALAR_KINDS) {
 			const value = option[kind];
@@ -133,12 +133,12 @@ function countScalarKinds(
 ) {
 	const counts = { boolean: 0, string: 0, number: 0, bigint: 0, symbol: 0 };
 	let remaining = parameters.length;
-
 	for (const parameter of parameters) {
 		if (!canReachThreshold(thresholds, counts, remaining)) return null;
 		--remaining;
 		const kinds = kindsOf(services, parameter);
 		if (kinds === null) continue;
+
 		for (const kind of SCALAR_KINDS) {
 			// oxlint-disable-next-line no-bitwise -- A kind mask is a bit set, so `&` tests membership.
 			if ((kinds & kindBit(kind)) !== 0) ++counts[kind];
@@ -170,6 +170,7 @@ function kindsOf(services: TypeServices | null, parameter: ESTree.ParamPattern) 
 
 	const identifier = positionalIdentifierOf(parameter);
 	if (identifier === null) return null;
+
 	const type = typeAtLocation(services, identifier);
 	return type === null ? null : resolvedKinds(services.checker, type);
 }
@@ -187,6 +188,7 @@ function parameterKinds(parameter: ESTree.ParamPattern): number | null {
 		case 'AssignmentPattern': {
 			const { left } = parameter;
 			if (left.type !== 'Identifier') return null;
+
 			const type = left.typeAnnotation?.typeAnnotation;
 			return typeof type === 'object' ? typeKinds(type) : literalKind(parameter.right);
 		}

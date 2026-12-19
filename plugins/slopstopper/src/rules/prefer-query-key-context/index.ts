@@ -49,9 +49,9 @@ export const PREFER_QUERY_KEY_CONTEXT = defineRule({
 				const key = queryOption(node, 'queryKey');
 				const fn = queryOption(node, 'queryFn');
 				if (key === null || fn === null) return;
+
 				const queryFn = unwrap(fn.value);
 				if (!isFunction(queryFn)) return;
-
 				for (const capture of keyCaptures(
 					sourceCode,
 					queryKeyOf(sourceCode, key.value),
@@ -77,12 +77,15 @@ function queryKeyOf(sourceCode: SourceCode, value: ESTree.Expression) {
 	const paths = new Map<Variable, string[]>();
 	for (const { identifier, resolved } of reads) {
 		if (resolved === null) continue;
+
 		let outermost: ESTree.Node = identifier;
 		for (let access = outerAccess(identifier); access !== null; access = outerAccess(access)) {
 			outermost = access;
 		}
+
 		const path = pathOf(outermost);
 		if (path === null) continue;
+
 		const known = paths.get(resolved);
 		if (typeof known === 'undefined') paths.set(resolved, [path]);
 		else known.push(path);
@@ -106,6 +109,7 @@ function keyCaptures(sourceCode: SourceCode, key: QueryKey, queryFn: ESTree.Node
 	const { through } = sourceCode.getScope(queryFn);
 	for (const reference of through) {
 		if (!isValueRead(reference)) continue;
+
 		let capture: ESTree.Node | null = null;
 		for (
 			let node: ESTree.Node | null = reference.identifier;
@@ -114,6 +118,7 @@ function keyCaptures(sourceCode: SourceCode, key: QueryKey, queryFn: ESTree.Node
 		) {
 			if (isKeyCapture(sourceCode, key, reference, node)) capture = node;
 		}
+
 		if (capture !== null) captures.push(capture);
 	}
 	return captures.filter(

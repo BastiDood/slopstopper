@@ -61,7 +61,6 @@ function reportSplit(context: Context, split: SplitDecision) {
 	const { first, second } = split;
 	const condition = sourceCode.getText(split.condition);
 	const target = unwrap(split.condition);
-
 	if (isStable(sourceCode, split, target)) {
 		context.report({
 			node: first,
@@ -286,6 +285,7 @@ function branch(
 	if (test.type !== 'LogicalExpression') {
 		throw new AssertionError('a split that is not the whole test is a top-level `&&` operand');
 	}
+
 	const rest = splitLeading(sourceCode, test);
 	if (rest?.leading !== split) return null;
 
@@ -306,6 +306,7 @@ function snapshotName(
 	target: ESTree.Expression,
 ) {
 	if (target.type !== 'MemberExpression') return null;
+
 	const name = identifierName(target.property, target.computed);
 	return name === null || isBound(sourceCode.getScope(first), name) ? null : name;
 }

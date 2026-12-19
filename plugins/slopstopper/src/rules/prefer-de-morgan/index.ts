@@ -50,6 +50,7 @@ export const PREFER_DE_MORGAN = defineRule({
 		return {
 			LogicalExpression(node) {
 				if (node.operator === '??') return;
+
 				const { parent } = node;
 				if (parent.type === 'LogicalExpression' && parent.operator === node.operator) {
 					return;
@@ -59,6 +60,7 @@ export const PREFER_DE_MORGAN = defineRule({
 				const { length: before } = operands.filter(operand => isNegated(operand));
 				// The outer `!` alone matches one negated operand, so only two or more can outnumber what the rewrite leaves.
 				if (before < 2) return;
+
 				// Flipping every relational comparison leaves the fewest negations, and needs no type information.
 				const flippedAfter = negationsAfter(negatedForm, operands);
 				if (flippedAfter >= before || !isAffirmable(node, operands, isCaseComparand)) {

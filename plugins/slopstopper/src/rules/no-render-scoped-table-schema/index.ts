@@ -39,10 +39,12 @@ export const NO_RENDER_SCOPED_TABLE_SCHEMA = defineRule({
 	},
 	create(context) {
 		const { sourceCode } = context;
+
 		if (!isSvelteComponent(context.filename)) {
 			return {
 				CallExpression(node) {
 					if (!isSchemaCall(sourceCode, node)) return;
+
 					const owner = renderingOwner(node);
 					if (owner === null) return;
 					context.report({
@@ -53,6 +55,7 @@ export const NO_RENDER_SCOPED_TABLE_SCHEMA = defineRule({
 				},
 			};
 		}
+
 		let isModuleScript = false;
 		return {
 			[SVELTE_SCRIPT_SELECTOR]() {
@@ -89,6 +92,7 @@ function isSchemaCall(sourceCode: SourceCode, call: ESTree.CallExpression) {
 		);
 	}
 	if (name !== 'columns') return false;
+
 	const { object } = assertNotNull(methodTarget(call.callee));
 	return isColumnHelper(sourceCode, [], object);
 }
@@ -122,6 +126,7 @@ function isColumnHelper(
 function isLibraryCall(sourceCode: SourceCode, { callee }: ESTree.CallExpression, name: string) {
 	const node = unwrap(callee);
 	if (node.type !== 'Identifier' || node.name !== name) return false;
+
 	const variable = resolvedVariable(sourceCode, node);
 	return variable === null || variable.defs.every(({ type }) => type === 'ImportBinding');
 }
@@ -138,6 +143,7 @@ function callLabel(sourceCode: SourceCode, { callee }: ESTree.CallExpression) {
 function renderingOwner(node: ESTree.Node) {
 	for (let fn = enclosingFunction(node); fn !== null; fn = enclosingFunction(fn)) {
 		if (isMemoCallback(fn)) return null;
+
 		const name = functionName(fn);
 		if (name !== null && (COMPONENT_NAME_REGEX.test(name) || HOOK_NAME_REGEX.test(name))) {
 			return name;
@@ -150,6 +156,7 @@ function renderingOwner(node: ESTree.Node) {
 function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	const { parent } = fn;
 	if (parent.type !== 'CallExpression' || parent.arguments[0] !== fn) return false;
+
 	const callee = unwrap(parent.callee);
 	return callee.type === 'Identifier'
 		? callee.name === 'useMemo'
@@ -163,8 +170,10 @@ function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 function functionName(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	if (fn.type !== 'ArrowFunctionExpression' && fn.id !== null) return fn.id.name;
 	if (fn.type === 'FunctionDeclaration') return null;
+
 	let value: ESTree.Expression = fn;
 	while (value.parent.type === 'CallExpression') ({ parent: value } = value);
+
 	const { parent } = value;
 	return parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier'
 		? parent.id.name

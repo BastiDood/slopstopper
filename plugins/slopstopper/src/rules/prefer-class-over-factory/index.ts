@@ -98,6 +98,7 @@ function factoryData(sourceCode: SourceCode, { node, name }: Candidate) {
 		node.params.map(parameter => `\`${parameterLabel(sourceCode, parameter)}\``),
 		'no parameters',
 	);
+
 	if (name.type !== 'Identifier') {
 		return { factory: 'this factory', class: 'a class', parameters };
 	}

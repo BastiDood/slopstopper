@@ -98,14 +98,17 @@ function isQueryKeyValue(parent: ESTree.Node, child: ESTree.Node) {
 function holdsDefault(sourceCode: SourceCode, visited: Variable[], variable: Variable): boolean {
 	const definition = onlyElement(variable.defs);
 	if (definition === null) return false;
+
 	const { name } = definition;
 	if (name.parent.type === 'AssignmentPattern' && name.parent.left === name) return true;
 
 	const init = firstConstInitializer(variable);
 	if (init === null) return false;
+
 	const value = unwrap(init);
 	if (isDefaulting(value)) return true;
 	if (value.type !== 'Identifier') return false;
+
 	const alias = unvisitedVariable(sourceCode, visited, value);
 	return alias !== null && holdsDefault(sourceCode, visited, alias);
 }

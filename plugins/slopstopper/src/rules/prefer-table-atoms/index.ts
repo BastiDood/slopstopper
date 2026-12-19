@@ -103,6 +103,7 @@ export const PREFER_TABLE_ATOMS = defineRule({
 				// The store check comes first because it rejects most calls without a scope lookup.
 				const store = tableStoreOf(sourceCode, services, node.arguments[0]);
 				if (store === null) return;
+
 				const selector = useSelectorSelector(sourceCode, node);
 				if (selector === null) return;
 				checkSelector(context, {
@@ -118,6 +119,7 @@ export const PREFER_TABLE_ATOMS = defineRule({
 					checkTableSubscribe(context, services, node, selector);
 					return;
 				}
+
 				const store = tableStoreOf(sourceCode, services, source.value);
 				if (store === null || selector === null || !isSubscribeElement(sourceCode, name)) {
 					return;
@@ -233,6 +235,7 @@ function checkTableSubscribe(
 	}
 
 	const table = sourceCode.getText(name.object);
+
 	if (selector === null) {
 		context.report({
 			node: name,
@@ -282,6 +285,7 @@ function checkSelector(
 	const { sourceCode } = context;
 	const fn = selectorFunction(selector);
 	if (fn === null) return;
+
 	const reads = selectorReads(sourceCode, fn);
 	if (reads === null) return;
 
@@ -313,6 +317,7 @@ function checkSelector(
 function returnsFreshLiteral({ body }: ESTree.ArrowFunctionExpression | ESTree.Function) {
 	const block = assertNotNull(body);
 	if (block.type !== 'BlockStatement') return isFreshLiteral(unwrap(block));
+
 	const statement = onlyElement(block.body);
 	return (
 		statement?.type === 'ReturnStatement' &&
@@ -389,6 +394,7 @@ function memberReads(
 	for (const { identifier } of references) {
 		const member = identifier.parent;
 		if (member.type !== 'MemberExpression' || member.object !== identifier) return null;
+
 		const slice = memberName(member);
 		if (slice === null) return null;
 		if (!slices.includes(slice)) slices.push(slice);
@@ -409,6 +415,7 @@ function patternReads(sourceCode: SourceCode, pattern: ESTree.ObjectPattern) {
 	const slices: string[] = [];
 	for (const property of pattern.properties) {
 		if (property.type === 'RestElement') return null;
+
 		const slice = propertyName(property.key, property.computed);
 		if (slice === null) return null;
 		slices.push(slice);
@@ -514,6 +521,7 @@ function isImportOf(
 ) {
 	const definition = variable?.defs[0];
 	if (definition?.type !== 'ImportBinding') return false;
+
 	const { node } = definition;
 	const declaration = assertNotNull(definition.parent);
 	return (
@@ -582,6 +590,7 @@ function reportStore(context: Context, store: ESTree.MemberExpression) {
 function atomRewrite(sourceCode: SourceCode, store: ESTree.MemberExpression) {
 	const { object } = store;
 	if (store.optional || referenceKey(object) === null) return null;
+
 	const snapshot = storeSnapshot(store);
 	if (snapshot === null) return null;
 
@@ -703,6 +712,7 @@ function destructuredSlices(
 		if (property.type === 'RestElement' || property.value.type === 'AssignmentPattern') {
 			return null;
 		}
+
 		const slice = propertyName(property.key, property.computed);
 		if (slice === null || !BINDABLE_NAME_REGEX.test(slice)) return null;
 		slices.push(slice);

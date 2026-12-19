@@ -44,6 +44,7 @@ export const NO_STANDALONE_MUTATE_ASYNC = defineRule({
 						}
 					}
 				}
+
 				// An unresolved reference reads the method of its own name.
 				const { through } = assertNotNull(globalScope);
 				for (const reference of through) {
@@ -52,6 +53,7 @@ export const NO_STANDALONE_MUTATE_ASYNC = defineRule({
 			},
 			MemberExpression(node) {
 				if (methodName(node) !== 'mutateAsync') return;
+
 				const wrapper = outermostWrapper(node);
 				if (isAssigned(wrapper)) return;
 				check(node, wrapper);
@@ -120,6 +122,7 @@ function isConcurrent(sourceCode: SourceCode, wrapper: ESTree.Node) {
 function isConcurrentCall(sourceCode: SourceCode, call: ESTree.Expression) {
 	const { parent } = call;
 	if (parent.type === 'ArrayExpression') return isCombinatorArgument(sourceCode, parent);
+
 	const callback = returnedCallback(call);
 	return callback !== null && isMapCallback(sourceCode, callback);
 }
@@ -141,6 +144,7 @@ function isCombinatorArgument(sourceCode: SourceCode, argument: ESTree.Expressio
 	const wrapper = outermostWrapper(argument);
 	const { parent } = wrapper;
 	if (parent.type !== 'CallExpression' || onlyElement(parent.arguments) !== wrapper) return false;
+
 	const target = methodTarget(parent.callee);
 	return (
 		target !== null &&

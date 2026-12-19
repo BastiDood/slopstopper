@@ -63,6 +63,7 @@ export const NO_REDUCE_ACCUMULATOR_COPY = defineRule({
 				const name = methodName(node.callee);
 				const copy = name === null ? null : copyMessage(name);
 				if (copy === null) return;
+
 				const method = assertNotNull(methodTarget(node.callee));
 				const reducer = enclosingReducer(sourceCode, node);
 				if (
@@ -120,12 +121,14 @@ function copyMessage(name: string) {
 function enclosingReducer(sourceCode: SourceCode, node: ESTree.Node) {
 	const callback = enclosingCallback(node);
 	if (callback === null) return null;
+
 	const argument = outermostWrapper(callback);
 	const { parent: owner } = argument;
 	if (owner.type !== 'CallExpression') return null;
 
 	const target = methodTarget(owner.callee);
 	if (target === null) return null;
+
 	const method = reducerMethod(target.name);
 	const [callbackArgument, initialValue, ...rest] = owner.arguments;
 	const [firstParameter] = callback.params;
@@ -205,6 +208,7 @@ function assignsFromAccumulator(
 	[target, ...sources]: ESTree.Argument[],
 ) {
 	if (typeof target === 'undefined' || target.type === 'SpreadElement') return false;
+
 	const object = unwrap(target);
 	return (
 		object.type === 'ObjectExpression' &&
@@ -228,9 +232,11 @@ function aliasesAccumulator(
 ): boolean {
 	const node = unwrap(expression);
 	if (node.type !== 'Identifier') return false;
+
 	const variable = unvisitedVariable(sourceCode, visited, node);
 	if (variable === accumulator) return true;
 	if (variable === null || !isNeverReassigned(variable)) return false;
+
 	const init = firstConstInitializer(variable);
 	return init !== null && aliasesAccumulator(sourceCode, accumulator, visited, init);
 }

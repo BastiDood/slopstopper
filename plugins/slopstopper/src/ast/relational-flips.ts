@@ -32,6 +32,7 @@ export function relationalFlipsOf(sourceCode: SourceCode) {
 	const proofs = new WeakMap<BinaryNode, boolean>();
 	return (comparison: BinaryNode) => {
 		if (services === null) return false;
+
 		let proof = proofs.get(comparison);
 		if (typeof proof === 'undefined') {
 			proof = comparesWithoutNaN(services, comparison.left, comparison.right);

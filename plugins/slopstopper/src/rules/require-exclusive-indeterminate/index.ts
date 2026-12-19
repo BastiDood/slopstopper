@@ -49,13 +49,16 @@ export const REQUIRE_EXCLUSIVE_INDETERMINATE = defineRule({
 			CallExpression(node) {
 				const name = methodName(node.callee);
 				if (name === null) return;
+
 				const full = fullSelectionCheck(name);
 				if (full === null) return;
+
 				const { object } = assertNotNull(methodTarget(node.callee));
 				const receiver = sourceCode.getText(unwrap(object));
 				const call = outermostWrapper(node);
 				const root = indeterminateRoot(sourceCode, call, receiver, full);
 				if (root === null) return;
+
 				const setsIndeterminate =
 					svelteHolders.includes(root.parent) || isIndeterminateValue(root);
 				if (!setsIndeterminate) return;
@@ -147,9 +150,11 @@ function excludesFullSelection(
 			);
 		case 'UnaryExpression': {
 			if (node.operator !== '!') return false;
+
 			const argument = unwrap(node.argument);
 			if (argument.type !== 'CallExpression') return false;
 			if (methodName(argument.callee) !== full) return false;
+
 			const { object } = assertNotNull(methodTarget(argument.callee));
 			return sourceCode.getText(unwrap(object)) === receiver;
 		}

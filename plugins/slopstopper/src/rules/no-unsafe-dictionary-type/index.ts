@@ -79,6 +79,7 @@ export const NO_UNSAFE_DICTIONARY_TYPE = defineRule({
 			TSIndexSignature(node) {
 				// The object type that holds an index signature reports it.
 				if (node.parent.type === 'TSTypeLiteral') return;
+
 				const value = unsafeExpansion(
 					sourceCode,
 					written(node.typeAnnotation.typeAnnotation),
@@ -116,6 +117,7 @@ function checkDictionary(context: Context, node: DictionaryCandidate) {
 	const { sourceCode } = context;
 	const { inConstraint, inAliasDeclaration, dictionaries } = ancestryOf(node);
 	if (inConstraint || (!inAliasDeclaration && isPlainAliasReference(sourceCode, node))) return;
+
 	const value = unsafeValueType(sourceCode, node);
 	if (
 		value === null ||
@@ -179,6 +181,7 @@ function isPlainAliasReference(sourceCode: SourceCode, node: DictionaryCandidate
 	) {
 		return false;
 	}
+
 	const declaration = typeDeclaration(sourceCode, node.typeName);
 	return declaration?.type === 'TSTypeAliasDeclaration';
 }
@@ -234,6 +237,7 @@ function referencedValueTypes(
 	if (wrapped !== null) return valueTypes(sourceCode, within(resolved, wrapped));
 
 	const [first, second] = type.typeArguments?.params ?? [];
+
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these global names declare dictionaries, so `default` covers `null` and every other name.
 	switch (globalName) {
 		case 'Record':
