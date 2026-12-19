@@ -81,7 +81,7 @@ export function extentStart(sourceCode: SourceCode, first: ESTree.Node) {
 }
 
 /** Include trailing comments on the final line unless they also touch the next token. */
-export function extentEnd(sourceCode: SourceCode, last: ESTree.Node) {
+function extentEnd(sourceCode: SourceCode, last: ESTree.Node) {
 	let bottom: ESTree.Node | ESTree.Comment = last;
 	for (const comment of sourceCode.getCommentsAfter(last)) {
 		if (comment.loc.start.line !== last.loc.end.line) break;

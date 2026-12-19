@@ -287,6 +287,7 @@ export const CORE = {
 			'require-unicode-regexp': 'error',
 			'require-yield': 'error',
 			'slopstopper/destructure-on-sight': 'error',
+			'slopstopper/group-related-statements': 'error',
 			'slopstopper/handle-or-rethrow': 'error',
 			'slopstopper/merge-exclusive-branches': 'error',
 			'slopstopper/needless-type-intersection': 'error',

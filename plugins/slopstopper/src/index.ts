@@ -1,6 +1,7 @@
 import { definePlugin } from '@oxlint/plugins';
 
 import { DESTRUCTURE_ON_SIGHT } from './rules/destructure-on-sight/index.ts';
+import { GROUP_RELATED_STATEMENTS } from './rules/group-related-statements/index.ts';
 import { HANDLE_OR_RETHROW } from './rules/handle-or-rethrow/index.ts';
 import { MERGE_EXCLUSIVE_BRANCHES } from './rules/merge-exclusive-branches/index.ts';
 import { NEEDLESS_TYPE_INTERSECTION } from './rules/needless-type-intersection/index.ts';
@@ -47,6 +48,7 @@ export default definePlugin({
 	meta: { name: 'slopstopper' },
 	rules: {
 		'destructure-on-sight': DESTRUCTURE_ON_SIGHT,
+		'group-related-statements': GROUP_RELATED_STATEMENTS,
 		'handle-or-rethrow': HANDLE_OR_RETHROW,
 		'merge-exclusive-branches': MERGE_EXCLUSIVE_BRANCHES,
 		'needless-type-intersection': NEEDLESS_TYPE_INTERSECTION,
