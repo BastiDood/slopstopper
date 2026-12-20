@@ -316,6 +316,7 @@ export const CORE = {
 			'slopstopper/prefer-de-morgan': 'error',
 			'slopstopper/prefer-early-return': 'error',
 			'slopstopper/prefer-prefix-increment': 'error',
+			'slopstopper/prefer-shadowing': 'error',
 			'slopstopper/prefer-switch': 'error',
 			'slopstopper/prefer-switch-lookup': 'error',
 			'slopstopper/prefer-typeof-undefined': 'error',

@@ -1,6 +1,7 @@
 import type { ESTree, Fix, Range, SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
+import { isConstOrLet } from '#ast/bindings.ts';
 import { holdsStatements } from '#ast/decisions.ts';
 import { indentation } from '#ast/layout.ts';
 import { BINDABLE_NAME_REGEX } from '#ast/names.ts';
@@ -155,7 +156,7 @@ function declarationOf(node: ESTree.Node) {
 	if (
 		declaration.type !== 'VariableDeclaration' ||
 		declaration.declarations.length !== 1 ||
-		!isLexical(declaration.kind)
+		!isConstOrLet(declaration.kind)
 	) {
 		return null;
 	}
@@ -170,19 +171,6 @@ function declarationOf(node: ESTree.Node) {
 		annotation: typeAnnotation?.typeAnnotation ?? null,
 		statement,
 	} satisfies Declaration;
-}
-
-/** Whether a declaration kind binds a block-scoped variable that a later statement can extend. */
-function isLexical(kind: ESTree.VariableDeclaration['kind']) {
-	switch (kind) {
-		case 'const':
-		case 'let':
-			return true;
-		case 'var':
-		case 'using':
-		case 'await using':
-			return false;
-	}
 }
 
 /**

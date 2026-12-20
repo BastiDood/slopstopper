@@ -256,3 +256,16 @@ export function isValueUse(reference: Reference) {
 		!isTypeQueryName(reference.identifier)
 	);
 }
+
+/** Whether a declaration kind binds a const or let variable. */
+export function isConstOrLet(kind: ESTree.VariableDeclaration['kind']) {
+	switch (kind) {
+		case 'const':
+		case 'let':
+			return true;
+		case 'var':
+		case 'using':
+		case 'await using':
+			return false;
+	}
+}
