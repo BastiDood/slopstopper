@@ -319,9 +319,9 @@ function addGuardNames(guardNames: Set<string>, { parent }: ESTree.TSTypePredica
 		case 'ArrowFunctionExpression': {
 			if (owner.id !== null) guardNames.add(owner.id.name);
 
-			const { parent: declarator } = outermostWrapper(owner);
-			if (declarator.type === 'VariableDeclarator' && declarator.id.type === 'Identifier') {
-				guardNames.add(declarator.id.name);
+			const { parent } = outermostWrapper(owner);
+			if (parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier') {
+				guardNames.add(parent.id.name);
 			}
 			break;
 		}

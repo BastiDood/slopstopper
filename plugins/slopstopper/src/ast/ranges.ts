@@ -13,9 +13,9 @@ export function dropsComment(sourceCode: SourceCode, { range, kept }: Replaced) 
 	const comments = sourceCode.getAllComments();
 	const [start, end] = range;
 	for (let index = firstCommentFrom(comments, start); index < comments.length; ++index) {
-		const { range: commentRange } = assertDefined(comments[index]);
-		if (commentRange[0] >= end) return false;
-		if (commentRange[1] <= end && !isWithinAny(commentRange, kept)) return true;
+		const { range } = assertDefined(comments[index]);
+		if (range[0] >= end) return false;
+		if (range[1] <= end && !isWithinAny(range, kept)) return true;
 	}
 	return false;
 }
