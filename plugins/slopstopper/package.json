@@ -42,7 +42,6 @@
 		"svelte-eslint-parser": "^1.10.1",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:",
-		"typescript-eslint": "catalog:",
-		"vitest": "catalog:"
+		"typescript-eslint": "catalog:"
 	}
 }

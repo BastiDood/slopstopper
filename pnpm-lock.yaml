@@ -191,8 +191,8 @@ catalogs:
       specifier: ~1.98.0
       version: 1.98.0
     '@tanstack/eslint-plugin-query':
-      specifier: ^5.108.8
-      version: 5.108.8
+      specifier: ^5.108.9
+      version: 5.108.9
     '@types/node':
       specifier: ^26.6.6
       version: 26.6.12
@@ -274,8 +274,8 @@ importers:
         specifier: ~4.20.3
         version: 4.20.3(@typescript-eslint/parser@8.76.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))(eslint@10.17.0)
       eslint-plugin-jsdoc:
-        specifier: ^65.8.6
-        version: 65.8.6(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        specifier: ^65.8.7
+        version: 65.8.7(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint-plugin-n:
         specifier: ^18.5.0
         version: 18.6.0(eslint@10.17.0)(typescript@6.0.3)
@@ -380,7 +380,7 @@ importers:
         version: link:../eslint-svelte
       '@tanstack/eslint-plugin-query':
         specifier: 'catalog:'
-        version: 5.108.8(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        version: 5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       typescript:
         specifier: '>=4.8.4 <6.1.0'
         version: 6.0.3
@@ -449,7 +449,7 @@ importers:
     dependencies:
       '@tanstack/eslint-plugin-query':
         specifier: 'catalog:'
-        version: 5.108.8(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        version: 5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint:
         specifier: ^10.0.0
         version: 10.17.0
@@ -511,9 +511,6 @@ importers:
       typescript-eslint:
         specifier: 'catalog:'
         version: 8.76.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
 
 packages:
 
@@ -1087,8 +1084,8 @@ packages:
     peerDependencies:
       acorn: ^8.9.0
 
-  '@tanstack/eslint-plugin-query@5.108.8':
-    resolution: {integrity: sha512-CgCH1WRuE/BuIJY8rs4i0t/heNtCPJTsT6aqPZLFIuzG3zN94E1t06ajgbXlnP8o5A5cV8Q4T69X1Z4ZFJxUHA==}
+  '@tanstack/eslint-plugin-query@5.108.9':
+    resolution: {integrity: sha512-rrujhkb+jY5GO1ugGNXBvLokbSQLu9nswvz9bJFmNsseu2ii7fTSDL/tHwPuHZKP4B3567vqomLRo1WjVSYb+Q==}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: ^5.6.0 || ^6.0.0 || ^7.0.0
@@ -1646,8 +1643,8 @@ packages:
       eslint-import-resolver-node:
         optional: true
 
-  eslint-plugin-jsdoc@65.8.6:
-    resolution: {integrity: sha512-mLoMeuAm4bPEQDBTJrQjN0naWefxQ5fpAlDT+4fV3JSnOxRfmTFT//k4u+mVMrwbYSyDQFefhLSjtlsvfLuQPQ==}
+  eslint-plugin-jsdoc@65.8.7:
+    resolution: {integrity: sha512-fHpIfNmI4A7E99lzq4gXsf5ZuNejQpLC8ruXz5sxwXGQWKMJ/e+CVWYwn5oyslQL7DdWMPRzPwlb5+NO/iMTOg==}
     engines: {node: ^22.22.2 || >=24.15.0}
     peerDependencies:
       eslint: ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
@@ -3040,7 +3037,7 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
-  '@tanstack/eslint-plugin-query@5.108.8(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)':
+  '@tanstack/eslint-plugin-query@5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/utils': 8.76.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint: 10.17.0
@@ -3503,7 +3500,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-jsdoc@65.8.6(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3):
+  eslint-plugin-jsdoc@65.8.7(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3):
     dependencies:
       '@es-joy/escodegen': 5.0.1
       '@es-joy/jsdoccomment': 1.2.11

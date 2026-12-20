@@ -6,7 +6,7 @@ catalog:
   entries:
     '@types/node': ^26.6.6
     '@oxlint/plugins': ~1.98.0
-    '@tanstack/eslint-plugin-query': ^5.108.8
+    '@tanstack/eslint-plugin-query': ^5.108.9
     eslint: ^10.14.0
     eslint-plugin-oxlint: ~1.98.0
     oxfmt: ^0.83.0
