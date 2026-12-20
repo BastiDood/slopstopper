@@ -67,6 +67,7 @@ function isMutateOptions(sourceCode: SourceCode, options: ESTree.ObjectExpressio
 	const { parent } = wrapper;
 	if (parent.type !== 'CallExpression') return false;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- Only the second argument can supply mutation options.
 	const [, candidate] = parent.arguments;
 	return candidate === wrapper && mutationMethodOf(sourceCode, parent.callee) === 'mutate';
 }

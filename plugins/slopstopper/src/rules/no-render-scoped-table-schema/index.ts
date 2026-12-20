@@ -157,6 +157,7 @@ function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	const { parent } = fn;
 	if (parent.type !== 'CallExpression') return false;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- The dependency list does not affect callback identity.
 	const [first] = parent.arguments;
 	if (first !== fn) return false;
 

@@ -33,6 +33,59 @@ test('ESLint accepts every generated rule that runs without type information', (
 	).not.toThrow();
 });
 
+test(
+	'CORE reports each array direction once, checks tuple bindings and keeps object destructuring',
+	{ timeout: 15_000 },
+	() => {
+		const linter = new Linter({ cwd: import.meta.dirname });
+		const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+		const code = `export function requirePair([a, b, ...rest]: readonly string[]) {
+		if (typeof a === 'undefined' || typeof b === 'undefined' || rest.length > 0) throw new Error('Expected two values');
+		return [a, b];
+	}
+	export function takeFirst([a, , ...rest]: readonly string[]) {
+		if (typeof a === 'undefined' || rest.length > 0) throw new Error('Expected one or two values');
+		return a;
+	}
+	export function search(vertices: string[], middle: number) { return vertices[middle]; }
+	export function read(items: string[], pair: [number, number], person: { name: string }) {
+		const first = items[0];
+		const last = items[items.length - 1];
+		const left = pair[0];
+		const other = items.at(1);
+		const name = person.name;
+		return { first, last, left, name, other, person };
+	}`;
+		const reports = linter.verify(code, config, import.meta.filename);
+		expect(reports.map(({ ruleId }) => ruleId)).toEqual([
+			'@typescript-eslint/prefer-destructuring',
+			'unicorn/prefer-at',
+			'@typescript-eslint/prefer-destructuring',
+			'slopstopper/no-array-indexing',
+			'@typescript-eslint/prefer-destructuring',
+		]);
+	},
+);
+
+test('CORE stabilizes backward reads while reporting incomplete patterns', () => {
+	const linter = new Linter({ cwd: import.meta.dirname });
+	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+	const code = `export function ends(items: number[]) {
+const [first] = items;
+return [first, items[items.length - 1]];
+}`;
+	const { output } = linter.verifyAndFix(code, config, import.meta.filename);
+	expect(output).toContain('items.at(-1)');
+	const {
+		fixed,
+		output: repeated,
+		messages,
+	} = linter.verifyAndFix(output, config, import.meta.filename);
+	expect(fixed).toBe(false);
+	expect(repeated).toBe(output);
+	expect(messages.map(({ ruleId }) => ruleId)).toEqual(['slopstopper/require-array-rest']);
+});
+
 test('CORE distinguishes a renamed value from a snapshot', () => {
 	const linter = new Linter({ configType: 'flat' });
 	const code = `function f(value) {

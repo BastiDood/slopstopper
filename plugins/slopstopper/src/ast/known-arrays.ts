@@ -1,6 +1,5 @@
 import type { ESTree, SourceCode, Variable } from '@oxlint/plugins';
 
-import { assertNotNull } from '#assert.ts';
 import {
 	firstConstInitializer,
 	isGlobal,
@@ -34,6 +33,7 @@ export function callbackCall(wrapper: ESTree.Node, method: string) {
 	const { parent } = wrapper;
 	if (parent?.type !== 'CallExpression') return null;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- The optional thisArg does not affect callback identity.
 	const [callback] = parent.arguments;
 	return callback === wrapper && methodName(parent.callee) === method ? parent : null;
 }
@@ -69,10 +69,12 @@ export function arrayEvidence(sourceCode: SourceCode, expression: ESTree.Express
 
 			const { name, object } = target;
 			if (isGlobal(sourceCode, object, 'Array')) return isArrayFactory(name) ? 'fresh' : null;
-			if (returnsNewArray(name)) {
+
+			const result = arrayMethodResult(name);
+			if (result === 'copy') {
 				return isKnownArrayExpression(sourceCode, object) ? 'fresh' : 'possible';
 			}
-			return returnsPossibleArray(name) ? 'possible' : null;
+			return result === null ? null : 'possible';
 		}
 		case 'Identifier':
 			return isKnownArrayExpression(sourceCode, node) ? 'possible' : null;
@@ -100,33 +102,10 @@ export function mayBuildArray(expression: ESTree.Expression) {
 			if (target === null) return false;
 
 			const { name, object } = target;
-			return isArrayName(object)
-				? isArrayFactory(name)
-				: returnsNewArray(name) || returnsPossibleArray(name);
+			return isArrayName(object) ? isArrayFactory(name) : arrayMethodResult(name) !== null;
 		}
 		case 'NewExpression':
 			return isArrayName(node.callee);
-		default:
-			return false;
-	}
-}
-
-/**
- * Whether a method can return an array that another name also holds, or an array only on some receivers: `sort`,
- * `reverse`, `fill`, and `copyWithin`, which change an array in place and return it; and `split`, `splice`, and
- * `toArray`, which build a new array only on a string, an array, or an iterator. The syntax does not show the type of
- * the receiver.
- */
-function returnsPossibleArray(name: string) {
-	switch (name) {
-		case 'sort':
-		case 'reverse':
-		case 'fill':
-		case 'copyWithin':
-		case 'split':
-		case 'splice':
-		case 'toArray':
-			return true;
 		default:
 			return false;
 	}
@@ -138,7 +117,7 @@ function isArrayName(expression: ESTree.Expression) {
 	return node.type === 'Identifier' && node.name === 'Array';
 }
 
-function isArrayFactory(name: string) {
+export function isArrayFactory(name: string) {
 	switch (name) {
 		case 'from':
 		case 'of':
@@ -172,11 +151,12 @@ function isKnownArray(
 		case 'ArrayExpression':
 			return true;
 		case 'CallExpression': {
-			const name = methodName(node.callee);
-			if (name === null || !returnsNewArray(name)) return false;
-
-			const { object } = assertNotNull(methodTarget(node.callee));
-			return isKnownArray(sourceCode, visited, object);
+			const target = methodTarget(node.callee);
+			return (
+				target !== null &&
+				arrayMethodResult(target.name) === 'copy' &&
+				isKnownArray(sourceCode, visited, target.object)
+			);
 		}
 		case 'Identifier':
 			return isKnownArrayBinding(sourceCode, visited, node);
@@ -213,7 +193,8 @@ export function methodName(callee: ESTree.Expression) {
 		: null;
 }
 
-function returnsNewArray(name: string) {
+/** The receiver determines whether a method with this name produces an array. Splice also mutates its source. */
+export function arrayMethodResult(name: string) {
 	switch (name) {
 		case 'map':
 		case 'filter':
@@ -225,9 +206,20 @@ function returnsNewArray(name: string) {
 		case 'toReversed':
 		case 'toSpliced':
 		case 'with':
-			return true;
+			return 'copy';
+		case 'sort':
+		case 'reverse':
+		case 'fill':
+		case 'copyWithin':
+			return 'self';
+		case 'split':
+			return 'split';
+		case 'splice':
+			return 'splice';
+		case 'toArray':
+			return 'iterator';
 		default:
-			return false;
+			return null;
 	}
 }
 
@@ -262,7 +254,7 @@ function isArrayAnnotation(type: ESTree.TSType): boolean {
 	}
 }
 
-function isArrayTypeName(name: string) {
+export function isArrayTypeName(name: string) {
 	switch (name) {
 		case 'Array':
 		case 'ReadonlyArray':

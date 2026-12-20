@@ -63,6 +63,9 @@ export interface Type {
 /** The members of TypeScript's `TypeChecker` that the rules call, all public in the TypeScript API. */
 export interface TypeChecker {
 	readonly getTypeAtLocation: (node: Node) => Type;
+	readonly isArrayType: (type: Type) => boolean;
+	readonly isTupleType: (type: Type) => boolean;
+	readonly getBaseConstraintOfType: (type: Type) => Type | undefined;
 	readonly isTypeAssignableTo: (source: Type, target: Type) => boolean;
 	readonly getPropertyOfType: (type: Type, name: string) => TypeSymbol | undefined;
 	readonly getTypeOfSymbol: (symbol: TypeSymbol) => Type;

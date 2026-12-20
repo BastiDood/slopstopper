@@ -2,6 +2,7 @@
 export function onlyElement<T>(values: readonly T[]) {
 	if (values.length !== 1) return null;
 
-	const [value] = values;
+	// oxlint-disable-next-line slopstopper/require-array-rest -- The length check proves there is no remainder.
+	const [value] = values; // eslint-disable-line slopstopper/require-array-rest
 	return value ?? null;
 }

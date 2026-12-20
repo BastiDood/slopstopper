@@ -485,6 +485,7 @@ function groupOverloads<Item, Implementation>(
 		} else if (implementation === null) {
 			walk.signatures.push(element);
 		} else {
+			// eslint-disable-next-line slopstopper/require-array-rest -- All pending overloads move together. Only the first defines the start of the range.
 			const [signature] = walk.signatures;
 			const first = signature?.node ?? node;
 			walk.groups.push({ first, last: node, label, unit: { key, implementation } });

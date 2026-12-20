@@ -11,7 +11,7 @@ import {
 
 import { onlyElement } from '#arrays.ts';
 import { findVariable } from '#ast/bindings.ts';
-import { isCallee, outermostWrapper } from '#ast/members.ts';
+import { isCallee, isWriteTarget, outermostWrapper } from '#ast/members.ts';
 import { isReservedWord } from '#ast/names.ts';
 import { isEquality } from '#ast/operators.ts';
 import { isOptionalParameter } from '#ast/parameters.ts';
@@ -491,32 +491,6 @@ function propertyRead({ identifier, from }: Reference) {
 				scope: from,
 				isNarrowing: isNarrowingTest(wrapper),
 			};
-}
-
-/**
- * Whether a member is assigned, updated, deleted, or bound by a pattern or a `for` head. Expects the outermost wrapper
- * around the member (see `outermostWrapper`).
- */
-function isWriteTarget(child: ESTree.Expression) {
-	const { parent } = child;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several hundred node types write a member, so `default` covers the rest.
-	switch (parent.type) {
-		case 'AssignmentExpression':
-		case 'AssignmentPattern':
-		case 'ForInStatement':
-		case 'ForOfStatement':
-			return parent.left === child;
-		case 'UpdateExpression':
-		case 'ArrayPattern':
-		case 'RestElement':
-			return true;
-		case 'UnaryExpression':
-			return parent.operator === 'delete';
-		case 'Property':
-			return parent.parent.type === 'ObjectPattern' && parent.value === child;
-		default:
-			return false;
-	}
 }
 
 /**

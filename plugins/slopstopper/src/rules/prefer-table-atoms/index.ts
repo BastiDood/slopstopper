@@ -196,6 +196,7 @@ function isSvelteSelectorSource(sourceCode: SourceCode, store: ESTree.MemberExpr
 	const { parent } = store;
 	if (parent.type !== 'CallExpression') return false;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- The selector and equality function do not affect the store identity.
 	const [source] = parent.arguments;
 	return source === store && isUseSelector(sourceCode, parent, isSvelteStoreModule);
 }
@@ -363,6 +364,7 @@ function selectorReads(
 	sourceCode: SourceCode,
 	fn: ESTree.ArrowFunctionExpression | ESTree.Function,
 ) {
+	// eslint-disable-next-line slopstopper/require-array-rest -- Only the first selector parameter receives the state.
 	const [parameter] = fn.params;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a plain or an object pattern parameter names its slices, so `default` covers the rest.
 	switch (parameter?.type) {

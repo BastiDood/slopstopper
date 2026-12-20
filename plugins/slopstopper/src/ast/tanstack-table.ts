@@ -18,6 +18,7 @@ const TABLE_PROPERTIES = ['store', 'atoms', 'baseAtoms'];
 export function tableOptionsObject(call: ESTree.CallExpression) {
 	if (calleeName(call, isOptionsFactory) === null) return null;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- Only the first argument supplies the table options.
 	const [first] = call.arguments;
 	if (typeof first === 'undefined' || first.type === 'SpreadElement') return null;
 

@@ -120,6 +120,7 @@ function isPredicateReturn(services: TypeServices | null, value: ESTree.Expressi
 	const { parent } = callback;
 	if (parent.type !== 'CallExpression') return false;
 
+	// eslint-disable-next-line slopstopper/require-array-rest -- The optional thisArg does not affect the predicate.
 	const [first] = parent.arguments;
 	if (first !== callback) return false;
 

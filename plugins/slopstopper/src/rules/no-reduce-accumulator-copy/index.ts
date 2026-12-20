@@ -131,6 +131,7 @@ function enclosingReducer(sourceCode: SourceCode, node: ESTree.Node) {
 
 	const method = reducerMethod(target.name);
 	const [callbackArgument, initialValue, ...rest] = owner.arguments;
+	// eslint-disable-next-line slopstopper/require-array-rest -- Only the first reducer parameter receives the accumulator.
 	const [firstParameter] = callback.params;
 	const accumulator =
 		firstParameter?.type === 'AssignmentPattern' ? firstParameter.left : firstParameter;
@@ -182,7 +183,8 @@ function copiesAccumulator(
 				assignsFromAccumulator(sourceCode, accumulator, args)
 			);
 		case 'from': {
-			const [source] = args;
+			// oxlint-disable-next-line slopstopper/require-array-rest -- The mapper and thisArg do not change which array is copied.
+			const [source] = args; // eslint-disable-line slopstopper/require-array-rest
 			return (
 				isGlobal(sourceCode, object, 'Array') &&
 				typeof source !== 'undefined' &&

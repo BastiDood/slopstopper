@@ -261,7 +261,8 @@ export class DecisionIndex {
 	}
 
 	#inList(statements: StatementList) {
-		const [first] = statements;
+		// oxlint-disable-next-line slopstopper/require-array-rest -- The first node identifies the list. splitDecisions consumes the whole list.
+		const [first] = statements; // eslint-disable-line slopstopper/require-array-rest
 		if (typeof first === 'undefined' || this.#lists.has(first)) return;
 		this.#lists.add(first);
 		if (first.type === 'IfStatement' && this.#owned.has(first)) return;

@@ -18,6 +18,7 @@ import { MERGE_EXCLUSIVE_BRANCHES } from './rules/merge-exclusive-branches/index
 import { NEEDLESS_TYPE_INTERSECTION } from './rules/needless-type-intersection/index.ts';
 import { NO_ALIAS_OBJECT_TYPE } from './rules/no-alias-object-type/index.ts';
 import { NO_ARRAY_FILTER_MAP } from './rules/no-array-filter-map/index.ts';
+import { NO_ARRAY_INDEXING } from './rules/no-array-indexing/index.ts';
 import { NO_CONDITIONAL_SPREAD } from './rules/no-conditional-spread/index.ts';
 import { NO_DEFAULTED_QUERY_KEY } from './rules/no-defaulted-query-key/index.ts';
 import { NO_EMPTY_ITERATION_FALLBACK } from './rules/no-empty-iteration-fallback/index.ts';
@@ -54,6 +55,7 @@ import { PREFER_SWITCH } from './rules/prefer-switch/index.ts';
 import { PREFER_TABLE_ATOMS } from './rules/prefer-table-atoms/index.ts';
 import { PREFER_TYPEOF_UNDEFINED } from './rules/prefer-typeof-undefined/index.ts';
 import { PREFER_WHILE_TRUE } from './rules/prefer-while-true/index.ts';
+import { REQUIRE_ARRAY_REST } from './rules/require-array-rest/index.ts';
 import { REQUIRE_EXCLUSIVE_INDETERMINATE } from './rules/require-exclusive-indeterminate/index.ts';
 import { REQUIRE_TABLE_STATE_PAIRS } from './rules/require-table-state-pairs/index.ts';
 import { STEPDOWN_ORDER } from './rules/stepdown-order/index.ts';
@@ -75,6 +77,7 @@ function createPlugin() {
 			'needless-type-intersection': intersections(NEEDLESS_TYPE_INTERSECTION),
 			'no-alias-object-type': intersections(NO_ALIAS_OBJECT_TYPE),
 			'no-array-filter-map': NO_ARRAY_FILTER_MAP,
+			'no-array-indexing': NO_ARRAY_INDEXING,
 			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
 			'no-empty-iteration-fallback': NO_EMPTY_ITERATION_FALLBACK,
@@ -113,6 +116,7 @@ function createPlugin() {
 			'prefer-while-true': PREFER_WHILE_TRUE,
 			'require-exclusive-indeterminate': REQUIRE_EXCLUSIVE_INDETERMINATE,
 			'require-table-state-pairs': REQUIRE_TABLE_STATE_PAIRS,
+			'require-array-rest': REQUIRE_ARRAY_REST,
 			'stepdown-order': STEPDOWN_ORDER,
 		},
 	});
