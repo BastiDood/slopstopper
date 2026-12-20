@@ -20,18 +20,19 @@ const {
 
 // Typed as an ESLint plugin to read the metadata of its rules.
 const TYPESCRIPT_ESLINT: ESLint.Plugin = tseslint.plugin;
+const { rules: EXTENSIONS } = TYPESCRIPT_ESLINT;
 
 const RULES: Linter.RulesRecord = {};
 writeCategoryRules(RULES, CATEGORIES, ['eslint']);
 writeCategoryRules(RULES, CATEGORIES, PLUGINS);
 writeEslintRules(RULES, OXLINT_RULES);
-writeExtensionRules(RULES, OXLINT_RULES, TYPESCRIPT_ESLINT.rules);
+if (typeof EXTENSIONS !== 'undefined') writeExtensionRules(RULES, OXLINT_RULES, EXTENSIONS);
 
 const OVERRIDE_CONFIGS: Linter.Config[] = [];
 for (const { files, rules } of OVERRIDES) {
 	const overrideRules: Linter.RulesRecord = {};
 	writeEslintRules(overrideRules, rules);
-	writeExtensionRules(overrideRules, rules, TYPESCRIPT_ESLINT.rules);
+	if (typeof EXTENSIONS !== 'undefined') writeExtensionRules(overrideRules, rules, EXTENSIONS);
 	OVERRIDE_CONFIGS.push({ name: '@bastidood/eslint-config/core', files, rules: overrideRules });
 }
 

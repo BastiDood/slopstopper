@@ -93,17 +93,24 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 		importResolvers: entryImportResolvers,
 		restrictions: entryRestrictions,
 	} of entries) {
-		appendConfigs(configs, entryConfigs);
-		appendAll(extraFileExtensions, entryExtensions);
-		appendAll(importExtensions, entryImportExtensions);
-		appendAll(importExternalModuleFolders, entryImportExternalModuleFolders);
-		appendAll(importResolvers, entryImportResolvers);
+		if (typeof entryConfigs !== 'undefined') appendConfigs(configs, entryConfigs);
+		if (typeof entryExtensions !== 'undefined') appendAll(extraFileExtensions, entryExtensions);
+		if (typeof entryImportExtensions !== 'undefined') {
+			appendAll(importExtensions, entryImportExtensions);
+		}
+		if (typeof entryImportExternalModuleFolders !== 'undefined') {
+			appendAll(importExternalModuleFolders, entryImportExternalModuleFolders);
+		}
+		if (typeof entryImportResolvers !== 'undefined') {
+			appendAll(importResolvers, entryImportResolvers);
+		}
 		if (typeof entryImportParsers !== 'undefined') {
 			for (const parser in entryImportParsers) {
 				if (!Object.hasOwn(entryImportParsers, parser)) continue;
 
 				const extensions = importParsers[parser] ?? [];
-				appendAll(extensions, entryImportParsers[parser]);
+				const items = entryImportParsers[parser];
+				if (typeof items !== 'undefined') appendAll(extensions, items);
 				importParsers[parser] = extensions;
 				hasImportParsers = true;
 			}
@@ -161,14 +168,12 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 	return configs;
 }
 
-function appendAll<T>(target: T[], items: Iterable<T> | undefined) {
-	if (typeof items === 'undefined') return;
+function appendAll<T>(target: T[], items: Iterable<T>) {
 	for (const item of items) target.push(item);
 }
 
 /** Append an entry point's configurations, flattening nested configuration lists one level. */
-function appendConfigs(target: Linter.Config[], configs: Entry['configs']) {
-	if (typeof configs === 'undefined') return;
+function appendConfigs(target: Linter.Config[], configs: NonNullable<Entry['configs']>) {
 	for (const config of configs) {
 		if (Array.isArray(config)) {
 			for (const nested of config) target.push(nested);

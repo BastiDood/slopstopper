@@ -92,13 +92,15 @@ function toEslintRuleEntry(rule: NonNullable<OxlintRules[string]>) {
 }
 
 // The published category lists, each indexed once by ESLint namespace, then rule names.
-const CORRECTNESS = indexByNamespace(correctnessRules, correctnessTypeAwareRules);
-const NURSERY = indexByNamespace(nurseryRules, nurseryTypeAwareRules);
-const PEDANTIC = indexByNamespace(pedanticRules, pedanticTypeAwareRules);
-const PERF = indexByNamespace(perfRules);
-const RESTRICTION = indexByNamespace(restrictionRules, restrictionTypeAwareRules);
-const STYLE = indexByNamespace(styleRules, styleTypeAwareRules);
-const SUSPICIOUS = indexByNamespace(suspiciousRules, suspiciousTypeAwareRules);
+const CATEGORY_RULES = new Map<Category, Map<string, string[]>>([
+	['correctness', indexByNamespace(correctnessRules, correctnessTypeAwareRules)],
+	['nursery', indexByNamespace(nurseryRules, nurseryTypeAwareRules)],
+	['pedantic', indexByNamespace(pedanticRules, pedanticTypeAwareRules)],
+	['perf', indexByNamespace(perfRules)],
+	['restriction', indexByNamespace(restrictionRules, restrictionTypeAwareRules)],
+	['style', indexByNamespace(styleRules, styleTypeAwareRules)],
+	['suspicious', indexByNamespace(suspiciousRules, suspiciousTypeAwareRules)],
+]);
 
 function indexByNamespace(...ruleSets: Record<string, 'off'>[]) {
 	const byNamespace = new Map<string, string[]>();
@@ -164,9 +166,8 @@ function renamedInEslint(eslintName: string) {
 export function writeExtensionRules(
 	target: Linter.RulesRecord,
 	rules: OxlintRules,
-	extensions: ESLint.Plugin['rules'],
+	extensions: NonNullable<ESLint.Plugin['rules']>,
 ) {
-	if (typeof extensions === 'undefined') return;
 	for (const name in extensions) {
 		if (!Object.hasOwn(extensions, name)) continue;
 
@@ -189,26 +190,15 @@ export function writeExtensionRules(
 /** Write the ESLint rules that the configured Oxlint categories enable for the given Oxlint plugins. */
 export function writeCategoryRules(
 	target: Linter.RulesRecord,
-	{ correctness, nursery, pedantic, perf, restriction, style, suspicious }: Categories,
+	categories: Categories,
 	plugins: Iterable<string>,
 ) {
-	writeCategory(target, CORRECTNESS, correctness, plugins);
-	writeCategory(target, NURSERY, nursery, plugins);
-	writeCategory(target, PEDANTIC, pedantic, plugins);
-	writeCategory(target, PERF, perf, plugins);
-	writeCategory(target, RESTRICTION, restriction, plugins);
-	writeCategory(target, STYLE, style, plugins);
-	writeCategory(target, SUSPICIOUS, suspicious, plugins);
-}
-
-function writeCategory(
-	target: Linter.RulesRecord,
-	byNamespace: ReadonlyMap<string, readonly string[]>,
-	severity: Categories[Category],
-	plugins: Iterable<string>,
-) {
-	if (typeof severity === 'undefined') return;
-	writeNamespaceRules(target, byNamespace, plugins, toEslintSeverity(severity));
+	for (const [category, byNamespace] of CATEGORY_RULES) {
+		const severity = categories[category];
+		if (typeof severity !== 'undefined') {
+			writeNamespaceRules(target, byNamespace, plugins, toEslintSeverity(severity));
+		}
+	}
 }
 
 function writeNamespaceRules(

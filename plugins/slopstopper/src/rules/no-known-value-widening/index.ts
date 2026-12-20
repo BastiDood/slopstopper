@@ -86,7 +86,14 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 
 		return {
 			VariableDeclarator({ id, init }) {
-				if (init === null || id.type !== 'Identifier') return;
+				if (
+					init === null ||
+					id.type !== 'Identifier' ||
+					id.typeAnnotation === null ||
+					typeof id.typeAnnotation === 'undefined'
+				) {
+					return;
+				}
 				checkAnnotated(context, id.typeAnnotation, {
 					messageId: 'annotation',
 					value: init,
@@ -104,7 +111,9 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				const { node: declarator } = definition;
 				if (
 					declarator.type !== 'VariableDeclarator' ||
-					declarator.id.type !== 'Identifier'
+					declarator.id.type !== 'Identifier' ||
+					declarator.id.typeAnnotation === null ||
+					typeof declarator.id.typeAnnotation === 'undefined'
 				) {
 					return;
 				}
@@ -119,7 +128,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				if (argument === null) return;
 
 				const owner = enclosingFunction(node);
-				if (owner === null) return;
+				if (typeof owner?.returnType === 'undefined' || owner.returnType === null) return;
 				checkAnnotated(context, owner.returnType, {
 					messageId: 'returnValue',
 					value: argument,
@@ -128,7 +137,13 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 			},
 			ArrowFunctionExpression(node) {
 				const { body, returnType } = node;
-				if (body.type === 'BlockStatement') return;
+				if (
+					body.type === 'BlockStatement' ||
+					returnType === null ||
+					typeof returnType === 'undefined'
+				) {
+					return;
+				}
 				checkAnnotated(context, returnType, {
 					messageId: 'returnValue',
 					value: body,
@@ -165,18 +180,12 @@ function checkProperty(
 	node: ESTree.PropertyDefinition | ESTree.AccessorProperty,
 ) {
 	const { value, typeAnnotation } = node;
-	if (value === null) return;
+	if (value === null || typeAnnotation === null || typeof typeAnnotation === 'undefined') return;
 	checkAnnotated(context, typeAnnotation, { messageId: 'annotation', value, subject: node });
 }
 
 /** Reports a flow into an annotated destination when the annotation discards the known type of the value. */
-function checkAnnotated(
-	context: Context,
-	annotation: ESTree.TSTypeAnnotation | null | undefined,
-	flow: Flow,
-) {
-	if (annotation === null || typeof annotation === 'undefined') return;
-
+function checkAnnotated(context: Context, annotation: ESTree.TSTypeAnnotation, flow: Flow) {
 	const { sourceCode } = context;
 	const { messageId, value, subject } = flow;
 	const { typeAnnotation: target } = annotation;

@@ -55,11 +55,13 @@ export class RestrictionLists {
 	readonly #syntax: ['error', ...RestrictedSyntax[]] = ['error'];
 
 	append({ importPaths, importPatterns, globals, properties, syntax }: Restrictions) {
-		appendAll(this.#imports.paths, importPaths);
-		appendAll(this.#imports.patterns, importPatterns);
-		appendAll(this.#globals, globals);
-		appendAll(this.#properties, properties);
-		appendAll(this.#syntax, syntax);
+		if (typeof importPaths !== 'undefined') appendAll(this.#imports.paths, importPaths);
+		if (typeof importPatterns !== 'undefined') {
+			appendAll(this.#imports.patterns, importPatterns);
+		}
+		if (typeof globals !== 'undefined') appendAll(this.#globals, globals);
+		if (typeof properties !== 'undefined') appendAll(this.#properties, properties);
+		if (typeof syntax !== 'undefined') appendAll(this.#syntax, syntax);
 	}
 
 	/** Copy these lists so that a scoped override can extend them without changing the top-level rules. */
@@ -93,7 +95,6 @@ export class RestrictionLists {
 	}
 }
 
-function appendAll<T>(target: T[], items: Iterable<T> | undefined) {
-	if (typeof items === 'undefined') return;
+function appendAll<T>(target: T[], items: Iterable<T>) {
 	for (const item of items) target.push(item);
 }
