@@ -33,6 +33,22 @@ test('ESLint accepts every generated rule that runs without type information', (
 	).not.toThrow();
 });
 
+test('CORE distinguishes a renamed value from a snapshot', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const code = `function f(value) {
+const snapshot = value;
+value = next();
+const result = snapshot;
+return result;
+}`;
+	const messages = linter.verify(code, [{ plugins: PLUGINS, rules: SYNTAX_RULES }]);
+	expect(
+		messages
+			.filter(({ ruleId }) => ruleId === 'slopstopper/no-useless-alias')
+			.map(({ line }) => line),
+	).toEqual([4]);
+});
+
 test('fixing sibling branches preserves both loop diagnostics', () => {
 	const linter = new Linter({ configType: 'flat' });
 	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
