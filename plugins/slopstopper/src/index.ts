@@ -41,6 +41,7 @@ import { NO_UNKNOWN_RETURNS } from './rules/no-unknown-returns/index.ts';
 import { NO_UNKNOWN_TYPE_ALIASES } from './rules/no-unknown-type-aliases/index.ts';
 import { NO_UNSAFE_DICTIONARY_TYPE } from './rules/no-unsafe-dictionary-type/index.ts';
 import { NO_UNTYPED_EMPTY_INITIALIZER } from './rules/no-untyped-empty-initializer/index.ts';
+import { PREFER_CALLER_GUARD } from './rules/prefer-caller-guard/index.ts';
 import { PREFER_CLASS_OVER_FACTORY } from './rules/prefer-class-over-factory/index.ts';
 import { PREFER_DE_MORGAN } from './rules/prefer-de-morgan/index.ts';
 import { PREFER_EARLY_RETURN } from './rules/prefer-early-return/index.ts';
@@ -96,6 +97,7 @@ function createPlugin() {
 			'no-unknown-type-aliases': NO_UNKNOWN_TYPE_ALIASES,
 			'no-unsafe-dictionary-type': NO_UNSAFE_DICTIONARY_TYPE,
 			'no-untyped-empty-initializer': NO_UNTYPED_EMPTY_INITIALIZER,
+			'prefer-caller-guard': PREFER_CALLER_GUARD,
 			'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
 			'prefer-de-morgan': PREFER_DE_MORGAN,
 			'prefer-early-return': decisions(PREFER_EARLY_RETURN),

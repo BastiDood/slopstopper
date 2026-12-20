@@ -312,6 +312,7 @@ export const CORE = {
 			'slopstopper/no-unknown-type-aliases': 'error',
 			'slopstopper/no-unsafe-dictionary-type': 'error',
 			'slopstopper/no-untyped-empty-initializer': 'error',
+			'slopstopper/prefer-caller-guard': 'error',
 			'slopstopper/prefer-class-over-factory': 'error',
 			'slopstopper/prefer-de-morgan': 'error',
 			'slopstopper/prefer-early-return': 'error',
