@@ -10,7 +10,7 @@ import {
 import { AssertionError, assertDefined } from '#assert.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
-import { isWithin } from '#ast/ranges.ts';
+import { dropsComment, isWithin } from '#ast/ranges.ts';
 import { typeAtLocation, type TypeServices, typeServicesOf } from '#type-services.ts';
 
 interface Frame {
@@ -26,10 +26,8 @@ interface Frame {
 }
 
 /**
- * Reports an explicit return type annotation on a function with a body, because TypeScript's inference already
- * derives the return type from the body. The rule leaves consistency checks to `tsc`. A return type annotation stays
- * allowed when it carries information that inference cannot:
- *
+ * Flags candidates for inference by counting value returns. The rule leaves consistency checks to `tsc`.
+ * The rule skips these cases:
  * - `never` on a function whose own body has no `return`, so `tsc` verifies that the function cannot complete.
  * - A function with two or more value-returning `return` statements, where the annotation constrains the union.
  * - A recursive function (by its own name, its variable name, or `this.<method>` through any known key, see `keyOf`),
@@ -43,12 +41,12 @@ export const NO_INFERRABLE_RETURN_TYPE = defineRule({
 		type: 'suggestion',
 		docs: {
 			description:
-				'Disallow explicit return types that TypeScript inference already derives.',
+				'Flag potentially redundant return types on functions with at most one value return.',
 		},
 		hasSuggestions: true,
 		messages: {
 			inferrable:
-				'Remove `{{annotation}}` from {{function}} and let TypeScript infer it. Annotate a return type only to declare `never` on a function without `return`, or to constrain a function with several value-returning branches.',
+				'Prefer inferring the return type of {{function}}. Keep `{{annotation}}` only when it enforces a contract or preserves the intended public declaration.',
 			removeAnnotation: 'Remove the return type annotation.',
 		},
 		schema: [],
@@ -99,13 +97,17 @@ function enter(
 	});
 }
 
-/** Closes the innermost frame and reports its return type annotation when inference already derives it. */
+/** Closes the innermost frame and offers removal only when the edit preserves comments. */
 function exit(context: Context, frames: Frame[]) {
 	const { sourceCode } = context;
 	const frame = assertDefined(frames.pop());
 	const returnType = inferrableReturnType(sourceCode, frame);
 	if (returnType === null) return;
 
+	const before = sourceCode.getTokenBefore(returnType);
+	if (before === null) throw new AssertionError('a parameter list precedes the return type');
+
+	const range: Range = [before.range[1], returnType.range[1]];
 	context.report({
 		node: returnType,
 		messageId: 'inferrable',
@@ -113,18 +115,16 @@ function exit(context: Context, frames: Frame[]) {
 			annotation: messageLabel(sourceCode.getText(returnType)),
 			function: functionLabel(frame.node),
 		},
-		suggest: [
-			{
-				messageId: 'removeAnnotation',
-				fix(fixer) {
-					const before = sourceCode.getTokenBefore(returnType);
-					if (before === null) {
-						throw new AssertionError('a parameter list precedes the return type');
-					}
-					return fixer.removeRange([before.range[1], returnType.range[1]]);
-				},
-			},
-		],
+		suggest: dropsComment(sourceCode, { range, kept: [] })
+			? []
+			: [
+					{
+						messageId: 'removeAnnotation',
+						fix(fixer) {
+							return fixer.removeRange(range);
+						},
+					},
+				],
 	});
 }
 
@@ -182,7 +182,7 @@ function markRecursiveMethods(frames: readonly Frame[], key: string) {
 	}
 }
 
-/** The return type annotation of the frame's function when inference already derives it, otherwise `null`. */
+/** The annotation to review for removal, if any. Otherwise returns `null`. */
 function inferrableReturnType(
 	sourceCode: SourceCode,
 	{ node, returns, valueReturns, recursive }: Frame,

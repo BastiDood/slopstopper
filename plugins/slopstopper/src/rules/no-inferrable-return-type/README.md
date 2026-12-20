@@ -1,8 +1,8 @@
 # `slopstopper/no-inferrable-return-type`
 
-Reports an explicit return type annotation on a function with a body, because TypeScript already infers the return type from the body. Consistency checks are left to `tsc`.
+Flags explicit return types for review when a function has at most one value return. An expression-bodied arrow counts as one. This is a syntax heuristic. It cannot prove that removing the annotation preserves the inferred type or the emitted declaration.
 
-An annotation stays allowed when it carries information that inference cannot:
+The rule allows these annotations:
 
 - `never` on a function whose own body has no `return`, so `tsc` verifies that the function cannot complete.
 - A function with two or more value-returning `return` statements, where the annotation constrains the union.
@@ -14,6 +14,8 @@ An annotation stays allowed when it carries information that inference cannot:
 Incorrect:
 
 ```ts
+export const pass = (report: ReportDocument): ReportDocument => report;
+export const count = async (): Promise<number> => 1;
 function f(): number {
 	return 1;
 }
@@ -44,9 +46,22 @@ function fact(n: number): number {
 declare function h(): number;
 ```
 
+## Public Declarations
+
+The rule also checks exports. If inference expands a schema into a large declaration or exposes implementation details, keep the named contract and explain the exception in a local suppression.
+
+```ts
+// oxlint-disable-next-line slopstopper/no-inferrable-return-type -- Keep ReportDocument in the declaration instead of expanding the schema.
+export async function readReport(): Promise<ReportDocument> {
+	return schema.parse(await read());
+}
+```
+
+A `satisfies` check alone does not ensure the emitted declaration uses that name. When callers rely on a factory's literal fields or concrete methods, keep the factory result inferred and consider naming only the nested value that needs a stable contract. Check the emitted declarations and consumer types before accepting a suggestion.
+
 ## Autofix
 
-The rule offers a suggestion, not an autofix, because removing the annotation can change the inferred public type. The suggestion removes the annotation and the whitespace before its colon.
+Removal is a manual suggestion only. It removes the annotation and the whitespace before its colon. The rule withholds the suggestion if the edit would delete a comment.
 
 ## Type Information
 

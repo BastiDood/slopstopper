@@ -25,6 +25,23 @@ OXLINT_RULE_TESTER.run('no-inferrable-return-type', NO_INFERRABLE_RETURN_TYPE, {
 		'function isString(x: unknown): x is string { return typeof x === "string"; }',
 	],
 	invalid: [
+		// Public declarations can justify a local suppression. Exporting alone does not exempt them.
+		invalid(
+			'export async function readReport(): Promise<ReportDocument> { return schema.parse(await read()); }',
+			'export async function readReport() { return schema.parse(await read()); }',
+		),
+		invalid(
+			'async function setPin(): Promise<PinResult> { const result = await save(); if (!result.ok) throw Error(); return result; } export { setPin as pin };',
+			'async function setPin() { const result = await save(); if (!result.ok) throw Error(); return result; } export { setPin as pin };',
+		),
+		invalid(
+			'export const wrap = async (x: Report): Promise<Report> => x;',
+			'export const wrap = async (x: Report) => x;',
+		),
+		{
+			code: 'function f() /* keep */: number { return 1; }',
+			errors: [{ messageId: 'inferrable', suggestions: [] }],
+		},
 		// The suggestion removes the annotation with the whitespace before its colon.
 		withData(invalid('function f() : number { return 1; }', 'function f() { return 1; }'), {
 			annotation: ': number',
