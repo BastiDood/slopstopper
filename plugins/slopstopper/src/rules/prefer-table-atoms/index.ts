@@ -101,14 +101,19 @@ export const PREFER_TABLE_ATOMS = defineRule({
 		return {
 			CallExpression(node) {
 				// The store check comes first because it rejects most calls without a scope lookup.
-				const store = tableStoreOf(sourceCode, services, node.arguments[0]);
+				const [first, selector, ...options] = node.arguments;
+				const store = tableStoreOf(sourceCode, services, first);
 				if (store === null) return;
+				if (
+					typeof selector === 'undefined' ||
+					!isUseSelector(sourceCode, node, isReactStoreModule)
+				) {
+					return;
+				}
 
-				const selector = useSelectorSelector(sourceCode, node);
-				if (selector === null) return;
 				checkSelector(context, {
 					...storeSubscription(sourceCode, store, selector),
-					isIdentityCompared: node.arguments.length < 3,
+					isIdentityCompared: options.length === 0,
 				});
 			},
 			JSXOpeningElement(node) {
@@ -152,17 +157,22 @@ export const PREFER_TABLE_ATOMS = defineRule({
 
 /**
  * Whether a table store is the source of a subscription with a selector, which the rule checks through its selector:
- * the first argument of a `useSelector` call with a selector (see `useSelectorSelector`), or the `source` of a
+ * the first argument of a `useSelector` call with a selector, or the `source` of a
  * `Subscribe` element (see `isSubscribeElement`) with a `selector`.
  */
 function isSelectedSource(sourceCode: SourceCode, store: ESTree.MemberExpression) {
 	const { parent } = store;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a call argument or a JSX attribute value passes a store to a subscription, so `default` covers the rest.
 	switch (parent.type) {
-		case 'CallExpression':
+		case 'CallExpression': {
+			const [source, ...args] = parent.arguments;
 			return (
-				parent.arguments[0] === store && useSelectorSelector(sourceCode, parent) !== null
+				source === store &&
+				args.length > 0 &&
+				isUseSelector(sourceCode, parent, isReactStoreModule)
 			);
+		}
+
 		case 'JSXExpressionContainer': {
 			const attribute = parent.parent;
 			return (
@@ -179,27 +189,15 @@ function isSelectedSource(sourceCode: SourceCode, store: ESTree.MemberExpression
 }
 
 /**
- * The selector of a `useSelector(source, selector)` call, where `useSelector` is imported from `@tanstack/react-store`,
- * or `null` for any other call and for a call without a selector.
- */
-function useSelectorSelector(sourceCode: SourceCode, call: ESTree.CallExpression) {
-	const [, selector] = call.arguments;
-	return typeof selector !== 'undefined' && isUseSelector(sourceCode, call, isReactStoreModule)
-		? selector
-		: null;
-}
-
-/**
  * Whether a table store is the source of a `useSelector` call imported from `@tanstack/svelte-store`, which Svelte table
  * UI does not need: its rune-aware atoms track their reads.
  */
 function isSvelteSelectorSource(sourceCode: SourceCode, store: ESTree.MemberExpression) {
 	const { parent } = store;
-	return (
-		parent.type === 'CallExpression' &&
-		parent.arguments[0] === store &&
-		isUseSelector(sourceCode, parent, isSvelteStoreModule)
-	);
+	if (parent.type !== 'CallExpression') return false;
+
+	const [source] = parent.arguments;
+	return source === store && isUseSelector(sourceCode, parent, isSvelteStoreModule);
 }
 
 /** Whether a call's callee is a binding of `useSelector` imported from a module that `isModule` accepts. */
@@ -519,7 +517,9 @@ function isImportOf(
 	imported: string,
 	isModule: (module: string) => boolean,
 ) {
-	const definition = variable?.defs[0];
+	if (variable === null) return false;
+
+	const definition = onlyElement(variable.defs);
 	if (definition?.type !== 'ImportBinding') return false;
 
 	const { node } = definition;

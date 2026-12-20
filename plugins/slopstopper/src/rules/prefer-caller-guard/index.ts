@@ -1,5 +1,6 @@
 import { defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { BindingIndex } from '#ast/bindings.ts';
 import { caseComparandsOf, isCaseLiteral } from '#ast/case-comparand.ts';
 import { unwrap } from '#ast/discriminant.ts';
@@ -124,10 +125,10 @@ function guardOf(sourceCode: SourceCode, body: NonNullable<Helper['body']>) {
 			: null;
 	}
 
-	const [first] = body.body;
+	const [first, ...rest] = body.body;
 	if (typeof first === 'undefined') return null;
 
-	const only = body.body.length === 1;
+	const only = rest.length === 0;
 	if (only && first.type === 'ExpressionStatement') {
 		return expressionGuard(sourceCode, unwrap(first.expression));
 	}
@@ -153,8 +154,8 @@ function isEmptyBranch(statement: ESTree.Statement) {
 function isEmptyReturn(statement: ESTree.Statement): boolean {
 	if (statement.type !== 'BlockStatement') return statement.type === 'ReturnStatement';
 
-	const [first] = statement.body;
-	return statement.body.length === 1 && first?.type === 'ReturnStatement';
+	const first = onlyElement(statement.body);
+	return first?.type === 'ReturnStatement';
 }
 
 function expressionGuard(sourceCode: SourceCode, expression: ESTree.Expression) {

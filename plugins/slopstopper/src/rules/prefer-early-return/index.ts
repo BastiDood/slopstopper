@@ -1,6 +1,6 @@
 import type { Context, CreateRule, ESTree, Range, SourceCode } from '@oxlint/plugins';
 
-import { assertDefined } from '#assert.ts';
+import { onlyElement } from '#arrays.ts';
 import { isBound } from '#ast/bindings.ts';
 import { alwaysExits, DecisionIndex } from '#ast/decisions.ts';
 import { equalityRuns, unwrap } from '#ast/discriminant.ts';
@@ -28,8 +28,8 @@ interface FileContext {
 /** An `if` without `else` in a statement list, the statements of its branch, and the statements that follow it. */
 interface Split {
 	statement: ESTree.IfStatement;
-	branch: readonly ESTree.Statement[];
-	tail: readonly ESTree.Statement[];
+	branch: StatementSpan;
+	tail: StatementSpan;
 }
 
 /** The values of an `if (test) return a;` that the next statement, `return b;`, completes, or the same for `throw`. */
@@ -100,13 +100,15 @@ function checkList(
 	for (const [index, statement] of statements.entries()) {
 		if (statement.type !== 'IfStatement' || statement.alternate !== null) continue;
 
-		const tail = statements.slice(index + 1);
-		const pair = exitPairOf(statement, tail);
+		const next = statements[index + 1];
+		if (typeof next === 'undefined') continue;
+
+		const tail = statementSpan(next, statements.at(-1));
+		const pair = exitPairOf(statement, next);
 		const split = pair === null ? splitOf(services, statement, tail) : null;
 		if (pair === null && split === null) continue;
 		if (
-			(statements[index - 1]?.type === 'IfStatement' ||
-				statements[index + 1]?.type === 'IfStatement') &&
+			(statements[index - 1]?.type === 'IfStatement' || next.type === 'IfStatement') &&
 			decisions.owns(statement)
 		) {
 			continue;
@@ -126,10 +128,9 @@ function checkList(
  * The values of `if (test) return a;` with `return b;` as the next statement, or of `if (test) throw a;` with
  * `throw b;`, or `null` for any other `if`. The branch may hold its statement in a block of its own.
  */
-function exitPairOf(statement: ESTree.IfStatement, tail: readonly ESTree.Statement[]) {
+function exitPairOf(statement: ESTree.IfStatement, next: ESTree.Statement) {
 	const exit = exitOf(soleStatement(statement.consequent));
-	const [next] = tail;
-	if (exit === null || typeof next === 'undefined') return null;
+	if (exit === null) return null;
 
 	const following = exitOf(next);
 	return following?.keyword === exit.keyword
@@ -146,8 +147,7 @@ function exitPairOf(statement: ESTree.IfStatement, tail: readonly ESTree.Stateme
 
 /** The statement of a branch: the branch itself, or the only statement of its block, or `null` for any other block. */
 function soleStatement(branch: ESTree.Statement) {
-	if (branch.type !== 'BlockStatement') return branch;
-	return branch.body.length === 1 ? assertDefined(branch.body[0]) : null;
+	return branch.type === 'BlockStatement' ? onlyElement(branch.body) : branch;
 }
 
 /** The keyword and value of a `return` with an argument or of a `throw`, or `null` for any other statement. */
@@ -351,17 +351,22 @@ function branchText(sourceCode: SourceCode, node: ESTree.Expression) {
 function splitOf(
 	services: TypeServices | null,
 	statement: ESTree.IfStatement,
-	tail: readonly ESTree.Statement[],
+	tail: StatementSpan,
 ) {
 	const { consequent } = statement;
-	const last = tail.at(-1);
-	if (consequent.type !== 'BlockStatement' || typeof last === 'undefined') return null;
+	if (
+		consequent.type !== 'BlockStatement' ||
+		!exits(services, consequent) ||
+		!exits(services, tail.last)
+	) {
+		return null;
+	}
 
-	const branch = consequent.body;
-	if (branch.length === 0 || !exits(services, consequent) || !exits(services, last)) return null;
-	return lineCount(tail) + 2 <= lineCount(branch)
-		? ({ statement, branch, tail } satisfies Split)
-		: null;
+	const [first, ...rest] = consequent.body;
+	if (typeof first === 'undefined') return null;
+
+	const branch = statementSpan(first, rest.at(-1));
+	return tail.lines + 2 <= branch.lines ? ({ statement, branch, tail } satisfies Split) : null;
 }
 
 /**
@@ -409,12 +414,12 @@ function reportSplit(context: Context, negation: Negation, split: Split) {
 		messageId: 'shorterBranchFirst',
 		data: {
 			test: messageLabel(sourceCode.getText(statement.test)),
-			branchLines: String(lineCount(branch)),
-			tailLines: String(lineCount(tail)),
+			branchLines: String(branch.lines),
+			tailLines: String(tail.lines),
 		},
 		fix(fixer) {
-			const tailRange = spanOf(tail);
-			const last = assertDefined(tail.at(-1));
+			const tailRange = tail.range;
+			const { last } = tail;
 			if (!movesSafely(sourceCode, statement, tailRange) || endsInCall(last)) return null;
 
 			const text = invertedText(sourceCode, negation, split);
@@ -425,19 +430,20 @@ function reportSplit(context: Context, negation: Negation, split: Split) {
 	});
 }
 
-/** The number of lines from the first to the last of some statements. */
-function lineCount(statements: readonly ESTree.Statement[]) {
-	const {
-		loc: {
-			start: { line: first },
-		},
-	} = assertDefined(statements[0]);
-	const {
-		loc: {
-			end: { line: last },
-		},
-	} = assertDefined(statements.at(-1));
-	return last - first + 1;
+interface StatementSpan {
+	first: ESTree.Statement;
+	last: ESTree.Statement;
+	lines: number;
+	range: Range;
+}
+
+function statementSpan(first: ESTree.Statement, last = first) {
+	return {
+		first,
+		last,
+		lines: last.loc.end.line - first.loc.start.line + 1,
+		range: [first.range[0], last.range[1]] satisfies Range,
+	};
 }
 
 /**
@@ -488,20 +494,20 @@ function invertedText(
 	negation: Negation,
 	{ statement, branch, tail }: Split,
 ) {
-	const branchRange = spanOf(branch);
-	const tailRange = spanOf(tail);
+	const branchRange = branch.range;
+	const tailRange = tail.range;
 	const kept = [statement.test.range, branchRange, tailRange];
 	if (dropsComment(sourceCode, { range: [statement.range[0], tailRange[1]], kept })) return null;
 
 	const indent = indentation(sourceCode, statement);
-	const unit = indentation(sourceCode, assertDefined(branch[0])).slice(indent.length);
+	const unit = indentation(sourceCode, branch.first).slice(indent.length);
 	const condition = negatedText(sourceCode, negation, statement.test);
 	const tailText = reindented(sourceCode, tailRange, line => (line === '' ? line : unit + line));
 	const branchText = reindented(sourceCode, branchRange, line =>
 		line.startsWith(unit) ? line.slice(unit.length) : line,
 	);
 	const guard =
-		tail.length === 1 && !tailText.includes('\n')
+		tail.first === tail.last && !tailText.includes('\n')
 			? `if (${condition}) ${terminated(tailText)}`
 			: `if (${condition}) {\n${indent}${unit}${tailText}\n${indent}}`;
 	return `${guard}\n${indent}${branchText}`;
@@ -533,17 +539,6 @@ function isTemplateText(sourceCode: SourceCode, offset: number) {
 		default:
 			return false;
 	}
-}
-
-/** The range from the start of the first to the end of the last of some statements. */
-function spanOf(statements: readonly ESTree.Statement[]) {
-	const {
-		range: [start],
-	} = assertDefined(statements[0]);
-	const {
-		range: [, end],
-	} = assertDefined(statements.at(-1));
-	return [start, end] satisfies Range;
 }
 
 /** The text of a statement with a semicolon at its end, unless it ends in one or in a block. */

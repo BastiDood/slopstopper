@@ -155,7 +155,10 @@ function renderingOwner(node: ESTree.Node) {
 /** Whether a function is the first argument of a `useMemo` or `React.useMemo` call. */
 function isMemoCallback(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
 	const { parent } = fn;
-	if (parent.type !== 'CallExpression' || parent.arguments[0] !== fn) return false;
+	if (parent.type !== 'CallExpression') return false;
+
+	const [first] = parent.arguments;
+	if (first !== fn) return false;
 
 	const callee = unwrap(parent.callee);
 	return callee.type === 'Identifier'

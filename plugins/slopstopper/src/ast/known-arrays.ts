@@ -32,11 +32,10 @@ export function isStandardArrayMethod(services: TypeServices, property: ESTree.N
  */
 export function callbackCall(wrapper: ESTree.Node, method: string) {
 	const { parent } = wrapper;
-	return parent?.type === 'CallExpression' &&
-		parent.arguments[0] === wrapper &&
-		methodName(parent.callee) === method
-		? parent
-		: null;
+	if (parent?.type !== 'CallExpression') return null;
+
+	const [callback] = parent.arguments;
+	return callback === wrapper && methodName(parent.callee) === method ? parent : null;
 }
 
 /** How well an initializer is known to build an array of its own (see `arrayEvidence`). */

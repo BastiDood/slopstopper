@@ -10,7 +10,6 @@ import {
 } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { assertDefined } from '#assert.ts';
 import { findVariable } from '#ast/bindings.ts';
 import { isCallee, outermostWrapper } from '#ast/members.ts';
 import { isReservedWord } from '#ast/names.ts';
@@ -211,7 +210,7 @@ function checkFunction(
 	}
 
 	for (const [property, members] of groups) {
-		if (members.length >= 2) reportGroup(context, property, members);
+		reportGroup(context, property, members);
 	}
 }
 
@@ -222,7 +221,7 @@ function checkFunction(
 function reportCandidate(context: Context, candidate: Candidate) {
 	const { sourceCode } = context;
 	const { id, names, binding, projection } = candidate;
-	const alias = names.length === 1 && names[0] === 'length' ? `${id.name}Length` : null;
+	const alias = onlyElement(names) === 'length' ? `${id.name}Length` : null;
 	const pattern = alias === null ? `{ ${names.join(', ')} }` : `{ length: ${alias} }`;
 	const rewrite =
 		projection === null
@@ -253,7 +252,9 @@ function reportCandidate(context: Context, candidate: Candidate) {
 /** Reports a group of parameters that each read only `property`, suggesting that each destructure it under its own name. */
 function reportGroup(context: Context, property: string, members: readonly Candidate[]) {
 	const { sourceCode } = context;
-	const first = assertDefined(members[0]);
+	const [first, ...rest] = members;
+	if (typeof first === 'undefined' || rest.length === 0) return;
+
 	const data = { property, names: members.map(({ id }) => id.name).join('`, `') };
 
 	const fixes =

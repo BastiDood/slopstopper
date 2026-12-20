@@ -79,7 +79,11 @@ test('Paragraph fixes preserve declaration order until the move suggestion is ap
 	return result;
 }`);
 	expect(messages.map(({ ruleId }) => ruleId)).toEqual(['slopstopper/no-premature-declaration']);
-	const move = messages[0]?.suggestions?.[0]?.fix;
+	const [message, ...others] = messages;
+	expect(others).toHaveLength(0);
+	const [suggestion, ...alternatives] = message?.suggestions ?? [];
+	expect(alternatives).toHaveLength(0);
+	const move = suggestion?.fix;
 	expect.assert(typeof move !== 'undefined');
 	const {
 		range: [start, end],

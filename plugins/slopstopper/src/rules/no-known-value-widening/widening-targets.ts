@@ -96,7 +96,8 @@ function recordTarget(
 	context: ResolvedType,
 	{ typeArguments }: ESTree.TSTypeReference,
 ) {
-	const [key] = typeArguments?.params ?? [];
+	const [key, , ...rest] = typeArguments?.params ?? [];
+	if (rest.length > 0) return null;
 	return typeof key === 'undefined' || isBroadKey(sourceCode, within(context, key))
 		? 'open dictionary'
 		: null;

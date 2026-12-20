@@ -1,6 +1,6 @@
 import type { ESTree } from '@oxlint/plugins';
 
-import { assertDefined } from '#assert.ts';
+import { onlyElement } from '#arrays.ts';
 import { negatedNumber } from '#ast/literals.ts';
 import { leadingOperand, logicalOperands } from '#ast/logical-operands.ts';
 import { propertyName } from '#ast/property-keys.ts';
@@ -172,13 +172,9 @@ export function operandKey(node: ESTree.Expression) {
 		case 'Literal':
 			return 'regex' in target ? null : `${typeof target.value}:${String(target.value)}`;
 		case 'TemplateLiteral': {
-			const [quasi] = target.quasis;
-			const {
-				value: { cooked },
-			} = assertDefined(quasi);
-			return target.expressions.length === 0 && typeof cooked === 'string'
-				? `string:${cooked}`
-				: null;
+			const quasi = onlyElement(target.quasis);
+			const cooked = quasi?.value.cooked;
+			return typeof cooked === 'string' ? `string:${cooked}` : null;
 		}
 		case 'UnaryExpression': {
 			const value = negatedNumber(target);

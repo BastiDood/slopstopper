@@ -1,5 +1,6 @@
 import type { ESTree, SourceCode } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { onlyDefinition, resolvedVariable } from '#ast/bindings.ts';
 
 /** The type arguments that the type parameters of expanded aliases stand for, each in the context where it is written. */
@@ -158,7 +159,8 @@ export function transparentArgument(
 		case 'Partial':
 		case 'Required':
 		case 'NonNullable':
-			return typeArguments?.params[0] ?? null;
+			return onlyElement(typeArguments?.params ?? []);
+
 		default:
 			return null;
 	}

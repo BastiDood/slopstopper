@@ -1,5 +1,6 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import type { Signature } from '#ast/parameters.ts';
 import {
@@ -91,7 +92,8 @@ function promisedType(sourceCode: SourceCode, reference: ESTree.TSTypeReference)
 	switch (globalTypeName(sourceCode, reference)) {
 		case 'Promise':
 		case 'PromiseLike':
-			return reference.typeArguments?.params[0] ?? null;
+			return onlyElement(reference.typeArguments?.params ?? []);
+
 		default:
 			return null;
 	}

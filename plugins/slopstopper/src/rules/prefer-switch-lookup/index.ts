@@ -149,7 +149,8 @@ export const PREFER_SWITCH_LOOKUP = {
 } satisfies CreateRule;
 
 /** The configured limits merged over the defaults. Options are untrusted input, so non-number values are ignored. */
-function parseLimits([option]: Readonly<Options>) {
+function parseLimits([option, ...rest]: Readonly<Options>) {
+	if (rest.length > 0) return DEFAULT_LIMITS;
 	if (typeof option !== 'object' || option === null || Array.isArray(option)) {
 		return DEFAULT_LIMITS;
 	}

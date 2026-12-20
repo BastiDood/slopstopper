@@ -1,7 +1,6 @@
 import type { ESTree, SourceCode, Reference } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { assertDefined } from '#assert.ts';
 import {
 	constInitializer,
 	onlyDefinition,
@@ -242,8 +241,8 @@ function staticKey(key: ESTree.Expression, computed: boolean) {
 		case 'Literal':
 			return 'regex' in key ? null : String(key.value);
 		case 'TemplateLiteral': {
-			const { value } = assertDefined(key.quasis[0]);
-			return key.expressions.length === 0 ? value.cooked : null;
+			const quasi = onlyElement(key.quasis);
+			return quasi?.value.cooked ?? null;
 		}
 		case 'UnaryExpression': {
 			const negative = negatedNumber(key);
@@ -277,12 +276,11 @@ export function holdsHandlers(sourceCode: SourceCode, values: readonly ESTree.Ex
 }
 
 /** The key and value of a Map entry written as a dense pair, with optional type wrappers. */
-function pairOf(elements: ESTree.ArrayExpression['elements']) {
-	if (elements.length !== 2) return null;
+function pairOf([key, value, ...rest]: ESTree.ArrayExpression['elements']) {
+	if (typeof key === 'undefined' || typeof value === 'undefined' || rest.length > 0) return null;
 
-	const [key, value] = elements;
-	const keyNode = expressionElement(assertDefined(key));
-	const valueNode = expressionElement(assertDefined(value));
+	const keyNode = expressionElement(key);
+	const valueNode = expressionElement(value);
 	return keyNode === null || valueNode === null ? null : { key: keyNode, value: valueNode };
 }
 

@@ -118,7 +118,10 @@ function isPredicateReturn(services: TypeServices | null, value: ESTree.Expressi
 	if (callback === null) return false;
 
 	const { parent } = callback;
-	if (parent.type !== 'CallExpression' || parent.arguments[0] !== callback) return false;
+	if (parent.type !== 'CallExpression') return false;
+
+	const [first] = parent.arguments;
+	if (first !== callback) return false;
 
 	const target = methodTarget(parent.callee);
 	return target === null || !isPredicateMethod(target.name)

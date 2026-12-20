@@ -86,7 +86,8 @@ function isNumericGuard(
 ) {
 	if (callee.type !== 'MemberExpression') return false;
 
-	const [first, second] = args;
+	const [first, second, ...rest] = args;
+	if (rest.length > 0) return false;
 	if (typeof first === 'undefined' || first.type === 'SpreadElement') return false;
 
 	const { sourceCode } = context.bindings;
@@ -98,7 +99,6 @@ function isNumericGuard(
 		: skipWhenTrue &&
 				method === 'is' &&
 				isGlobal(sourceCode, callee.object, 'Object') &&
-				args.length === 2 &&
 				typeof second !== 'undefined' &&
 				second.type !== 'SpreadElement' &&
 				((isGlobal(sourceCode, second, 'NaN') && isParameter(context, unwrap(first))) ||

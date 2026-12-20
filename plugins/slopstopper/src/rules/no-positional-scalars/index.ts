@@ -106,9 +106,10 @@ function check(context: Context, settings: Settings, node: Signature) {
 }
 
 /** The configured thresholds merged over the defaults. Options are untrusted input, so non-number values are ignored. */
-function parseThresholds(options: Readonly<Options>) {
+function parseThresholds([option, ...rest]: Readonly<Options>) {
 	const thresholds = { ...DEFAULT_THRESHOLDS };
-	const [option] = options;
+
+	if (rest.length > 0) return thresholds;
 	if (typeof option === 'object' && option !== null && !Array.isArray(option)) {
 		for (const kind of SCALAR_KINDS) {
 			const value = option[kind];

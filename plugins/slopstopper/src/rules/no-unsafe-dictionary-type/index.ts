@@ -237,7 +237,8 @@ function referencedValueTypes(
 	const wrapped = transparentArgument(globalName, type);
 	if (wrapped !== null) return valueTypes(sourceCode, within(resolved, wrapped));
 
-	const [first, second] = type.typeArguments?.params ?? [];
+	const [first, second, ...rest] = type.typeArguments?.params ?? [];
+	if (rest.length > 0) return [];
 
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these global names declare dictionaries, so `default` covers `null` and every other name.
 	switch (globalName) {

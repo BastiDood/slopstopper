@@ -65,9 +65,8 @@ function isInsideMutateOptions(sourceCode: SourceCode, node: ESTree.Node) {
 function isMutateOptions(sourceCode: SourceCode, options: ESTree.ObjectExpression) {
 	const wrapper = outermostWrapper(options);
 	const { parent } = wrapper;
-	return (
-		parent.type === 'CallExpression' &&
-		parent.arguments[1] === wrapper &&
-		mutationMethodOf(sourceCode, parent.callee) === 'mutate'
-	);
+	if (parent.type !== 'CallExpression') return false;
+
+	const [, candidate] = parent.arguments;
+	return candidate === wrapper && mutationMethodOf(sourceCode, parent.callee) === 'mutate';
 }

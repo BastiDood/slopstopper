@@ -518,10 +518,10 @@ function isWritten(member: ESTree.MemberExpression) {
 /** Whether a call is `Object.hasOwn(table, key)` of the global `Object`, with the table as its first argument. */
 function isHasOwnCall(
 	sourceCode: SourceCode,
-	{ callee, arguments: args }: ESTree.CallExpression,
+	{ callee, arguments: [object, key, ...rest] }: ESTree.CallExpression,
 	table: ESTree.Node,
 ) {
-	if (args.length !== 2 || args[0] !== table) return false;
+	if (object !== table || typeof key === 'undefined' || rest.length > 0) return false;
 
 	const target = methodTarget(callee);
 	return target?.name === 'hasOwn' && isGlobal(sourceCode, target.object, 'Object');

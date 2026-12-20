@@ -1,5 +1,6 @@
 import type { ESTree, Reference, SourceCode, Variable } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { findVariable } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { dropsComment } from '#ast/ranges.ts';
@@ -121,12 +122,8 @@ export function hasConsecutivePatterns(
 		const statement = parent.body[start + index];
 		if (statement?.type !== 'VariableDeclaration' || statement.kind !== 'const') return false;
 
-		const [next] = statement.declarations;
-		return (
-			statement.declarations.length === 1 &&
-			next?.init === identifier &&
-			next.id.type === 'ObjectPattern'
-		);
+		const next = onlyElement(statement.declarations);
+		return next?.init === identifier && next.id.type === 'ObjectPattern';
 	});
 }
 

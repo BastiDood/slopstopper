@@ -198,12 +198,15 @@ export class IntersectionIndex {
 
 /** The argument that supplies the keys of a built-in mapped type. */
 function keySource(name: string, reference: ESTree.TSTypeReference) {
+	const [first, second, ...rest] = reference.typeArguments?.params ?? [];
+	if (rest.length > 0) return null;
+
 	switch (name) {
 		case 'Pick':
-			return reference.typeArguments?.params[1] ?? null;
+			return second ?? null;
 		case 'Omit':
 		case 'Record':
-			return reference.typeArguments?.params[0] ?? null;
+			return first ?? null;
 		default:
 			return transparentArgument(name, reference);
 	}
