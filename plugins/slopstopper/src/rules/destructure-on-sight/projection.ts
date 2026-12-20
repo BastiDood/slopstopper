@@ -1,11 +1,12 @@
 import type { ESTree, Reference, SourceCode, Variable } from '@oxlint/plugins';
 
 import { findVariable } from '#ast/bindings.ts';
+import { unwrap } from '#ast/discriminant.ts';
 import { dropsComment } from '#ast/ranges.ts';
 
 type Pattern = ESTree.ArrayPattern | ESTree.ObjectPattern;
 
-/** A `const` pattern that opens the body of the function or loop binding its source. */
+/** A `const` pattern that immediately extracts fields from a binding. */
 export interface Projection {
 	declaration: ESTree.VariableDeclaration;
 	pattern: Pattern;
@@ -15,7 +16,8 @@ export interface Projection {
 export function earlyProjection(
 	sourceCode: SourceCode,
 	identifier: Reference['identifier'],
-	{ body }: ESTree.BlockStatement,
+	site: ESTree.BlockStatement | ESTree.VariableDeclaration,
+	binding: ESTree.BindingIdentifier,
 ) {
 	const node = identifier.parent;
 	if (node.type !== 'VariableDeclarator' || node.init !== identifier) return null;
@@ -32,18 +34,78 @@ export function earlyProjection(
 	if (
 		parent.type !== 'VariableDeclaration' ||
 		parent.kind !== 'const' ||
-		parent.declarations.length !== 1 ||
-		body.find(
-			statement => !('directive' in statement) || typeof statement.directive !== 'string',
-		) !== parent
+		parent.declarations.length !== 1
 	) {
 		return null;
+	}
+
+	if (site.type === 'VariableDeclaration') {
+		if (site.parent !== parent.parent || site.declarations.length !== 1) return null;
+
+		const previous = sourceCode.getTokenBefore(parent);
+		if (previous?.range[1] !== site.range[1] || !canNest(binding)) return null;
+	} else {
+		const first = site.body.find(
+			statement => !('directive' in statement) || typeof statement.directive !== 'string',
+		);
+		if (first !== parent) return null;
 	}
 
 	const variables = sourceCode.getDeclaredVariables(node);
 	return variables.length > 0
 		? ({ declaration: parent, pattern: id, variables } satisfies Projection)
 		: null;
+}
+
+/** Later getters and iterator cleanup must finish before reading the nested fields. */
+function canNest({ parent }: ESTree.Node): boolean {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only trailing object properties can lead to the declaration.
+	switch (parent?.type) {
+		case 'Property': {
+			const pattern = parent.parent;
+			return (
+				pattern.type === 'ObjectPattern' &&
+				pattern.properties.at(-1) === parent &&
+				canNest(pattern)
+			);
+		}
+		case 'VariableDeclarator':
+			break;
+		default:
+			return false;
+	}
+
+	// An annotated binding may be narrower at the next statement.
+	const {
+		init,
+		id: { typeAnnotation },
+	} = parent;
+	return (
+		init !== null &&
+		(typeof typeAnnotation === 'undefined' || typeAnnotation === null) &&
+		canNestInitializer(init)
+	);
+}
+
+/** Patterns can change literal inference through generic calls and remove inferred function names. */
+function canNestInitializer(expression: ESTree.Expression): boolean {
+	const value = unwrap(expression);
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Limit suggestions to existing values and simple calls.
+	switch (value.type) {
+		case 'Identifier':
+		case 'MemberExpression':
+		case 'Literal':
+			return true;
+		case 'AwaitExpression':
+			return canNestInitializer(value.argument);
+		case 'CallExpression':
+		case 'NewExpression':
+			return value.arguments.every(
+				argument => argument.type !== 'SpreadElement' && canNestInitializer(argument),
+			);
+		default:
+			return false;
+	}
 }
 
 /** Separate object patterns can share a binding. Separate tuple reads can consume an iterator twice. */

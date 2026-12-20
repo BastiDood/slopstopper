@@ -173,8 +173,9 @@ export function operandKey(node: ESTree.Expression) {
 			return 'regex' in target ? null : `${typeof target.value}:${String(target.value)}`;
 		case 'TemplateLiteral': {
 			const [quasi] = target.quasis;
-			const { value } = assertDefined(quasi);
-			const { cooked } = value;
+			const {
+				value: { cooked },
+			} = assertDefined(quasi);
 			return target.expressions.length === 0 && typeof cooked === 'string'
 				? `string:${cooked}`
 				: null;

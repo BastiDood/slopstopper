@@ -34,7 +34,7 @@ const LEADING_HORIZONTAL_WHITESPACE_REGEX = /^[\t ]*/u;
  * Where a binding takes the destructuring pattern: a declarator or a parameter, an arrow parameter without parentheses,
  * which needs them around the pattern, or a parameter of a function whose `'use strict'` directive forbids the pattern.
  */
-type Binding = 'declarator' | 'parameter' | 'bareArrowParameter' | 'strictParameter';
+type Binding = 'local' | 'loop' | 'parameter' | 'bareArrowParameter' | 'strictParameter';
 
 /** A static property read off the binding, as in `x.p`, with the scope that reads it. */
 interface PropertyRead {
@@ -76,7 +76,7 @@ interface LoopSite {
 	body: ESTree.Statement;
 }
 
-type Site = ParameterSite | LoopSite;
+type Site = ParameterSite | LoopSite | ESTree.VariableDeclaration;
 
 /**
  * Reports a function parameter or `const` binding whose every use reads a static property off it, as in `x.p`, in
@@ -128,8 +128,9 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 				}
 
 				const loop = parent.parent.type === 'ForOfStatement' ? parent.parent : null;
-				const site: Site | null = loop === null ? null : { type: 'loop', body: loop.body };
-				if (site === null && (id.type !== 'Identifier' || node.init === null)) return;
+				if (loop === null && node.init === null) return;
+
+				const site: Site = loop === null ? parent : { type: 'loop', body: loop.body };
 
 				for (const variable of sourceCode.getDeclaredVariables(node)) {
 					const identifier = onlyElement(variable.identifiers);
@@ -148,7 +149,7 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 							...result,
 							variable,
 							id: identifier,
-							binding: 'declarator',
+							binding: loop === null ? 'local' : 'loop',
 						});
 					}
 				}
@@ -288,28 +289,34 @@ function findCandidate(
 	services: TypeServices | null,
 	{ references, scope: { variableScope } }: Variable,
 	id: ESTree.BindingIdentifier,
-	site: Site | null,
+	site: Site,
 ): Reads | 'destructureOutput' | 'destructureProjection' | null {
 	const reads: PropertyRead[] = [];
 	const remaining: Reference[] = [];
+	const local = site.type === 'VariableDeclaration';
+	const nestedLocal = local && id.parent.type !== 'VariableDeclarator';
 	let projection: Projection | null = null;
 	for (const reference of references) {
 		if (reference.init) continue;
 		if (reference.isWrite() || reference.from.variableScope !== variableScope) {
 			return null;
 		}
-		if (site?.type === 'loop' && !isWithin(reference.identifier.range, site.body.range)) {
+		if (site.type === 'loop' && !isWithin(reference.identifier.range, site.body.range)) {
 			return null;
 		}
+		if (local && projection !== null) return null;
 
-		const read = propertyRead(reference);
+		const read = nestedLocal ? null : propertyRead(reference);
 		if (read !== null) {
 			reads.push(read);
 			continue;
 		}
-		if (site?.body?.type !== 'BlockStatement') return null;
+		if (local && reads.length > 0) return null;
 
-		const found = earlyProjection(sourceCode, reference.identifier, site.body);
+		const container = projectionSite(site);
+		if (container === null) return null;
+
+		const found = earlyProjection(sourceCode, reference.identifier, container, id);
 		if (found !== null) projection = found;
 		else if (projection === null) return null;
 		else remaining.push(reference);
@@ -318,7 +325,7 @@ function findCandidate(
 	if (remaining.length > 0) {
 		if (projection === null || reads.length > 0) return null;
 		if (hasConsecutivePatterns(projection, remaining)) return 'destructureProjection';
-		return site?.type === 'loop' &&
+		return site.type === 'loop' &&
 			remaining.length >= 2 &&
 			remaining.every(reference => isProjectedOutput(reference, projection))
 			? 'destructureOutput'
@@ -342,6 +349,11 @@ function findCandidate(
 		names.length === 0 ||
 		(services === null ? !isNarrowing : hasEveryProperty(services, id, names));
 	return isDestructurable ? { projection, reads, names } : null;
+}
+
+function projectionSite(site: Site) {
+	if (site.type === 'VariableDeclaration') return site;
+	return site.body?.type === 'BlockStatement' ? site.body : null;
 }
 
 /** Whether every property name exists on every member of the type of a binding, or on the type when it is no union. */
@@ -603,8 +615,16 @@ function projectionRewrite(sourceCode: SourceCode, candidate: Candidate, project
 	const { scope } = variable;
 
 	if (!canMoveProjection(sourceCode, projection)) return null;
-	// Keep semicolonless directives separate and avoid exposing a new directive.
-	if (candidate.binding !== 'declarator') {
+	if (candidate.binding === 'local') {
+		// Removing the only terminator could join the initializer to the following expression.
+		const previous = sourceCode.getTokenBefore(projection.declaration);
+		const last = sourceCode.getLastToken(projection.declaration);
+		return previous?.value !== ';' && last?.value === ';'
+			? null
+			: { candidate, pattern: sourceCode.getText(pattern), localOf: (name: string) => name };
+	}
+	if (candidate.binding !== 'loop') {
+		// Keep semicolonless directives separate and avoid exposing a new directive.
 		const previous = sourceCode.getTokenBefore(projection.declaration);
 		if (previous?.type === 'String') return null;
 

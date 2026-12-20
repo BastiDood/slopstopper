@@ -45,8 +45,9 @@ export const NO_PLAIN_TEMPLATE_LITERAL = defineRule({
 			TemplateLiteral(node) {
 				if (node.expressions.length > 0 || isTagged(node)) return;
 
-				const { value } = assertSingle(node.quasis);
-				const { cooked, raw } = value;
+				const {
+					value: { cooked, raw },
+				} = assertSingle(node.quasis);
 				if (LINE_BREAK_REGEX.test(raw)) return;
 				// An untagged template with an invalid escape is a syntax error, so `cooked` is only `null` defensively.
 				if (cooked === null || PLACEHOLDER_REGEX.test(cooked)) return;

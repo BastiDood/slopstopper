@@ -5,6 +5,15 @@ import { DESTRUCTURE_ON_SIGHT } from './index.ts';
 
 OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 	valid: [
+		'const handler = () => 42; const { name } = handler; use(name);',
+		'const Handler = class {}; const { name } = Handler; use(name);',
+		'const values = [1, 2]; const [first, second, third] = values; use(first, second, third);',
+		'const { output } = build(); const [script] = output; if (output.length !== 1) throw Error(); use(script);',
+		'const { output } = build(); await refresh(); const [script] = output; use(script);',
+		// A later getter or iterator close can mutate the projected value.
+		'const { output, metadata } = build(); const [script] = output; use(script, metadata);',
+		'const [output] = files; const [script] = output; use(script);',
+		'const { output } = build(); const [script] = output; register(() => output); use(script);',
 		// A whole use: a method call that needs `this`, a member write, and an optional or computed read.
 		'function f(x) { return x.m(); }',
 		'function f(x) { x.a = 1; return x.b; }',
@@ -29,6 +38,30 @@ OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 		'for (const x of xs) { const { a } = x; output.push({ x, a }); inspect(x); warnings.push({ x, a }); }',
 	],
 	invalid: [
+		{
+			code: 'const result = load()\nconst { id } = result;\n[id].forEach(use);',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
+		{
+			code: 'const { output } = await build(options); const [script] = output; use(script);',
+			errors: [
+				projectionError('const { output: [script] } = await build(options); use(script);'),
+			],
+		},
+		{
+			code: 'const { result: { data: row } } = load(); const { id: key } = row; use(key);',
+			errors: [
+				projectionError('const { result: { data: { id: key } } } = load(); use(key);'),
+			],
+		},
+		{
+			code: 'const result = load(); const { id } = result; use(id);',
+			errors: [projectionError('const { id } = load(); use(id);')],
+		},
+		{
+			code: 'const { output } = build(); const [script = fallback()] = output; use(script);',
+			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
+		},
 		{
 			code: "async function save(x) { 'use server'\n const { id } = x;\n [id].forEach(emit) }",
 			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
@@ -157,6 +190,14 @@ OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 UNTYPED_RULE_TESTER.run('destructure-on-sight', eslintRule(DESTRUCTURE_ON_SIGHT), {
 	valid: [],
 	invalid: [
+		{
+			code: 'const { output } = await build(); const [script] = output; if (typeof script === "undefined") throw Error(); use(script);',
+			errors: [
+				projectionError(
+					'const { output: [script] } = await build(); if (typeof script === "undefined") throw Error(); use(script);',
+				),
+			],
+		},
 		{
 			code: 'for (const { candidate } of xs) { const { a } = candidate; use(a); }',
 			errors: [projectionError('for (const { candidate: { a } } of xs) { use(a); }')],

@@ -8,6 +8,12 @@ The rule also reports when a loop destructures a value at the start of its body 
 
 A read that narrows, such as `x.type === 'a'`, usually narrows a union whose other properties only some members have, so destructuring them would not type-check. A read counts as narrowing when it is an operand of `===`, `!==`, `==`, `!=`, or `in`, a `switch` discriminant, or the operand of `typeof`. Without type information, a narrowing read exempts the binding.
 
+The rule also checks adjacent `const` declarations. If the second declaration destructures the first binding and nothing else uses it, combine the patterns. For example, `const { output } = await build(options); const [script] = output;` becomes `const { output: [script] } = await build(options);`. Keep `output` when you also check `output.length`. A defined first element does not rule out extra files.
+
+For nested bindings, the rule follows only the last property at each object level. A later getter could change the value before the second declaration runs. The rule also skips bindings inside array patterns because closing the outer iterator can run user code.
+
+The adjacent declaration check covers unannotated bindings initialized from existing names, property reads, primitive literals, and simple calls, including awaited calls. It skips complex initializers and arguments such as object and array literals or callbacks. A pattern can change TypeScript inference even through a generic call. Removing a binding can also change the runtime name of an anonymous function or class.
+
 ## Examples
 
 Incorrect:
