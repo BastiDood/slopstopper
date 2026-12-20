@@ -10,7 +10,7 @@ import type {
 
 import { onlyElement } from '#arrays.ts';
 import { unwrap } from '#ast/discriminant.ts';
-import { isTypeQueryName } from '#ast/members.ts';
+import { isTypeQueryName, outermostUse } from '#ast/members.ts';
 
 /**
  * Whether an identifier resolves to a local binding with exactly one definition and no write besides its
@@ -138,7 +138,7 @@ export function constInitializer({ node }: Definition) {
 /**
  * The name, variable, and reads in this file of a `const` declarator that binds one identifier, and whether it is
  * exported (see `isExportedVariable`), which lets other modules read it too. Returns `null` when the declarator binds a
- * pattern, belongs to a `let` or `var`, or has no read in this file.
+ * pattern, belongs to a `let` or `var`, or has neither a local read nor an export.
  */
 export function constReads(sourceCode: SourceCode, declarator: ESTree.VariableDeclarator) {
 	const { id, parent } = declarator;
@@ -153,10 +153,13 @@ export function constReads(sourceCode: SourceCode, declarator: ESTree.VariableDe
 	const variable = onlyElement(sourceCode.getDeclaredVariables(declarator));
 	if (variable === null) return null;
 
-	const reads = readsOf(variable);
-	return reads.length === 0
+	const exported = isExportedVariable(variable);
+	const reads = exported
+		? variable.references.filter(({ init, identifier }) => !init && !isExportName(identifier))
+		: readsOf(variable);
+	return reads.length === 0 && !exported
 		? null
-		: { id, declaration: parent, variable, reads, exported: isExportedVariable(variable) };
+		: { id, declaration: parent, variable, reads, exported };
 }
 
 /**
@@ -172,13 +175,19 @@ export function isExportedVariable({ defs, references }: Variable) {
 
 /** Whether an identifier names a local variable that an `export { x }` or `export default x` exports. */
 function isExportName(identifier: ESTree.Node) {
-	const { parent } = identifier;
+	const wrapper = outermostUse(identifier);
+	const { parent } = wrapper;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only export specifiers and default exports export a local name, so `default` covers the rest.
 	switch (parent?.type) {
 		case 'ExportSpecifier':
-			return parent.local === identifier;
+			return (
+				parent.local === identifier &&
+				parent.exportKind !== 'type' &&
+				parent.parent.type === 'ExportNamedDeclaration' &&
+				parent.parent.exportKind !== 'type'
+			);
 		case 'ExportDefaultDeclaration':
-			return parent.declaration === identifier;
+			return parent.declaration === wrapper;
 		default:
 			return false;
 	}

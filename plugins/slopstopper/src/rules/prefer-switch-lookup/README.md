@@ -142,7 +142,9 @@ A table called directly or through a local alias uses the `dispatch` limit when 
 
 ### Exported Tables
 
-An exported array or object frozen with `Object.freeze` can keep its existing export and receive diagnostics on individual local lookups. Mutable exported containers, including `Map` and `Set`, can gain or lose entries in another module, so the rule leaves them alone. Frozen arrays searched by row keys need frozen rows too.
+An exported array or object frozen with `Object.freeze` can keep its existing export and receive diagnostics on individual local lookups. Frozen arrays searched by row keys need frozen rows too.
+
+Other exported containers can change in another module, so the rule generally leaves them alone. One exception is an exported `const` object with 2 to `dispatch` distinct static keys whose values are all inline functions, methods, local function declarations, or local constants initialized with functions. Even without a local lookup, the rule suggests an exhaustive `switch` that returns the selected function. The rule skips non-arrow functions containing `this` because they can change the table through their receiver. Local mutation, enumeration, static member reads, or passing the object to another function suppress this suggestion. Check consumers before changing the export. The rule cannot see whether another module needs the whole registry.
 
 ```ts
 export const CLASSES = Object.freeze(['low', 'medium', 'high'] as const);

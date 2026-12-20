@@ -123,7 +123,7 @@ interface Cases {
 
 export class DecisionIndex {
 	#dynamic = false;
-	readonly #bindings: BindingIndex;
+	readonly bindings: BindingIndex;
 	readonly #parser: CaseTests;
 	readonly #stable = new Map<Variable, boolean>();
 	readonly isCaseComparand: CaseComparand;
@@ -135,9 +135,9 @@ export class DecisionIndex {
 	readonly #owned = new WeakSet<ESTree.IfStatement>();
 
 	constructor(sourceCode: SourceCode) {
-		this.#bindings = new BindingIndex(sourceCode);
-		this.isCaseComparand = caseComparandsOf(this.#bindings);
-		this.#parser = new CaseTests(this.#bindings, this.isCaseComparand);
+		this.bindings = new BindingIndex(sourceCode);
+		this.isCaseComparand = caseComparandsOf(this.bindings);
+		this.#parser = new CaseTests(this.bindings, this.isCaseComparand);
 	}
 
 	/** Each reporter can start traversal independently. #inList parses each statement list once. */
@@ -188,14 +188,11 @@ export class DecisionIndex {
 			case 'BinaryExpression':
 				return this.#stableComparison(node);
 			case 'Identifier': {
-				if (
-					node.name === 'undefined' &&
-					this.#bindings.sourceCode.isGlobalReference(node)
-				) {
+				if (node.name === 'undefined' && this.bindings.sourceCode.isGlobalReference(node)) {
 					return true;
 				}
 
-				const variable = this.#bindings.resolve(node);
+				const variable = this.bindings.resolve(node);
 				if (variable === null) return false;
 
 				const known = this.#stable.get(variable);

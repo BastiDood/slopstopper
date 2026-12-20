@@ -107,6 +107,27 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup', PREFER_SWITCH_LOOKUP, {
 
 OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 	valid: [
+		'export const T = { a: () => 1 };',
+		'export const T = { a: () => 1, b: 2 };',
+		'export const T = { a: { run() {} }, b: { run() {} } };',
+		"import { run } from './actions'; export const T = { run, stop() {} };",
+		'function run() {} run = other; export const T = { run, stop() {} };',
+		'export const T = { a() {}, b() {} }; T[k] = other;',
+		'export const T = { a() { this.a = this.b; }, b() {} }; T[k]();',
+		'export const T = { __proto__: () => 1, b() {} };',
+		'export const T = { a() {}, [`a`]() {} };',
+		'export const T = { a() {}, b() {} }; T.a();',
+		"export const T = { a() {}, b() {} }; T['a' as const]();",
+		'type T = string; const T = { a() {}, b() {} }; export { type T };',
+		'export const T = { a() {}, b() {} }; const alias = T; Object.entries(alias);',
+		'export const T = { a() {}, b() {} }; register(T);',
+		'export const T = { a() {}, get b() { return f; } };',
+		'export const T = { a() {}, [key]() {} };',
+		"export const T = { a() {}, ['a']() {} };",
+		{
+			code: 'export const T = { a() {}, b() {} };',
+			options: [{ dispatch: 1 }],
+		},
 		// Iterating a table needs its entries, which a `switch` does not hold.
 		"const A = ['a', 'b']; for (const a of A) f(a);",
 		// An exported table above its limit stays for other modules, which can depend on the array itself.
@@ -206,6 +227,31 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 	],
 	invalid: [
+		{
+			code: `export const sections = {
+				summary: Header, 'summary/settings': Settings, verdicts: Verdicts, cases: Cases,
+			} satisfies Record<ReportSection, (props: ReportProps) => JSX.Element>;
+			function Header() {} function Settings() {} function Verdicts() {} function Cases() {}`,
+			errors: [{ messageId: 'switchExportedHandlers', data: { count: 4 } }],
+			output: null,
+		},
+		{
+			code: 'const run = () => 1; const T = { run, stop: function() {} }; export { T as actions };',
+			errors: [{ messageId: 'switchExportedHandlers', data: { count: 2 } }],
+		},
+		{
+			code: 'const T = { [-1]() {}, b() {} }; export default T satisfies Record<string, () => void>;',
+			errors: [{ messageId: 'switchExportedHandlers', data: { count: 2 } }],
+		},
+		{
+			code: "function run(x: string): void; function run(x: number): void; function run(x: string | number) {} export const T = { [`start`]: run, ['__proto__']() {} };",
+			errors: [{ messageId: 'switchExportedHandlers', data: { count: 2 } }],
+		},
+		{
+			code: 'export const T = { a: () => 1, b() {} }; if (Object.hasOwn(T, k)) T[k]();',
+			options: [{ dispatch: 2, values: 1 }],
+			errors: [{ messageId: 'switchExportedHandlers', data: { count: 2 } }],
+		},
 		{
 			code: "const T = { a: { joins: false, spacing: null }, b: { joins: true, spacing: 'join' } } as const; type K = keyof typeof T; function f(k: K) { if (T[k].joins) return T[k]['spacing']; }",
 			errors: table('switchValues', 'object', 2, { advice: KEEP_ENTRIES }),

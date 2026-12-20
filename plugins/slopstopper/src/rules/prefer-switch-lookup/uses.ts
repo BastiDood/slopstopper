@@ -59,34 +59,36 @@ export interface TableRead {
 	use: TableUse;
 }
 
-/** Reads of a local table, following immutable aliases that stay local. */
-export function usesOf(
+interface LookupUseCollection {
+	readonly reads: TableRead[];
+	readonly aliases: ESTree.VariableDeclarator[];
+}
+
+/** Follow stable local aliases. The optional collection is complete only when every use qualifies. */
+export function onlyLookupUses(
 	sourceCode: SourceCode,
 	kind: TableKind,
 	reads: readonly Reference[],
-	aliases: ESTree.VariableDeclarator[],
-): TableRead[] | null {
-	const uses: TableRead[] = [];
+	collect?: LookupUseCollection,
+): boolean {
 	for (const { identifier } of reads) {
 		const use = tableUse(sourceCode, kind, identifier);
 		if (use !== null) {
-			uses.push({ node: identifier, use });
+			collect?.reads.push({ node: identifier, use });
 			continue;
 		}
 
 		const wrapper = outermostUse(identifier);
 		const { parent } = wrapper;
-		if (parent?.type !== 'VariableDeclarator' || parent.init !== wrapper) return null;
+		if (parent?.type !== 'VariableDeclarator' || parent.init !== wrapper) return false;
 
 		const alias = aliasReads(sourceCode, parent);
-		if (alias === null || alias.exported) return null;
+		if (alias === null || alias.exported) return false;
 
-		aliases.push(parent);
-		const aliasUses = usesOf(sourceCode, kind, alias.reads, aliases);
-		if (aliasUses === null) return null;
-		uses.push(...aliasUses);
+		collect?.aliases.push(parent);
+		if (!onlyLookupUses(sourceCode, kind, alias.reads, collect)) return false;
 	}
-	return uses;
+	return true;
 }
 
 /**
@@ -274,8 +276,7 @@ function objectUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | nul
 			return property?.type === 'Property' &&
 				property.computed &&
 				property.key.type !== 'PrivateIdentifier' &&
-				!isCaseLiteral(property.key) &&
-				!isNullLiteral(property.key)
+				isDynamicProperty(property.key)
 				? { kind: 'value' }
 				: null;
 		}
@@ -296,7 +297,12 @@ function objectUse(sourceCode: SourceCode, wrapper: ESTree.Node): TableUse | nul
  * as in `O[K]` or `O[E.A]`, counts as dynamic, even when the name holds a constant.
  */
 function isDynamicKey({ computed, property }: ESTree.MemberExpression) {
-	return computed && !isCaseLiteral(property) && !isNullLiteral(property);
+	return computed && isDynamicProperty(property);
+}
+
+function isDynamicProperty(property: ESTree.Expression) {
+	const key = unwrap(property);
+	return !isCaseLiteral(key) && !isNullLiteral(key);
 }
 
 /** The selected payload can be read, destructured, guarded, or called. Keep projections at the use site. */

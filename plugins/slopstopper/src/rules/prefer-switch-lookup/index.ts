@@ -25,12 +25,13 @@ import { runsOnce } from '#ast/runs.ts';
 
 import {
 	initializedMap,
+	isFunctionTable,
 	type LookupShape,
 	holdsHandlers,
 	requiresSnapshot,
 	tableValuesOf,
 } from './tables.ts';
-import { type TableRead, type TableUse, tableUse, usesOf } from './uses.ts';
+import { type TableRead, type TableUse, tableUse, onlyLookupUses } from './uses.ts';
 
 /** What a case table does: test `membership`, look up `values`, or `dispatch` to the function it finds. */
 type Operation = 'membership' | 'values' | 'dispatch';
@@ -100,6 +101,8 @@ export const PREFER_SWITCH_LOOKUP = {
 			switchMembership: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('membership')}, extracted into a function.{{advice}}`,
 			switchValues: `Replace this {{table}} of {{count}} entries with a \`switch\` ${switchCases('values')}, extracted into a function.{{advice}}`,
 			switchDispatch: `Replace this {{table}} of {{count}} handlers with a \`switch\` ${switchCases('dispatch')}, extracted into a function.{{advice}}`,
+			switchExportedHandlers:
+				'Consider replacing this exported table of {{count}} functions with a selector whose exhaustive `switch` returns the corresponding function. Preserve function identity and any required receiver.',
 			switchExportedLookup:
 				'Replace this lookup in the exported table `{{name}}` of {{count}} entries with a `switch` {{how}}, extracted into a function. Other modules can keep reading the table.{{advice}}',
 			preferSet:
@@ -210,7 +213,21 @@ function checkBinding(
 	const bound = constReads(sourceCode, declarator);
 	if (bound === null) return;
 	if (bound.exported) {
-		if (shape?.frozen === true) checkExportedTable(context, settings, shape, bound.reads);
+		if (shape?.frozen === true) {
+			checkExportedTable(context, settings, shape, bound.reads);
+		} else if (
+			shape?.kind === 'object' &&
+			shape.entries >= 2 &&
+			shape.entries <= settings.limits.dispatch &&
+			isFunctionTable(settings.decisions.bindings, shape.list) &&
+			onlyLookupUses(sourceCode, 'object', bound.reads)
+		) {
+			context.report({
+				node: bound.id,
+				messageId: 'switchExportedHandlers',
+				data: { count: shape.entries },
+			});
+		}
 		return;
 	}
 
@@ -241,8 +258,8 @@ function checkBinding(
 	}
 
 	const aliases: ESTree.VariableDeclarator[] = [];
-	const reads = usesOf(sourceCode, shape.kind, references, aliases);
-	if (reads === null) return;
+	const reads: TableRead[] = [];
+	if (!onlyLookupUses(sourceCode, shape.kind, references, { reads, aliases })) return;
 	if (
 		reads.every(({ node, use }) => isAuxiliary(use) || isSwitchTest(settings.decisions, node))
 	) {

@@ -1,11 +1,18 @@
 import type { ESTree, SourceCode, Reference } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { assertDefined } from '#assert.ts';
-import { constInitializer, onlyDefinition } from '#ast/bindings.ts';
+import {
+	constInitializer,
+	onlyDefinition,
+	type BindingIndex,
+	isNeverReassigned,
+} from '#ast/bindings.ts';
 import { isCaseLiteral } from '#ast/case-comparand.ts';
 import { caseLabelsOf, frozenValue, type TableShape, type ListShape } from '#ast/case-list.ts';
 import { type CaseComparand, unwrap } from '#ast/discriminant.ts';
-import { isNullLiteral } from '#ast/literals.ts';
+import { functionOf } from '#ast/functions.ts';
+import { isNullLiteral, negatedNumber } from '#ast/literals.ts';
 import { outermostUse } from '#ast/members.ts';
 import { propertyName } from '#ast/property-keys.ts';
 
@@ -193,6 +200,75 @@ function isDataKey(
 /** A primitive literal can move into a case without redoing an initializer or creating a new identity. */
 export function requiresSnapshot(node: ESTree.Expression) {
 	return !isCaseLiteral(node) && !isNullLiteral(node);
+}
+
+/** Without a visible call, require distinct static keys and positive evidence for every function. */
+export function isFunctionTable(bindings: BindingIndex, { properties }: ESTree.ObjectExpression) {
+	const names = new Set<string>();
+	for (const property of properties) {
+		if (property.type !== 'Property' || property.kind !== 'init') return false;
+
+		const { key, computed } = property;
+		if (key.type === 'PrivateIdentifier') return false;
+
+		const name = staticKey(unwrap(key), computed);
+		if (name === null || names.has(name)) return false;
+		if (name === '__proto__' && !computed && !property.method && !property.shorthand) {
+			return false;
+		}
+
+		const fn = knownFunction(bindings, unwrap(property.value));
+		if (fn === null) return false;
+		// A method can mutate or expose its table through the receiver without naming the binding.
+		if (
+			fn.type !== 'ArrowFunctionExpression' &&
+			bindings.sourceCode.getText(fn).includes('this') &&
+			bindings.sourceCode
+				.getTokens(fn)
+				.some(token => token.type === 'Keyword' && token.value === 'this')
+		) {
+			return false;
+		}
+		names.add(name);
+	}
+	return true;
+}
+
+function staticKey(key: ESTree.Expression, computed: boolean) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other expressions cannot prove a static key.
+	switch (key.type) {
+		case 'Identifier':
+			return computed ? null : key.name;
+		case 'Literal':
+			return 'regex' in key ? null : String(key.value);
+		case 'TemplateLiteral': {
+			const { value } = assertDefined(key.quasis[0]);
+			return key.expressions.length === 0 ? value.cooked : null;
+		}
+		case 'UnaryExpression': {
+			const negative = negatedNumber(key);
+			return negative === null ? null : String(negative);
+		}
+		default:
+			return null;
+	}
+}
+
+function knownFunction(bindings: BindingIndex, value: ESTree.Expression) {
+	if (value.type !== 'Identifier') return functionOf(value);
+
+	const variable = bindings.resolve(value);
+	if (variable === null || !isNeverReassigned(variable)) return null;
+
+	// Overload signatures share the implementation's binding.
+	const definition = onlyElement(
+		variable.defs.filter(({ node }) => node.type !== 'TSDeclareFunction'),
+	);
+	if (definition === null) return null;
+	if (definition.node.type === 'FunctionDeclaration') return definition.node;
+
+	const init = constInitializer(definition);
+	return init === null ? null : functionOf(unwrap(init));
 }
 
 /** Whether every payload can be a handler. Known nonfunctions make the dispatch ambiguous. */
