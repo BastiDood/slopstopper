@@ -16,6 +16,7 @@ import { GROUP_RELATED_STATEMENTS } from './rules/group-related-statements/index
 import { HANDLE_OR_RETHROW } from './rules/handle-or-rethrow/index.ts';
 import { MERGE_EXCLUSIVE_BRANCHES } from './rules/merge-exclusive-branches/index.ts';
 import { NEEDLESS_TYPE_INTERSECTION } from './rules/needless-type-intersection/index.ts';
+import { NO_AD_HOC_RETURN_TYPE } from './rules/no-ad-hoc-return-type/index.ts';
 import { NO_ALIAS_OBJECT_TYPE } from './rules/no-alias-object-type/index.ts';
 import { NO_ARRAY_FILTER_MAP } from './rules/no-array-filter-map/index.ts';
 import { NO_ARRAY_INDEXING } from './rules/no-array-indexing/index.ts';
@@ -75,6 +76,7 @@ function createPlugin() {
 			'handle-or-rethrow': HANDLE_OR_RETHROW,
 			'merge-exclusive-branches': decisions(MERGE_EXCLUSIVE_BRANCHES),
 			'needless-type-intersection': intersections(NEEDLESS_TYPE_INTERSECTION),
+			'no-ad-hoc-return-type': NO_AD_HOC_RETURN_TYPE,
 			'no-alias-object-type': intersections(NO_ALIAS_OBJECT_TYPE),
 			'no-array-filter-map': NO_ARRAY_FILTER_MAP,
 			'no-array-indexing': NO_ARRAY_INDEXING,
