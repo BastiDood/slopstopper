@@ -33,7 +33,7 @@ function methodOf(
 	sourceCode: SourceCode,
 	visited: Variable[],
 	expression: ESTree.Expression,
-): ReturnType<typeof mutationMethod> {
+): MutationMethod {
 	const node = unwrap(expression);
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only identifiers and members read a method, so `default` covers the rest.
 	switch (node.type) {
@@ -167,6 +167,8 @@ function isFactoryName(name: string) {
 			return false;
 	}
 }
+
+type MutationMethod = ReturnType<typeof mutationMethod>;
 
 /** The mutation method of a name: `mutate` or `mutateAsync`, or `null` for any other name. */
 function mutationMethod(name: string) {

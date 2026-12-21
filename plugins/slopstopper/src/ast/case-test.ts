@@ -30,7 +30,7 @@ export interface CaseTest {
 
 /** The labels of a named collection are shared by all its membership calls in this file. */
 export class CaseTests {
-	readonly #collections = new Map<Variable, ReturnType<typeof parseCollection>>();
+	readonly #collections = new Map<Variable, ParsedCollection>();
 	readonly bindings: BindingIndex;
 	readonly isCaseComparand: CaseComparand;
 
@@ -131,6 +131,8 @@ export class CaseTests {
 		return result;
 	}
 }
+
+type ParsedCollection = ReturnType<typeof parseCollection>;
 
 function parseCollection(
 	sourceCode: SourceCode,

@@ -78,6 +78,8 @@ OXLINT_RULE_TESTER.run('no-inferrable-return-type', NO_INFERRABLE_RETURN_TYPE, {
 	],
 });
 
+type InvalidCase = ReturnType<typeof invalid>;
+
 function invalid(code: string, output: string) {
 	return {
 		code,
@@ -87,9 +89,6 @@ function invalid(code: string, output: string) {
 	};
 }
 
-function withData(
-	test: ReturnType<typeof invalid>,
-	data: { annotation: string; function: string },
-) {
+function withData(test: InvalidCase, data: { annotation: string; function: string }) {
 	return { ...test, errors: test.errors.map(error => Object.assign(error, { data })) };
 }
