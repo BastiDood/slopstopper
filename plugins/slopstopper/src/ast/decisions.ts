@@ -439,12 +439,14 @@ function switchAt(
 
 		const next = statements[index + 1];
 		if (alternate !== null || next?.type !== 'IfStatement') break;
-		if (!exits && exitsBefore && addDefault(cases, next, exits)) {
-			members.push(next);
-			lastIndex = index + 1;
-			break;
+		if (!exits) {
+			if (exitsBefore && addDefault(cases, next, exits)) {
+				members.push(next);
+				lastIndex = index + 1;
+				break;
+			}
+			if (head !== statements[firstIndex] || next.alternate !== null) break;
 		}
-		if (!exits && (head !== statements[firstIndex] || next.alternate !== null)) break;
 
 		++index;
 		link = next;

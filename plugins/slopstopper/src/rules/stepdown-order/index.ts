@@ -387,14 +387,17 @@ function checkClass(context: Context, body: ESTree.ClassBody, thisUses: readonly
 	const accessorPairs: { upper: Vertex; lower: Vertex }[] = [];
 	const loose: ESTree.Node[] = [];
 	for (const [position, { first, last, label, unit }] of groups.entries()) {
-		const owner = unit?.implementation ?? first;
-		const vertex = createVertex({
-			label,
-			node: unit?.implementation.key ?? first,
-			owner,
-			position,
-			extent: { first, last },
-		});
+		let owner: ESTree.Node;
+		let node: ESTree.Node;
+		if (unit === null) {
+			owner = first;
+			node = first;
+		} else {
+			owner = unit.implementation;
+			node = owner.key;
+		}
+
+		const vertex = createVertex({ label, node, owner, position, extent: { first, last } });
 		const aboveUnit = groups[position - 1]?.unit;
 		vertices.push(vertex);
 		members.set(owner, vertex);

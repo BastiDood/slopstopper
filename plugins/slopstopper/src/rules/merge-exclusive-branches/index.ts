@@ -102,11 +102,21 @@ function merge(
 	condition: string,
 ) {
 	const isPositiveFirst = test.range[1] <= first.range[1];
-	const positive = branch(sourceCode, isPositiveFirst ? first : second, test);
-	const negative = branch(sourceCode, isPositiveFirst ? second : first, negation);
+	let yes: ESTree.IfStatement;
+	let no: ESTree.IfStatement;
+	if (isPositiveFirst) {
+		yes = first;
+		no = second;
+	} else {
+		yes = second;
+		no = first;
+	}
+
+	const positive = branch(sourceCode, yes, test);
+	const negative = branch(sourceCode, no, negation);
+	const { consequent } = yes;
 	if (positive === null || negative === null) return null;
 
-	const consequent = isPositiveFirst ? first.consequent : second.consequent;
 	const block =
 		positive.hasRest || consequent.type !== 'BlockStatement'
 			? `{ ${positive.text} }`

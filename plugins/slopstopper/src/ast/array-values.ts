@@ -245,19 +245,18 @@ export class LocalValues {
 				}
 
 				const definition = onlyElement(variable.defs);
-				const declaration = definition?.node;
+				const declaration = definition?.node ?? null;
+				const kind = declaration?.type;
 				if (
-					declaration?.type === 'TSTypeAliasDeclaration' &&
+					kind === 'TSTypeAliasDeclaration' &&
 					(declaration.typeParameters ?? null) === null
 				) {
 					return this.#cached(declaration);
 				}
 
-				const next = expandReference(resolved, type, declaration ?? null);
+				const next = expandReference(resolved, type, declaration);
 				if (typeof next === 'string') return null;
-				return declaration?.type === 'TSTypeParameter'
-					? this.#cached(next)
-					: this.#annotation(next);
+				return kind === 'TSTypeParameter' ? this.#cached(next) : this.#annotation(next);
 			}
 			case 'TSUnionType': {
 				let shape: Shape = 'nullish';

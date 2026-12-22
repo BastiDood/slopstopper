@@ -75,12 +75,15 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 		}
 	}
 
-	const indent = indentation(sourceCode, isElseIf ? head : top);
-	const layout = {
-		sourceCode,
-		caseIndent: `${indent}\t${isElseIf ? '\t' : ''}`,
-		depth: isElseIf ? 1 : 0,
-	};
+	let indent: string;
+	let layout: Layout;
+	if (isElseIf) {
+		indent = indentation(sourceCode, head);
+		layout = { sourceCode, caseIndent: `${indent}\t\t`, depth: 1 };
+	} else {
+		indent = indentation(sourceCode, top);
+		layout = { sourceCode, caseIndent: `${indent}\t`, depth: 0 };
+	}
 
 	const kept: Kept = [];
 	let text = `switch (${sourceCode.getText(decision.discriminant)}) {`;

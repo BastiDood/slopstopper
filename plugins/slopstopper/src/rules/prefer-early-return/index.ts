@@ -102,11 +102,6 @@ function checkList(
 
 		const next = statements[index + 1];
 		if (typeof next === 'undefined') continue;
-
-		const tail = statementSpan(next, statements.at(-1));
-		const pair = exitPairOf(statement, next);
-		const split = pair === null ? splitOf(services, statement, tail) : null;
-		if (pair === null && split === null) continue;
 		if (
 			(statements[index - 1]?.type === 'IfStatement' || next.type === 'IfStatement') &&
 			decisions.owns(statement)
@@ -119,8 +114,14 @@ function checkList(
 			const { length } = equalityRuns(negation.isCaseComparand, test);
 			if (length > 0) continue;
 		}
-		if (pair !== null) reportPair(context, negation, pair);
-		else if (split !== null) reportSplit(context, negation, split);
+
+		const pair = exitPairOf(statement, next);
+		if (pair === null) {
+			const split = splitOf(services, statement, statementSpan(next, statements.at(-1)));
+			if (split !== null) reportSplit(context, negation, split);
+		} else {
+			reportPair(context, negation, pair);
+		}
 	}
 }
 
@@ -289,11 +290,18 @@ function ternaryText(
 	const kept = [test.range, consequent.range, alternate.range];
 	if (dropsComment(sourceCode, { range: [statement.range[0], end], kept })) return null;
 
-	const inverted = readsNegated(negation, test);
-	const condition = inverted
-		? negatedText(sourceCode, negation, test)
-		: conditionText(sourceCode, test);
-	const [first, second] = inverted ? [alternate, consequent] : [consequent, alternate];
+	let condition: string;
+	let first: ESTree.Expression;
+	let second: ESTree.Expression;
+	if (readsNegated(negation, test)) {
+		condition = negatedText(sourceCode, negation, test);
+		first = alternate;
+		second = consequent;
+	} else {
+		condition = conditionText(sourceCode, test);
+		first = consequent;
+		second = alternate;
+	}
 	return `${keyword} ${condition} ? ${branchText(sourceCode, first)} : ${branchText(sourceCode, second)};`;
 }
 

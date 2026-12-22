@@ -293,9 +293,10 @@ function isHandler(sourceCode: SourceCode, node: ESTree.Expression) {
 	if (node.type !== 'Identifier') return !isNonFunction(node);
 
 	const definition = onlyDefinition(sourceCode, node);
-	if (definition?.node.type === 'ClassDeclaration') return false;
+	if (definition === null) return true;
+	if (definition.node.type === 'ClassDeclaration') return false;
 
-	const init = definition === null ? null : constInitializer(definition);
+	const init = constInitializer(definition);
 	return init === null || !isNonFunction(unwrap(init));
 }
 

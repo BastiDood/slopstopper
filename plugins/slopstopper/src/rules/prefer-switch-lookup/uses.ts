@@ -392,9 +392,15 @@ function positionUse(call: ESTree.CallExpression) {
 	const { parent } = wrapper;
 	if (parent.type !== 'BinaryExpression') return 'value';
 
-	const onLeft = parent.left === wrapper;
-	const bound = boundValue(onLeft ? parent.right : parent.left);
-	const operator = onLeft ? parent.operator : mirrored(parent.operator);
+	let bound: number | null;
+	let operator: ESTree.BinaryOperator;
+	if (parent.left === wrapper) {
+		bound = boundValue(parent.right);
+		({ operator } = parent);
+	} else {
+		bound = boundValue(parent.left);
+		operator = mirrored(parent.operator);
+	}
 	return bound !== null && testsMembership(operator, bound) ? 'membership' : 'value';
 }
 

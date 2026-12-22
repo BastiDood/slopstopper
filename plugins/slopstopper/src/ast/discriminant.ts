@@ -40,7 +40,7 @@ export function equalityRuns(isCaseComparand: CaseComparand, chain: ESTree.Logic
 	for (const operand of operands) {
 		const leading = leadingOperand(operand, '&&');
 		const side = caseSide(isCaseComparand, '===', leading);
-		if (run !== null && side?.key !== run.key) {
+		if (run !== null && (side === null || side.key !== run.key)) {
 			if (run.count >= 2) runs.push(run);
 			run = null;
 			values.clear();

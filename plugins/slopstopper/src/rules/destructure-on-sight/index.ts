@@ -126,10 +126,13 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 					return;
 				}
 
-				const loop = parent.parent.type === 'ForOfStatement' ? parent.parent : null;
-				if (loop === null && node.init === null) return;
-
-				const site: Site = loop === null ? parent : { type: 'loop', body: loop.body };
+				let site: Site;
+				if (parent.parent.type === 'ForOfStatement') {
+					site = { type: 'loop', body: parent.parent.body };
+				} else {
+					if (node.init === null) return;
+					site = parent;
+				}
 
 				for (const variable of sourceCode.getDeclaredVariables(node)) {
 					const identifier = onlyElement(variable.identifiers);
@@ -148,7 +151,7 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 							...result,
 							variable,
 							id: identifier,
-							binding: loop === null ? 'local' : 'loop',
+							binding: site.type === 'loop' ? 'loop' : 'local',
 						});
 					}
 				}

@@ -152,10 +152,15 @@ function candidateOf(variable: Variable): Candidate | null {
 	if (parent.type === 'TSParameterProperty') return null;
 
 	const inferred = originalName(name);
+	let target: string | null;
 	const property = parent.type === 'Property' ? parent : null;
-	let target = property === null ? inferred : propertyName(property.key, property.computed);
-	if (property === null && inferred !== name && !declaresValue(scope.upper, inferred)) {
-		target = inferred.replace(SUFFIX_REGEX, '');
+	if (property === null) {
+		target = inferred;
+		if (inferred !== name && !declaresValue(scope.upper, inferred)) {
+			target = inferred.replace(SUFFIX_REGEX, '');
+		}
+	} else {
+		target = propertyName(property.key, property.computed);
 	}
 	if (
 		target === null ||
@@ -178,7 +183,7 @@ function candidateOf(variable: Variable): Candidate | null {
 	return {
 		variable,
 		id,
-		start: property?.range[0] ?? id.range[0],
+		start: (property ?? id).range[0],
 		target,
 		automatic: property !== null && inferred === target,
 	};
