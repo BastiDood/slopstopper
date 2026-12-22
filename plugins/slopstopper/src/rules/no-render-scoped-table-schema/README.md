@@ -45,7 +45,13 @@ function PeopleTable({ data }: Props) {
 </script>
 
 <script lang="ts">
-	const table = createTable({ features, columns, get data() { return data; } });
+	const table = createTable({
+		features,
+		columns,
+		get data() {
+			return data;
+		},
+	});
 </script>
 ```
 
