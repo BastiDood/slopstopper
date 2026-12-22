@@ -40,6 +40,29 @@ export function isEmptyArray(node: ESTree.Expression) {
 	return node.type === 'ArrayExpression' && node.elements.length === 0;
 }
 
+/** The checked value and sentinel for one operand order of an equality comparison. */
+export function absenceComparison(
+	sourceCode: SourceCode,
+	value: ESTree.Expression,
+	sentinel: ESTree.Expression,
+) {
+	const kind = absenceKind(sourceCode, sentinel);
+	if (kind !== null) return { target: value, kind } as const;
+
+	return value.type === 'UnaryExpression' &&
+		value.operator === 'typeof' &&
+		sentinel.type === 'Literal' &&
+		sentinel.value === 'undefined'
+		? { target: value.argument, kind: 'undefined' as const }
+		: null;
+}
+
+/** Classify a direct absence value. A shadowed `undefined` is an ordinary binding. */
+export function absenceKind(sourceCode: SourceCode, node: ESTree.Expression) {
+	if (isNullLiteral(node)) return 'null';
+	return isUndefined(sourceCode, node) ? 'undefined' : null;
+}
+
 /** Whether an expression without wrappers (see `unwrap`) is the `null` literal. */
 export function isNullLiteral(node: ESTree.Expression) {
 	return node.type === 'Literal' && node.value === null && !('regex' in node);

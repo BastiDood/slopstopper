@@ -14,7 +14,7 @@ import { type TableKind, type UnaryMethod, tableMember } from '#ast/case-list.ts
 import { unwrap } from '#ast/discriminant.ts';
 import { functionOf } from '#ast/functions.ts';
 import { methodTarget } from '#ast/known-arrays.ts';
-import { isNullLiteral, isUndefined, negatedNumber } from '#ast/literals.ts';
+import { absenceKind, isNullLiteral, negatedNumber } from '#ast/literals.ts';
 import { isCallee, isTypeQueryName, outermostUse, outermostWrapper } from '#ast/members.ts';
 import { isEquality } from '#ast/operators.ts';
 import { propertyName } from '#ast/property-keys.ts';
@@ -477,7 +477,7 @@ function isTested(sourceCode: SourceCode, wrapper: ESTree.Node) {
 			return (
 				isEquality(parent.operator) &&
 				other.type !== 'PrivateIdentifier' &&
-				(isNullLiteral(other) || isUndefined(sourceCode, other))
+				absenceKind(sourceCode, other) !== null
 			);
 		}
 		default:

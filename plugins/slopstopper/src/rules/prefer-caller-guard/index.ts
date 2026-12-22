@@ -6,7 +6,7 @@ import { caseComparandsOf, isCaseLiteral } from '#ast/case-comparand.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { enclosingFunction } from '#ast/functions.ts';
 import { messageLabel } from '#ast/labels.ts';
-import { isNullLiteral, isUndefined } from '#ast/literals.ts';
+import { absenceKind, isUndefined } from '#ast/literals.ts';
 import { outermostWrapper } from '#ast/members.ts';
 
 import { isSentinelGuard } from './sentinel.ts';
@@ -82,11 +82,7 @@ function isHelper(sourceCode: SourceCode, helper: Helper) {
 				if (param.left.type !== 'Identifier') return false;
 
 				const value = unwrap(param.right);
-				if (
-					!isCaseLiteral(value) &&
-					!isNullLiteral(value) &&
-					!isUndefined(sourceCode, value)
-				) {
+				if (!isCaseLiteral(value) && absenceKind(sourceCode, value) === null) {
 					return false;
 				}
 				continue;

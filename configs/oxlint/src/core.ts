@@ -308,6 +308,7 @@ export const CORE = {
 			'slopstopper/no-premature-declaration': 'error',
 			'slopstopper/no-private-modifier': 'error',
 			'slopstopper/no-reduce-accumulator-copy': 'error',
+			'slopstopper/no-repeated-checks': 'error',
 			'slopstopper/no-temporary-access': 'error',
 			'slopstopper/no-type-predicates': 'error',
 			'slopstopper/no-unknown-returns': 'error',

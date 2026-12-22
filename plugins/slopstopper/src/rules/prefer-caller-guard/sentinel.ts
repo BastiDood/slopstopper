@@ -2,7 +2,7 @@ import type { ESTree } from '@oxlint/plugins';
 
 import { type BindingIndex, constInitializer, isGlobal } from '#ast/bindings.ts';
 import { type CaseComparand, unwrap } from '#ast/discriminant.ts';
-import { isEmptyLiteral, isNullLiteral, isUndefined, negatedNumber } from '#ast/literals.ts';
+import { absenceComparison, absenceKind, isEmptyLiteral, negatedNumber } from '#ast/literals.ts';
 import { isEquality, isInequality } from '#ast/operators.ts';
 import { propertyName } from '#ast/property-keys.ts';
 
@@ -112,13 +112,10 @@ function comparesSentinel(
 ) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- A guard can inspect the value, its presence, or a collection count.
 	switch (input.type) {
-		case 'UnaryExpression':
-			return (
-				input.operator === 'typeof' &&
-				sentinel.type === 'Literal' &&
-				sentinel.value === 'undefined' &&
-				isParameter(context, unwrap(input.argument))
-			);
+		case 'UnaryExpression': {
+			const absence = absenceComparison(context.bindings.sourceCode, input, sentinel);
+			return absence !== null && isParameter(context, unwrap(absence.target));
+		}
 		case 'MemberExpression':
 			return sentinel.type === 'Literal' && sentinel.value === 0 && isInput(context, input);
 		default:
@@ -129,7 +126,7 @@ function comparesSentinel(
 	const { sourceCode } = bindings;
 	const definition = sentinel.type === 'Identifier' ? bindings.onlyDefinition(sentinel) : null;
 	if (definition?.type === 'Parameter') return false;
-	if (isNullLiteral(sentinel) || isUndefined(sourceCode, sentinel) || isConstant(sentinel)) {
+	if (absenceKind(sourceCode, sentinel) !== null || isConstant(sentinel)) {
 		return true;
 	}
 	if (sentinel.type === 'UnaryExpression' && sentinel.operator === '-') {
@@ -147,8 +144,7 @@ function comparesSentinel(
 	const value = unwrap(initializer);
 	return (
 		isEmptyLiteral(value) ||
-		isNullLiteral(value) ||
-		isUndefined(sourceCode, value) ||
+		absenceKind(sourceCode, value) !== null ||
 		(value.type === 'CallExpression' && isGlobal(sourceCode, value.callee, 'Symbol'))
 	);
 }

@@ -9,7 +9,7 @@ import {
 } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { messageLabel } from '#ast/labels.ts';
-import { isEmptyLiteral, isEmptyObject, isNullLiteral, isUndefined } from '#ast/literals.ts';
+import { absenceKind, isEmptyLiteral, isEmptyObject } from '#ast/literals.ts';
 import { isAndOr } from '#ast/logical-operands.ts';
 import { type Negation, negationOf } from '#ast/negation.ts';
 import { runsOnce } from '#ast/runs.ts';
@@ -305,7 +305,7 @@ function placeholderBranchOf(
  * literal. Expects the branch value that `valueOf` gives.
  */
 function isPlaceholder(sourceCode: SourceCode, value: ESTree.Expression) {
-	return isEmptyLiteral(value) || isNullLiteral(value) || isUndefined(sourceCode, value);
+	return isEmptyLiteral(value) || absenceKind(sourceCode, value) !== null;
 }
 
 /** Whether an expression allocates an object or array literal. Expects the expression without wrappers (see `unwrap`). */

@@ -132,6 +132,7 @@ export class DecisionIndex {
 	readonly #lists = new WeakSet<ESTree.Node>();
 	readonly #tests = new WeakMap<ESTree.Expression, CaseTest | null>();
 	readonly #conditionals = new WeakMap<ESTree.ConditionalExpression, ESTree.Expression | null>();
+	readonly #splitMembers = new WeakSet<ESTree.IfStatement>();
 	readonly #owned = new WeakSet<ESTree.IfStatement>();
 
 	constructor(sourceCode: SourceCode) {
@@ -152,11 +153,7 @@ export class DecisionIndex {
 			WithStatement: () => {
 				this.#dynamic = true;
 			},
-			Program: ({ body }) => this.#inList(body),
-			BlockStatement: ({ body }) => this.#inList(body),
-			StaticBlock: ({ body }) => this.#inList(body),
-			SwitchCase: ({ consequent }) => this.#inList(consequent),
-			TSModuleBlock: ({ body }) => this.#inList(body),
+			...statementListVisitor(statements => this.#inList(statements)),
 			IfStatement: node => {
 				const { parent } = node;
 				if (
@@ -223,6 +220,11 @@ export class DecisionIndex {
 		}
 	}
 
+	/** Whether a switch or complementary split already groups this test. */
+	claimsTest(member: ESTree.IfStatement) {
+		return this.owns(member) || this.#splitMembers.has(member);
+	}
+
 	owns(member: ESTree.IfStatement) {
 		if (this.#owned.has(member)) return true;
 
@@ -273,6 +275,8 @@ export class DecisionIndex {
 			onDecision: decision => {
 				if (decision.kind === 'split') {
 					this.splits.push(decision);
+					this.#splitMembers.add(decision.first);
+					this.#splitMembers.add(decision.second);
 					return;
 				}
 				this.switches.push(decision);
@@ -313,6 +317,21 @@ export class DecisionIndex {
 		return parsed;
 	}
 }
+
+/* eslint-disable slopstopper/prefer-class-over-factory -- The handlers must be enumerable for object spread. */
+/** Visit every statement list, including module bodies and individual switch cases. */
+// oxlint-disable-next-line slopstopper/prefer-class-over-factory -- Both rules spread these handlers into a visitor, which requires own enumerable properties.
+export function statementListVisitor(visit: (statements: StatementList) => void) {
+	return {
+		Program: ({ body }) => visit(body),
+		BlockStatement: ({ body }) => visit(body),
+		StaticBlock: ({ body }) => visit(body),
+		SwitchCase: ({ consequent }) => visit(consequent),
+		TSModuleBlock: ({ body }) => visit(body),
+	} satisfies Visitor;
+}
+
+/* eslint-enable slopstopper/prefer-class-over-factory */
 
 /** Whether a node holds a statement list (see `StatementList`). */
 export function holdsStatements(node: ESTree.Node) {
