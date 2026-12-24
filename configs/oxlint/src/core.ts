@@ -320,6 +320,7 @@ export const CORE = {
 			'slopstopper/prefer-class-over-factory': 'error',
 			'slopstopper/prefer-de-morgan': 'error',
 			'slopstopper/prefer-early-return': 'error',
+			'slopstopper/prefer-hoisted-regex': 'error',
 			'slopstopper/prefer-prefix-increment': 'error',
 			'slopstopper/prefer-shadowing': 'error',
 			'slopstopper/prefer-switch': 'error',
