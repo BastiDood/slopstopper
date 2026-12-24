@@ -7,7 +7,7 @@ import {
 } from '@oxlint/plugins';
 
 import { referenceKey, unwrap } from '#ast/discriminant.ts';
-import { isFunction } from '#ast/functions.ts';
+import { functionOf } from '#ast/functions.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { isWithin } from '#ast/ranges.ts';
@@ -50,8 +50,8 @@ export const PREFER_QUERY_KEY_CONTEXT = defineRule({
 				const fn = queryOption(node, 'queryFn');
 				if (key === null || fn === null) return;
 
-				const queryFn = unwrap(fn.value);
-				if (!isFunction(queryFn)) return;
+				const queryFn = functionOf(unwrap(fn.value));
+				if (queryFn === null) return;
 				for (const capture of keyCaptures(
 					sourceCode,
 					queryKeyOf(sourceCode, key.value),
@@ -102,9 +102,13 @@ function queryKeyOf(sourceCode: SourceCode, value: ESTree.Expression) {
 /**
  * The nodes in `queryFn` that capture what the key holds: the outermost match in the access chain of each value read
  * that resolves outside `queryFn`, without any match that lies inside another. The context parameter and the locals of
- * `queryFn` resolve inside it, so they never count. Expects `queryFn` to be a function.
+ * `queryFn` resolve inside it, so they never count.
  */
-function keyCaptures(sourceCode: SourceCode, key: QueryKey, queryFn: ESTree.Node) {
+function keyCaptures(
+	sourceCode: SourceCode,
+	key: QueryKey,
+	queryFn: ESTree.Function | ESTree.ArrowFunctionExpression,
+) {
 	const captures: ESTree.Node[] = [];
 	const { through } = sourceCode.getScope(queryFn);
 	for (const reference of through) {

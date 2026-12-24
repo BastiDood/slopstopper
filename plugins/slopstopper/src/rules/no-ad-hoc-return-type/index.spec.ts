@@ -5,6 +5,7 @@ import { NO_AD_HOC_RETURN_TYPE } from './index.ts';
 
 const cases = {
 	valid: [
+		'switch (kind) { case 1: type Value = typeof value; const value = 1; break; }',
 		'export type Result = ReturnType<typeof load>;\n\n/** Load. */\nexport default function load() { return 1; }',
 		'type Result = NonNullable<Awaited<ReturnType<typeof load>>>; export const load = async () => 1;',
 		'type Parsed = ReturnType<typeof parse>; function parse(x: string): number; function parse(x: string) { return +x; }',
@@ -33,6 +34,14 @@ const cases = {
 		'const source = { count: 1 }; const other = 0; function read() { type Key = keyof typeof source; const source = { label: "" }; }',
 	],
 	invalid: [
+		invalid(
+			'import { load } from "./data"; type Mixture = [typeof Promise, typeof load];',
+			'imported',
+		),
+		invalid(
+			'import { load } from "./data"; type Mixture = [typeof load, typeof Promise];',
+			'imported',
+		),
 		invalid(
 			'export const Response = z.object({ success: z.boolean() }); export type Response = z.infer<typeof Response>;',
 			'collocate',

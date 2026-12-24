@@ -76,8 +76,8 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 
 		return {
 			MemberExpression(node) {
-				const call = unwrapTypes(node.object);
-				if (!isTemporary(call)) return;
+				const call = temporaryOf(node.object);
+				if (call === null) return;
 
 				const wrapper = outermostWrapper(node);
 				if (isCallee(wrapper) || isReceiver(wrapper)) return;
@@ -154,29 +154,24 @@ function isSimplePredicate(predicate: ESTree.Argument) {
 	}
 }
 
-/** Strips TypeScript assertions, but not optional chains. */
-function unwrapTypes(node: ESTree.Expression): ESTree.Expression {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several hundred node types matter, so `default` covers the rest.
-	switch (node.type) {
-		case 'TSNonNullExpression':
-		case 'TSAsExpression':
-		case 'TSSatisfiesExpression':
-		case 'TSTypeAssertion':
-			return unwrapTypes(node.expression);
-		default:
-			return node;
-	}
-}
-
-/** Whether an expression produces an unnamed result: a call or a `new` expression. */
-function isTemporary(node: ESTree.Expression) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only calls and `new` expressions count, so `default` covers the rest.
-	switch (node.type) {
-		case 'CallExpression':
-		case 'NewExpression':
-			return true;
-		default:
-			return false;
+/** Follow type wrappers to an unnamed call or constructor result, stopping at optional chains. */
+function temporaryOf(expression: ESTree.Expression) {
+	let node = expression;
+	while (true) {
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other expressions do not identify a temporary.
+		switch (node.type) {
+			case 'TSNonNullExpression':
+			case 'TSAsExpression':
+			case 'TSSatisfiesExpression':
+			case 'TSTypeAssertion':
+				node = node.expression;
+				break;
+			case 'CallExpression':
+			case 'NewExpression':
+				return node;
+			default:
+				return null;
+		}
 	}
 }
 

@@ -7,7 +7,7 @@ export interface LocalSubject {
 	kind: 'local';
 	name: string;
 	binding: Variable;
-	owner: ESTree.Node;
+	owner: ESTree.Statement;
 }
 
 interface NonlocalSubject {
@@ -74,11 +74,12 @@ function boundSubject(
 				break;
 		}
 
-		const declaration = node.type === 'VariableDeclarator' ? node.parent : node;
-		if (!ownsDeclaration(declaration, namespace)) continue;
-
-		const owner = exportedStatement(declaration);
-		if (owner.parent === null || !holdsStatements(owner.parent)) continue;
+		const owner = declarationOwner(
+			node.type === 'VariableDeclarator' ? node.parent : node,
+			namespace,
+		);
+		if (owner === null) continue;
+		if (!holdsStatements(owner.parent)) continue;
 		if (subject !== null) {
 			const [previous] = subject.owner.range;
 			const [start] = owner.range;
@@ -89,7 +90,7 @@ function boundSubject(
 	return subject;
 }
 
-function ownsDeclaration(declaration: ESTree.Node, namespace: 'type' | 'value') {
+function declarationOwner(declaration: ESTree.Node, namespace: 'type' | 'value') {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only declarations that can own a derived alias matter.
 	switch (declaration.type) {
 		case 'VariableDeclaration':
@@ -98,12 +99,12 @@ function ownsDeclaration(declaration: ESTree.Node, namespace: 'type' | 'value') 
 		case 'ClassDeclaration':
 		case 'TSEnumDeclaration':
 		case 'TSModuleDeclaration':
-			return namespace === 'value';
+			return namespace === 'value' ? exportedStatement(declaration) : null;
 		case 'TSTypeAliasDeclaration':
 		case 'TSInterfaceDeclaration':
-			return namespace === 'type';
+			return namespace === 'type' ? exportedStatement(declaration) : null;
 		default:
-			return false;
+			return null;
 	}
 }
 
@@ -117,9 +118,7 @@ function importedSubject({ qualifier, source }: ESTree.TSImportType): NonlocalSu
 	};
 }
 
-export function exportedStatement(node: ESTree.Node) {
-	if (node.type === 'Program') return node;
-
+export function exportedStatement<T extends ESTree.Statement>(node: T) {
 	const { parent } = node;
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only exports wrap the declaration in another statement.
 	switch (parent.type) {

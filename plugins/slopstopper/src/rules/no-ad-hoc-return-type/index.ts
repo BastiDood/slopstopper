@@ -1,15 +1,13 @@
-import { defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import { defineRule, type ESTree } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
 import { BindingIndex } from '#ast/bindings.ts';
-import { statementListVisitor } from '#ast/decisions.ts';
-import { globalTypeName } from '#ast/type-aliases.ts';
 
-import { findMisplacedAliases, type LocalAlias } from './collocation.ts';
+import { type LocalAlias, removeCollocatedAliases } from './collocation.ts';
 import { callableSubject, exportedStatement, queriedSubject, type Subject } from './subjects.ts';
 
 interface AliasUse {
-	subject: Subject;
+	subject: Subject | null;
 	inline: boolean;
 }
 
@@ -33,30 +31,17 @@ export const NO_AD_HOC_RETURN_TYPE = defineRule({
 	create(context) {
 		const { sourceCode } = context;
 		const bindings = new BindingIndex(sourceCode);
-		const aliases = new Map<ESTree.TSTypeAliasDeclaration, [AliasUse, ...AliasUse[]]>();
-		const statementsByList: (readonly ESTree.Node[])[] = [];
-		const returns = new Set<ESTree.TSTypeReference>();
-		const reported = new Set<ESTree.Node>();
+		const aliases = new Map<ESTree.TSTypeAliasDeclaration, AliasUse>();
+		const consumed = new WeakSet<ESTree.TSTypeReference>();
+		const reported = new WeakSet<ESTree.Node>();
 
 		return {
-			...statementListVisitor(statements => {
-				statementsByList.push(statements);
-			}),
-			TSTypeReference(node) {
-				if (
-					node.typeName.type === 'Identifier' &&
-					node.typeName.name === 'ReturnType' &&
-					globalTypeName(sourceCode, node) !== null
-				) {
-					returns.add(node);
-				}
-			},
 			TSTypeQuery(node) {
-				const use = queryUse(sourceCode, node, returns);
+				const use = queryUse(bindings, node, consumed);
 				if (use === null) return;
 
-				const { alias, extraction, insideAnnotation, legacy } = use;
-				const subject = queriedSubject(bindings, node, legacy);
+				const { alias, extraction, insideAnnotation, reportUnresolved } = use;
+				const subject = queriedSubject(bindings, node, reportUnresolved);
 				if (subject !== null) {
 					record(
 						alias,
@@ -66,62 +51,41 @@ export const NO_AD_HOC_RETURN_TYPE = defineRule({
 					);
 				}
 			},
+			'TSTypeReference:exit'(node) {
+				if (
+					consumed.has(node) ||
+					node.typeName.type !== 'Identifier' ||
+					node.typeName.name !== 'ReturnType' ||
+					!isCallableExtraction(bindings, node)
+				) {
+					return;
+				}
+
+				const alias = callableAlias(node);
+				let target = onlyElement(node.typeArguments?.params ?? []);
+				while (target?.type === 'TSParenthesizedType') target = target.typeAnnotation;
+
+				if (isAliasParameter(bindings, alias, target)) return;
+
+				const subject = callableSubject(bindings, target);
+				if (subject === null) context.report({ node, messageId: 'adHoc' });
+				else record(alias, node, subject, false);
+			},
 			'Program:exit'() {
-				for (const node of returns) {
-					const alias = callableAlias(node);
-					let target = onlyElement(node.typeArguments?.params ?? []);
-					while (target?.type === 'TSParenthesizedType') target = target.typeAnnotation;
+				const local = new Map<ESTree.Statement, LocalAlias>();
+				for (const [alias, { subject, inline }] of aliases) {
+					if (subject === null) continue;
 
-					if (isAliasParameter(bindings, alias, target)) continue;
-
-					const subject = callableSubject(bindings, target);
-					if (subject === null) context.report({ node, messageId: 'adHoc' });
-					else record(alias, node, subject, false);
-				}
-
-				const local = new Map<ESTree.Node, LocalAlias>();
-				for (const [alias, uses] of aliases) {
 					const node = exportedStatement(alias);
-					const externalUse =
-						uses.find(({ subject }) => subject.kind === 'imported') ??
-						uses.find(({ subject }) => subject.kind === 'global');
-					const external = externalUse?.subject;
-					if (typeof external !== 'undefined' && external.kind !== 'local') {
-						context.report({
-							node,
-							messageId: external.kind,
-							data: { name: external.name },
-						});
-						continue;
-					}
 
-					const [{ subject }] = uses;
-					if (
-						subject.kind !== 'local' ||
-						uses.some(
-							({ subject: candidate }) =>
-								candidate.kind !== 'local' || candidate.binding !== subject.binding,
-						)
-					) {
-						continue;
-					}
-
-					if (uses.some(({ inline }) => inline)) {
-						context.report({
-							node,
-							messageId: 'inline',
-							data: { name: subject.name },
-						});
-						continue;
-					}
-
-					local.set(node, { alias, subject });
+					if (subject.kind === 'local' && !inline) local.set(node, { alias, subject });
+					else reportUse(node, subject);
 				}
 
-				for (const [node, { alias, subject }] of findMisplacedAliases(
-					statementsByList,
-					local,
-				)) {
+				if (local.size === 0) return;
+
+				removeCollocatedAliases(local);
+				for (const [node, { alias, subject }] of local) {
 					context.report({
 						node,
 						messageId: 'collocate',
@@ -141,50 +105,63 @@ export const NO_AD_HOC_RETURN_TYPE = defineRule({
 			isInline: boolean,
 		) {
 			if (alias !== null) {
-				const use: AliasUse = { subject, inline: isInline };
-				const uses = aliases.get(alias);
-				if (typeof uses === 'undefined') aliases.set(alias, [use]);
-				else uses.push(use);
+				const use = aliases.get(alias);
+				if (typeof use === 'undefined') aliases.set(alias, { subject, inline: isInline });
+				else mergeSubject(use, subject, isInline);
 				return;
 			}
 
 			if (reported.has(inline)) return;
 
 			reported.add(inline);
-			if (subject.kind === 'local') {
-				context.report({
-					node: inline,
-					messageId: 'inline',
-					data: { name: subject.name },
-				});
-			} else {
-				context.report({
-					node: inline,
-					messageId: subject.kind,
-					data: { name: subject.name },
-				});
-			}
+			reportUse(inline, subject);
+		}
+
+		function reportUse(node: ESTree.Node, subject: Subject) {
+			context.report({
+				node,
+				messageId: subject.kind === 'local' ? 'inline' : subject.kind,
+				data: { name: subject.name },
+			});
 		}
 	},
 });
 
+/** Imports take precedence over globals. Different local bindings have no single owner. */
+function mergeSubject(use: AliasUse, subject: Subject, inline: boolean) {
+	const current = use.subject;
+	if (current?.kind === 'imported') return;
+	switch (subject.kind) {
+		case 'imported':
+			use.subject = subject;
+			return;
+		case 'global':
+			if (current?.kind !== 'global') use.subject = subject;
+			return;
+		case 'local':
+			if (current?.kind !== 'local') return;
+			if (current.binding !== subject.binding) use.subject = null;
+			use.inline ||= inline;
+	}
+}
+
 /** Follow any type wrapper to the alias RHS, including conditionals and multiple type arguments. */
 function queryUse(
-	sourceCode: SourceCode,
+	bindings: BindingIndex,
 	query: ESTree.TSTypeQuery,
-	returns: Set<ESTree.TSTypeReference>,
+	consumed: WeakSet<ESTree.TSTypeReference>,
 ) {
 	let child: ESTree.Node = query;
 	let extraction: ESTree.TSTypeReference | null = null;
 	let insideAnnotation = false;
-	let legacy = false;
+	let reportUnresolved = false;
 	while (child.type !== 'Program') {
 		const parent: ESTree.Node = child.parent;
 		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these wrappers change how a query is used.
 		switch (parent.type) {
 			case 'TSTypeAliasDeclaration':
 				return child === parent.typeAnnotation
-					? { alias: parent, extraction, insideAnnotation, legacy }
+					? { alias: parent, extraction, insideAnnotation, reportUnresolved }
 					: null;
 			case 'TSTypeParameterDeclaration':
 				return null;
@@ -193,15 +170,12 @@ function queryUse(
 				break;
 			case 'TSTypeParameterInstantiation': {
 				const wrapper = parent.parent;
-				if (
-					wrapper.type === 'TSTypeReference' &&
-					isCallableExtraction(sourceCode, wrapper)
-				) {
+				if (wrapper.type === 'TSTypeReference' && isCallableExtraction(bindings, wrapper)) {
 					extraction ??= wrapper;
-					legacy ||=
+					reportUnresolved ||=
 						wrapper.typeName.type === 'Identifier' &&
 						wrapper.typeName.name === 'ReturnType';
-					returns.delete(wrapper);
+					consumed.add(wrapper);
 				}
 				break;
 			}
@@ -212,18 +186,21 @@ function queryUse(
 		child = parent;
 	}
 
-	return extraction === null ? null : { alias: null, extraction, insideAnnotation, legacy };
+	return extraction === null
+		? null
+		: { alias: null, extraction, insideAnnotation, reportUnresolved };
 }
 
-function isCallableExtraction(sourceCode: SourceCode, node: ESTree.TSTypeReference) {
-	const { typeName } = node;
+function isCallableExtraction(bindings: BindingIndex, { typeName }: ESTree.TSTypeReference) {
 	if (typeName.type !== 'Identifier') return false;
 	switch (typeName.name) {
 		case 'ReturnType':
 		case 'Parameters':
 		case 'ConstructorParameters':
-		case 'InstanceType':
-			return globalTypeName(sourceCode, node) !== null;
+		case 'InstanceType': {
+			const variable = bindings.resolve(typeName);
+			return variable === null || variable.defs.length === 0;
+		}
 		default:
 			return false;
 	}
