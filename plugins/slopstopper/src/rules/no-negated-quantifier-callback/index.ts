@@ -1,6 +1,7 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
+import { hasOptionalLink } from '#ast/members.ts';
 import { negate, type NegatedFormOf, provenFormsOf } from '#ast/negation.ts';
 import { dropsComment } from '#ast/ranges.ts';
 import { isDefaultLibraryMember, type TypeServices, typeServicesOf } from '#type-services.ts';
@@ -89,19 +90,6 @@ function dualOf(name: string) {
 			return 'some';
 		default:
 			return null;
-	}
-}
-
-/** Whether a call or member access, or any call or member access that it reads from, is an optional link (`?.`). */
-function hasOptionalLink(node: ESTree.Expression | ESTree.Super): boolean {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only calls and member accesses form the links of a chain, so `default` covers the rest.
-	switch (node.type) {
-		case 'CallExpression':
-			return node.optional || hasOptionalLink(node.callee);
-		case 'MemberExpression':
-			return node.optional || hasOptionalLink(node.object);
-		default:
-			return false;
 	}
 }
 

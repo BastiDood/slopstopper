@@ -1,5 +1,18 @@
 import type { ESTree } from '@oxlint/plugins';
 
+/** Whether a call or member access can short-circuit through an optional link on its receiver path. */
+export function hasOptionalLink(node: ESTree.Expression | ESTree.Super): boolean {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only calls and member accesses form the links of a chain.
+	switch (node.type) {
+		case 'CallExpression':
+			return node.optional || hasOptionalLink(node.callee);
+		case 'MemberExpression':
+			return node.optional || hasOptionalLink(node.object);
+		default:
+			return false;
+	}
+}
+
 /**
  * Whether a member is the callee of a call or the tag of a tagged template, so that it reads a method. Expects the
  * outermost wrapper around the member (see `outermostWrapper`).

@@ -33,6 +33,22 @@ export function unwrittenDefinition(variable: Variable) {
 		: null;
 }
 
+/** Follows local, non-exported `const` initializers to their sole uses, through TypeScript assertions. */
+export function followConstReads(sourceCode: SourceCode, expression: ESTree.Expression) {
+	let use: ESTree.Node = expression;
+	while (use.parent?.type === 'VariableDeclarator' && use.parent.init === use) {
+		const binding = constReads(sourceCode, use.parent);
+		if (binding === null || binding.exported) break;
+
+		const read = onlyElement(binding.reads);
+		if (read === null || !read.isReadOnly()) break;
+		// A self-reference in another branch must not lead back to the same initializer.
+		if (read.identifier.range[0] < use.range[1]) break;
+		use = outermostUse(read.identifier);
+	}
+	return use;
+}
+
 /** Whether a definition binds a local name. Imports are live bindings that the exporting module can change. */
 function isLocalBinding(type: DefinitionType) {
 	switch (type) {
