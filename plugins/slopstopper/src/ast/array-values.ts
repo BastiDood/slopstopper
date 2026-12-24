@@ -40,8 +40,8 @@ export class LocalValues {
 	readonly #aliases = new Map<ESTree.TSTypeAliasDeclaration | ResolvedType, Shape>();
 	readonly #shapes = new Map<Variable, Shape>();
 
-	constructor(sourceCode: SourceCode) {
-		this.#bindings = new BindingIndex(sourceCode);
+	constructor(source: SourceCode | BindingIndex) {
+		this.#bindings = source instanceof BindingIndex ? source : new BindingIndex(source);
 	}
 
 	/** A property whose locally written object type gives it a tuple contract. */

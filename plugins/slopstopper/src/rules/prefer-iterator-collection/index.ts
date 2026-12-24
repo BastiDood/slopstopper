@@ -26,8 +26,8 @@ export const PREFER_ITERATOR_COLLECTION = defineRule({
 	},
 	create(context) {
 		const { sourceCode } = context;
-		const services = typeServicesOf(sourceCode) ?? new LocalValues(sourceCode);
 		const bindings = new BindingIndex(sourceCode);
+		const services = typeServicesOf(sourceCode) ?? new LocalValues(bindings);
 		return {
 			ArrayExpression(node) {
 				const element = onlyElement(node.elements);

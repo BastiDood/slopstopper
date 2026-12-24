@@ -11,12 +11,13 @@ import { tokenKey } from '#ast/token-key.ts';
 export class Operations {
 	readonly #values: LocalValues;
 	readonly #bindings: BindingIndex;
+	readonly #inputs = new WeakMap<Variable, number | null>();
 	readonly #helpers = new WeakMap<Variable, string | null>();
 	readonly #reapplied = new WeakMap<ESTree.CallExpression, string>();
 
 	constructor(bindings: BindingIndex) {
 		this.#bindings = bindings;
-		this.#values = new LocalValues(bindings.sourceCode);
+		this.#values = new LocalValues(bindings);
 	}
 
 	identify(call: ESTree.CallExpression) {
@@ -167,20 +168,28 @@ export class Operations {
 		const variable = this.#bindings.resolve(node);
 		if (variable === null) return null;
 
+		let start = this.#inputs.get(variable);
+		if (typeof start === 'undefined') {
+			start = this.#inputStart(variable, node);
+			this.#inputs.set(variable, start);
+		}
+
+		const [position] = node.range;
+		return start === null || start > position ? null : `@${start}`;
+	}
+
+	#inputStart(variable: Variable, node: ESTree.IdentifierReference) {
 		const definition = unwrittenDefinition(variable);
 		if (definition === null) return null;
 
 		const { name } = definition;
-		if (name.range[0] > node.range[0]) return null;
-		if (this.#values.shape(node) === 'string') return `@${name.range[0]}`;
-
+		const [start] = name.range;
 		const annotation = name.typeAnnotation ?? null;
-		if (annotation !== null && isScalarType(annotation.typeAnnotation)) {
-			return `@${name.range[0]}`;
-		}
+		if (annotation !== null && isScalarType(annotation.typeAnnotation)) return start;
+		if (this.#values.shape(node) === 'string') return start;
 
 		const init = this.#values.constant(node);
-		return init?.type === 'Literal' && !('regex' in init) ? `@${name.range[0]}` : null;
+		return init?.type === 'Literal' && !('regex' in init) ? start : null;
 	}
 }
 

@@ -26,7 +26,7 @@ export const NO_ARRAY_FILTER_MAP = defineRule({
 	create(context) {
 		const { sourceCode } = context;
 		const bindings = new BindingIndex(sourceCode);
-		const services = typeServicesOf(sourceCode) ?? new LocalValues(sourceCode);
+		const services = typeServicesOf(sourceCode) ?? new LocalValues(bindings);
 		return {
 			CallExpression(node) {
 				const outer = passOf(node);
