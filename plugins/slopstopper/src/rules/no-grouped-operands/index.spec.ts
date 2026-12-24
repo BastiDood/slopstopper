@@ -26,6 +26,11 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 	],
 	invalid: [
 		{
+			code: 'function* f(){for (const v = (yield k in obj); ; ) return v;}',
+			errors: [{ messageId: 'grouped' }],
+			output: null,
+		},
+		{
 			code: 'const { name } = (await load());',
 			errors: [{ messageId: 'grouped' }],
 			output: 'const { name } = await load();',
@@ -131,6 +136,11 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 UNTYPED_RULE_TESTER.run('no-grouped-operands', eslintRule(NO_GROUPED_OPERANDS), {
 	valid: ['if ((a && b) || c) run();'],
 	invalid: [
+		{
+			code: 'function* f(){for (const v = (yield k in obj); ; ) return v;}',
+			errors: [{ messageId: 'grouped' }],
+			output: null,
+		},
 		{
 			code: 'const value = (await read()).value;',
 			errors: [{ messageId: 'grouped' }],

@@ -60,7 +60,12 @@ export const NO_GROUPED_OPERANDS = {
 			if (opening === null) return;
 
 			// Native destructuring can leave the original receiver's parentheses around an initializer.
-			if (parent.type === 'VariableDeclarator' && parent.init === node) {
+			// A classic `for` initializer forbids ungrouped `in` inside a `yield` operand.
+			if (
+				parent.type === 'VariableDeclarator' &&
+				parent.init === node &&
+				(node.type !== 'YieldExpression' || parent.parent.parent?.type !== 'ForStatement')
+			) {
 				const closing = sourceCode.getTokenAfter(node);
 				if (closing === null) return;
 				context.report({
