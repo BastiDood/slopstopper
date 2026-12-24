@@ -50,29 +50,13 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 			bindInArrowBody:
 				'Turn the arrow body into a block and bind the result of `{{call}}` there, so that its result is reused instead of recomputed.',
 		},
-		schema: [
-			{
-				type: 'object',
-				properties: {
-					preferFind: { type: 'boolean' },
-					preferArraySome: { type: 'boolean' },
-				},
-				additionalProperties: false,
-			},
-		],
+		schema: [],
 	},
+
 	create(context) {
 		const { sourceCode } = context;
 		const claims = new Map<Scope, Set<string>>();
-		const option = onlyElement(context.options);
-		const settings =
-			typeof option === 'object' && option !== null && !Array.isArray(option) ? option : {};
-		const preferFind = settings.preferFind === true;
-		const preferArraySome = settings.preferArraySome === true;
-		const services =
-			preferFind || preferArraySome
-				? (typeServicesOf(sourceCode) ?? new LocalValues(sourceCode))
-				: null;
+		const services = typeServicesOf(sourceCode) ?? new LocalValues(sourceCode);
 
 		return {
 			MemberExpression(node) {
@@ -81,10 +65,10 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 
 				const wrapper = outermostWrapper(node);
 				if (isCallee(wrapper) || isReceiver(wrapper)) return;
+
 				if (
-					services !== null &&
-					((preferFind && hasPreferredFind(node, services)) ||
-						(preferArraySome && hasPreferredSome(sourceCode, node, services)))
+					hasPreferredFind(node, services) ||
+					hasPreferredSome(sourceCode, node, services)
 				) {
 					return;
 				}

@@ -5,6 +5,9 @@ import { NO_REPEATED_TYPE_EXPRESSIONS } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-repeated-type-expressions', NO_REPEATED_TYPE_EXPRESSIONS, {
 	valid: [
+		'type T<A> = Readonly<keyof A> | Readonly<keyof A>',
+		'type T<A> = Readonly<keyof A> & Readonly<keyof A>',
+
 		'type T = [keyof A, ...(keyof B)[]]',
 		'type T = [keyof A, ...(keyof A<string>)[]]',
 		'type T = [A, A, string, string]',
@@ -16,6 +19,11 @@ OXLINT_RULE_TESTER.run('no-repeated-type-expressions', NO_REPEATED_TYPE_EXPRESSI
 		'type T = [Promise<keyof X>, Promise<keyof Y>]',
 	],
 	invalid: [
+		{
+			code: 'type T<A> = Promise<keyof A> | Array<keyof A>',
+			errors: [{ messageId: 'report' }],
+		},
+
 		{ code: 'type T = [keyof A, string, ...(keyof A)[]]', errors: [{ messageId: 'report' }] },
 		{
 			code: "type T = {first: X['id']; second: X[ /* id */ 'id']}",

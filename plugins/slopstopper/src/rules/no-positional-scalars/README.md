@@ -30,13 +30,9 @@ How parameters count:
 - A union counts toward every scalar kind it contains, ignoring `null` and `undefined`. A union with any non-scalar member does not count.
 - The `this` parameter, destructured parameters, and rest parameters do not count.
 
-## Options
+## Thresholds
 
-The rule reports a signature once any kind reaches its threshold. The defaults are `{ boolean: 2, string: 3, number: 3, bigint: 3, symbol: 3 }`: two booleans (the boolean trap) or three of any other kind. Each threshold is an integer of at least `2`, and unset kinds keep their defaults.
-
-```ts
-{ 'slopstopper/no-positional-scalars': ['error', { string: 2 }] }
-```
+The rule reports two positional booleans or three positional parameters of the same other scalar kind.
 
 ## Type Information
 

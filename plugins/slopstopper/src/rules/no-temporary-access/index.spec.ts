@@ -4,73 +4,25 @@ import { NO_TEMPORARY_ACCESS } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-temporary-access', NO_TEMPORARY_ACCESS, {
 	valid: [
-		{
-			code: "function first(xs: number[]) { return xs.filter(ok)['0']; }",
-			options: [{ preferFind: true }],
-		},
-		{
-			code: 'function any(xs: number[]) { return xs.filter(ok).length !== 0; }',
-			options: [{ preferArraySome: true }],
-		},
 		// A method call reads no field.
 		'f().g();',
 		// Neither does a tagged template, which calls the member as a method.
 		'f().raw`x`;',
 		// A field read that receives a method call is allowed.
 		'expect(x).not.toThrow();',
+
+		{
+			code: 'function any(xs: number[]) { return xs.filter(ok).length !== 0; }',
+		},
 		{
 			code: 'function any(xs: number[]) { return xs.filter(ok).length > 0; }',
-			options: [{ preferArraySome: true }],
 		},
 		{
 			code: 'function first(xs: number[]) { return xs.filter(ok)[0]; }',
-			options: [{ preferFind: true }],
 		},
+		"function first(xs: number[]) { return xs.filter(ok)['0']; }",
 	],
 	invalid: [
-		{
-			code: 'function any(xs: number[]) { return xs.filter(ok).length > 0; }',
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function first(xs: number[]) { return xs.filter(ok)[0]; }',
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function empty(xs: number[]) { return xs.filter(ok).length === 0; }',
-			options: [{ preferArraySome: true }],
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function any(xs: number[]) { return xs.filter(undefined).length > 0; }',
-			options: [{ preferArraySome: true }],
-			errors: bind('xs.filter(undefined)'),
-		},
-		{
-			code: 'function count(xs: number[]) { return use(xs.filter(ok).length); }',
-			options: [{ preferArraySome: true }],
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function custom(xs: { filter(fn): { length: number } }) { return xs.filter(ok).length > 0; }',
-			options: [{ preferArraySome: true }],
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function first(xs) { return xs.filter(ok)[0]; }',
-			options: [{ preferFind: true }],
-			errors: bind('xs.filter(ok)'),
-		},
-		{
-			code: 'function first(xs: number[]) { return xs.filter(ok)?.[0]; }',
-			options: [{ preferFind: true }],
-			errors: [{ messageId: 'bindOptionalResult', data: { call: 'xs.filter(ok)' } }],
-		},
-		{
-			code: 'function second(xs: number[]) { return xs.filter(ok)[1]; }',
-			options: [{ preferFind: true }],
-			errors: bind('xs.filter(ok)'),
-		},
 		// A lone `const` declarator destructures the result in place.
 		{
 			code: 'const y = f().y;',
@@ -177,6 +129,27 @@ OXLINT_RULE_TESTER.run('no-temporary-access', NO_TEMPORARY_ACCESS, {
 		{
 			code: 'function g() {\n\treturn f() /* why */.y;\n}',
 			errors: bind('f()'),
+		},
+
+		{
+			code: 'function empty(xs: number[]) { return xs.filter(ok).length === 0; }',
+			errors: bind('xs.filter(ok)'),
+		},
+		{
+			code: 'function any(xs: number[]) { return xs.filter(undefined).length > 0; }',
+			errors: bind('xs.filter(undefined)'),
+		},
+		{
+			code: 'function count(xs: number[]) { return use(xs.filter(ok).length); }',
+			errors: bind('xs.filter(ok)'),
+		},
+		{
+			code: 'function first(xs: number[]) { return xs.filter(ok)?.[0]; }',
+			errors: [{ messageId: 'bindOptionalResult', data: { call: 'xs.filter(ok)' } }],
+		},
+		{
+			code: 'function second(xs: number[]) { return xs.filter(ok)[1]; }',
+			errors: bind('xs.filter(ok)'),
 		},
 	],
 });

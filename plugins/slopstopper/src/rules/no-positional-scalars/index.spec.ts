@@ -47,16 +47,6 @@ OXLINT_RULE_TESTER.run('no-positional-scalars', NO_POSITIONAL_SCALARS, {
 			code: 'function f(a: boolean, b: boolean, c: string, d: string, e: string) {}',
 			errors: errors('boolean', 2),
 		},
-		{
-			code: 'function f(a: string, b: string) {}',
-			options: [{ string: 2 }],
-			errors: errors('string', 2),
-		},
-		{
-			code: 'function f(a: boolean, b: boolean) {}',
-			options: [{ string: 4 }],
-			errors: errors('boolean', 2),
-		},
 		{ code: '((a: boolean, b: boolean) => {})(true, false);', errors: errors('boolean', 2) },
 		{
 			code: 'class A { constructor(private a: boolean, readonly b: boolean) {} }',

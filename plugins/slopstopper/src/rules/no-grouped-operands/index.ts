@@ -1,6 +1,5 @@
 import type { CreateRule, ESTree, Fix, SourceCode } from '@oxlint/plugins';
 
-import { onlyElement } from '#arrays.ts';
 import { hasNode } from '#ast/has-node.ts';
 import { isAndOr } from '#ast/logical-operands.ts';
 import { openingParenthesis } from '#ast/negation.ts';
@@ -18,22 +17,11 @@ export const NO_GROUPED_OPERANDS = {
 			grouped:
 				'Remove the grouping parentheses if redundant. Otherwise bind the result to a local before using it.',
 		},
-		schema: [
-			{
-				type: 'object',
-				properties: { preferDestructuring: { type: 'boolean' } },
-				additionalProperties: false,
-			},
-		],
+		schema: [],
 	},
+
 	create(context, claimed?: WeakSet<ESTree.Node>) {
 		const { sourceCode } = context;
-		const option = onlyElement(context.options);
-		const preferDestructuring =
-			typeof option === 'object' &&
-			option !== null &&
-			!Array.isArray(option) &&
-			option.preferDestructuring === true;
 
 		return {
 			AwaitExpression: check,
@@ -82,7 +70,6 @@ export const NO_GROUPED_OPERANDS = {
 			) {
 				const target = bindingOf(parent);
 				if (
-					preferDestructuring &&
 					target !== null &&
 					!parent.computed &&
 					parent.property.type === 'Identifier' &&

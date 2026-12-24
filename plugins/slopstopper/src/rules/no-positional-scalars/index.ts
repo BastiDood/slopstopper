@@ -1,4 +1,4 @@
-import { type Context, defineRule, type ESTree, type Options } from '@oxlint/plugins';
+import { type Context, defineRule, type ESTree } from '@oxlint/plugins';
 
 import { assertDefined } from '#assert.ts';
 import { scalarKindOf } from '#ast/literals.ts';
@@ -17,15 +17,6 @@ type ScalarKind = (typeof SCALAR_KINDS)[number];
 /** Scalar kinds in reporting order: the boolean trap first. */
 const SCALAR_KINDS = ['boolean', 'string', 'number', 'bigint', 'symbol'] as const;
 
-/** How many positional parameters of one kind a signature may take before it is reported. */
-const DEFAULT_THRESHOLDS = { boolean: 2, string: 3, number: 3, bigint: 3, symbol: 3 };
-
-/** What every check in a file reads: the threshold of each scalar kind, and the type services when available. */
-interface Settings {
-	thresholds: Record<ScalarKind, number>;
-	services: TypeServices | null;
-}
-
 /**
  * Reports a signature whose positional parameters include too many of one scalar kind (`boolean`, `string`, `number`,
  * `bigint`, or `symbol`), since callers can swap same-kind values without a type error. By default, two `boolean`
@@ -43,38 +34,23 @@ export const NO_POSITIONAL_SCALARS = defineRule({
 			positionalScalars:
 				'This signature takes {{count}} `{{kind}}` parameters by position, which callers can swap without a type error. Pass them in one object parameter so each value is named.',
 		},
-		schema: [
-			{
-				type: 'object',
-				properties: {
-					boolean: { type: 'integer', minimum: 2 },
-					string: { type: 'integer', minimum: 2 },
-					number: { type: 'integer', minimum: 2 },
-					bigint: { type: 'integer', minimum: 2 },
-					symbol: { type: 'integer', minimum: 2 },
-				},
-				additionalProperties: false,
-			},
-		],
-		defaultOptions: [DEFAULT_THRESHOLDS],
+		schema: [],
 	},
+
 	create(context) {
-		const settings = {
-			thresholds: parseThresholds(context.options),
-			services: typeServicesOf(context.sourceCode),
-		};
+		const services = typeServicesOf(context.sourceCode);
 
 		return {
-			ArrowFunctionExpression: node => checkFunction(context, settings, node),
-			FunctionDeclaration: node => checkFunction(context, settings, node),
-			FunctionExpression: node => checkFunction(context, settings, node),
-			TSDeclareFunction: node => check(context, settings, node),
-			TSEmptyBodyFunctionExpression: node => check(context, settings, node),
-			TSMethodSignature: node => check(context, settings, node),
-			TSFunctionType: node => check(context, settings, node),
-			TSCallSignatureDeclaration: node => check(context, settings, node),
-			TSConstructSignatureDeclaration: node => check(context, settings, node),
-			TSConstructorType: node => check(context, settings, node),
+			ArrowFunctionExpression: node => checkFunction(context, services, node),
+			FunctionDeclaration: node => checkFunction(context, services, node),
+			FunctionExpression: node => checkFunction(context, services, node),
+			TSDeclareFunction: node => check(context, services, node),
+			TSEmptyBodyFunctionExpression: node => check(context, services, node),
+			TSMethodSignature: node => check(context, services, node),
+			TSFunctionType: node => check(context, services, node),
+			TSCallSignatureDeclaration: node => check(context, services, node),
+			TSConstructSignatureDeclaration: node => check(context, services, node),
+			TSConstructorType: node => check(context, services, node),
 		};
 	},
 });
@@ -82,20 +58,19 @@ export const NO_POSITIONAL_SCALARS = defineRule({
 /** Checks a function unless its context dictates its signature. */
 function checkFunction(
 	context: Context,
-	settings: Settings,
+	services: TypeServices | null,
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
 ) {
 	if (isDictatedSignature(node)) return;
-	check(context, settings, node);
+	check(context, services, node);
 }
 
 /** Reports a signature that takes at least the threshold of positional parameters of one scalar kind. */
-function check(context: Context, settings: Settings, node: Signature) {
-	const counts = countScalarKinds(settings, node.params);
+function check(context: Context, services: TypeServices | null, node: Signature) {
+	const counts = countScalarKinds(services, node.params);
 	if (counts === null) return;
 
-	const { thresholds } = settings;
-	const kind = SCALAR_KINDS.find(candidate => counts[candidate] >= thresholds[candidate]);
+	const kind = SCALAR_KINDS.find(candidate => counts[candidate] >= threshold(candidate));
 	if (typeof kind === 'string') {
 		context.report({
 			node,
@@ -105,34 +80,19 @@ function check(context: Context, settings: Settings, node: Signature) {
 	}
 }
 
-/** The configured thresholds merged over the defaults. Options are untrusted input, so non-number values are ignored. */
-function parseThresholds([option, ...rest]: Readonly<Options>) {
-	const thresholds = { ...DEFAULT_THRESHOLDS };
-
-	if (rest.length > 0) return thresholds;
-	if (typeof option === 'object' && option !== null && !Array.isArray(option)) {
-		for (const kind of SCALAR_KINDS) {
-			const value = option[kind];
-			if (typeof value === 'number') thresholds[kind] = value;
-		}
-	}
-
-	return thresholds;
-}
-
 /**
  * How many parameters count toward each scalar kind, or `null` as soon as no kind can reach its threshold with the
  * parameters left, which spares their classification and type resolution. A parameter counts at most once toward each
  * kind, and a parameter that is not entirely scalar counts toward none.
  */
 function countScalarKinds(
-	{ thresholds, services }: Settings,
+	services: TypeServices | null,
 	parameters: readonly ESTree.ParamPattern[],
 ) {
 	const counts = { boolean: 0, string: 0, number: 0, bigint: 0, symbol: 0 };
 	let remaining = parameters.length;
 	for (const parameter of parameters) {
-		if (!canReachThreshold(thresholds, counts, remaining)) return null;
+		if (!canReachThreshold(counts, remaining)) return null;
 		--remaining;
 		const kinds = kindsOf(services, parameter);
 		if (kinds === null) continue;
@@ -146,13 +106,9 @@ function countScalarKinds(
 }
 
 /** Whether some kind reaches its threshold when every one of the `remaining` parameters counts toward it. */
-function canReachThreshold(
-	thresholds: Record<ScalarKind, number>,
-	counts: Record<ScalarKind, number>,
-	remaining: number,
-) {
+function canReachThreshold(counts: Record<ScalarKind, number>, remaining: number) {
 	for (const kind of SCALAR_KINDS) {
-		if (counts[kind] + remaining >= thresholds[kind]) return true;
+		if (counts[kind] + remaining >= threshold(kind)) return true;
 	}
 	return false;
 }
@@ -370,4 +326,8 @@ function kindBit(kind: ScalarKind) {
 		case 'symbol':
 			return 16;
 	}
+}
+
+function threshold(kind: ScalarKind) {
+	return kind === 'boolean' ? 2 : 3;
 }

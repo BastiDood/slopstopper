@@ -5,7 +5,6 @@ import { NO_GROUPED_OPERANDS } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 	valid: [
-		{ code: 'const name = (await load()).name;', options: [{ preferDestructuring: true }] },
 		'const n = count ?? 0; use(n > 0);',
 		'const label = name ?? ""; use(label === "");',
 		'const ratio = (a + b) / c;',
@@ -23,6 +22,7 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 		'async function f() { return import(await path()); }',
 		'function* f() { while (yield ready) consume(yield next); }',
 		'async function f() { return await read() ?? backup; }',
+		{ code: 'const name = (await load()).name;' },
 	],
 	invalid: [
 		{
@@ -40,12 +40,6 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 			errors: [{ messageId: 'grouped' }],
 			output: 'const result = /* keep */ await load();',
 		},
-		{
-			code: 'const alias = (await load()).name;',
-			options: [{ preferDestructuring: true }],
-			errors: [{ messageId: 'grouped' }],
-			output: 'const { name: alias } = await load();',
-		},
 		{ code: '(items ?? []).map(render);', errors: [{ messageId: 'operand' }] },
 		{ code: '(items ?? [])[key](render);', errors: [{ messageId: 'operand' }] },
 		{ code: '(a ?? b) || c;', errors: [{ messageId: 'operand' }] },
@@ -56,11 +50,6 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 			code: 'async function f() { return (await read()).method(); }',
 			errors: [{ messageId: 'grouped' }],
 			output: null,
-		},
-		{
-			code: 'const name = (await load()).name;',
-			errors: [{ messageId: 'grouped' }],
-			output: 'const { name } = await load();',
 		},
 		{
 			code: 'let alias = ((await /* keep */ load())).name;',
@@ -93,7 +82,7 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 			output: null,
 		},
 		{
-			code: 'const name = (await load()). /* keep */ name;',
+			code: 'const alias = (await load()). /* keep */ name;',
 			errors: [{ messageId: 'grouped' }],
 			output: null,
 		},
@@ -130,6 +119,12 @@ OXLINT_RULE_TESTER.run('no-grouped-operands', NO_GROUPED_OPERANDS, {
 			errors: [{ messageId: 'grouped' }],
 		},
 		{ code: 'function* f() { return (yield) ?? value; }', errors: [{ messageId: 'grouped' }] },
+
+		{
+			code: 'const alias = (await load()).name;',
+			errors: [{ messageId: 'grouped' }],
+			output: 'const { name: alias } = await load();',
+		},
 	],
 });
 
@@ -142,9 +137,9 @@ UNTYPED_RULE_TESTER.run('no-grouped-operands', eslintRule(NO_GROUPED_OPERANDS), 
 			output: null,
 		},
 		{
-			code: 'const value = (await read()).value;',
+			code: 'const alias = (await read()).value;',
 			errors: [{ messageId: 'grouped' }],
-			output: 'const { value } = await read();',
+			output: 'const { value: alias } = await read();',
 		},
 		{
 			code: 'const label = (await read())["display-name"];',

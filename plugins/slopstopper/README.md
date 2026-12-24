@@ -79,20 +79,8 @@ Rules marked as derived from `anti-slop` are vendored from [`dmmulroy/anti-slop`
 - The plugin is typed for Oxlint. In ESLint, use the rules through `@bastidood/eslint-config`, which registers the plugin for you.
 - Rules check syntax only by default. Where a rule benefits from type information, it uses it when the linter provides TypeScript's program (typescript-eslint's `parserServices`), and falls back to syntax otherwise. Oxlint's JS plugins do not provide type information, so the same code can pass Oxlint and still fail ESLint with typescript-eslint.
 
-## Configuration
+## Rule Policy
 
-`no-positional-scalars` reports a signature once any scalar kind reaches its threshold of positional parameters. The defaults are `{ boolean: 2, string: 3, number: 3, bigint: 3, symbol: 3 }`; each threshold is at least `2`:
+Rules take no options. Use the full CORE configuration for coverage of cases delegated to companion rules, including destructuring, filtered lookups and duplicate type constituents.
 
-```ts
-{ 'slopstopper/no-positional-scalars': ['error', { string: 2 }] }
-```
-
-`prefer-switch-lookup` turns a constant table into a `switch` up to a limit of entries per operation. The defaults are `{ membership: 16, values: 16, dispatch: 24 }`; its README explains the benchmark behind them:
-
-```ts
-{ 'slopstopper/prefer-switch-lookup': ['error', { membership: 8 }] }
-```
-
-## Limitations
-
-- Apart from the `no-positional-scalars` thresholds and the `prefer-switch-lookup` limits, rules are not configurable.
+`no-positional-scalars` reports two booleans or three parameters of another scalar kind. `prefer-switch-lookup` uses limits of 16 entries for membership and value lookups and 24 for dispatch.

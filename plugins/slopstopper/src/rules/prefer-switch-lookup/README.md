@@ -79,15 +79,11 @@ const IDS = new Set(rows.map(row => row.id));
 const isKnown = (id: string) => IDS.has(id);
 ```
 
-## Options
+## Limits
 
-```ts
-{ 'slopstopper/prefer-switch-lookup': ['error', { membership: 16, values: 16, dispatch: 24 }] }
-```
+The benchmark below supports fixed limits of 16 entries for membership and value lookups and 24 for dispatch.
 
-Each option is the largest number of entries that the rule turns into a `switch`, and each is an integer of at least `1`. The defaults come from the benchmark below.
-
-| Option       | Operation                                | Reads                                                                                                                                                                                                                      |
+| Limit        | Operation                                | Reads                                                                                                                                                                                                                      |
 | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `membership` | Tests whether a value is one of the keys | `\|\|` chains, `A.includes(k)`, `A.indexOf(k)` compared for equality with `-1` or by `> -1`, `<= -1`, `>= 0`, or `< 0`, `A.some(predicate)`, `A.every(predicate)`, `S.has(k)`, `M.has(k)`, `k in O`, `Object.hasOwn(O, k)` |
 | `values`     | Looks up the value of a key              | `O[k]`, `const { [k]: value } = O`, `M.get(k)`, `A[k]` on a dense tuple, or `A.indexOf(k)` and `A.findIndex(predicate)` read as positions, including a test of the value, as in `if (O[k])`                                |
@@ -288,14 +284,14 @@ A new runtime string is the case that favors a `switch` most. On V8, `Set.has`, 
 
 ### Defaults
 
-The defaults are the largest key counts at which a `switch` is faster than or about even with a `Set`, a `Map`, or an object on V8 for interned strings, new strings, and small-integer membership, and on JSC for interned and new strings:
+The limits are the largest key counts at which a `switch` is faster than or about even with a `Set`, a `Map`, or an object on V8 for interned strings, new strings, and small-integer membership, and on JSC for interned and new strings:
 
 - `membership: 16` and `values: 16` hold for interned strings, for new strings, and for new shared-prefix strings, which turn slower at 24 keys.
 - `dispatch: 24` holds on V8 for every scenario except the reused shared-prefix string, which turns slower at 8 to 12 keys.
 
 Against an array, a `switch` and `includes` or `indexOf` both compare the entries one after another, and they stay within 2 times of each other at every size measured. The largest gap is V8's `indexOf` with new shared-prefix strings, 1.8 times faster than a `switch` at 32 keys.
 
-The defaults cost speed in these cases:
+The limits cost speed in these cases:
 
 - On V8, code that looks up the same runtime-built string again and again. A membership test turns slower than `Set.has` from 3 keys, or 2 with shared-prefix keys, and at 16 keys lookups run 3 to 4.5 times slower. With shared-prefix keys, value lookups turn slower from 2 to 4 keys and dispatch from 8 to 12 keys.
 - On V8, value lookups with small integer keys run 1.1 to 1.25 times slower from 6 keys, although the intervals at 16 and 32 keys include 1.

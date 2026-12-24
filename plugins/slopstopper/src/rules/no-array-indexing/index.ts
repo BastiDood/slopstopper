@@ -28,26 +28,13 @@ export const NO_ARRAY_INDEXING = defineRule({
 				'Negative bracket keys read named properties. Use .at({{index}}) to count from the end.',
 			bind: 'Destructure this position. Suppress the diagnostic if iteration changes the result or has side effects.',
 		},
-		schema: [
-			{
-				type: 'object',
-				properties: {
-					checkInlineTuples: { type: 'boolean' },
-					preferFind: { type: 'boolean' },
-				},
-				additionalProperties: false,
-			},
-		],
+		schema: [],
 	},
+
 	create(context) {
 		const { sourceCode } = context;
 		const locals = new LocalValues(sourceCode);
 		const services = typeServicesOf(sourceCode) ?? locals;
-		const option = onlyElement(context.options);
-		const settings =
-			typeof option === 'object' && option !== null && !Array.isArray(option) ? option : {};
-		const checkInlineTuples = settings.checkInlineTuples === true;
-		const preferFind = settings.preferFind === true;
 
 		return {
 			MemberExpression(node) {
@@ -85,37 +72,39 @@ export const NO_ARRAY_INDEXING = defineRule({
 				node.property.type === 'Literal' &&
 				typeof node.property.value === 'number'
 			) {
-				// Only Oxlint skips parenthesized keys such as xs[(0)].
-				// oxlint-disable-next-line typescript/no-unnecessary-condition -- The plugin types assume Oxlint, but ESLint also runs this rule.
-				if (context.languageOptions.parser.name !== 'oxlint') return;
-
 				const before = sourceCode.getTokenBefore(node.property);
 				if (before?.value !== '(') return;
 			}
 
 			const kind = arrayKind(services, object);
-			if (kind === null && !checkInlineTuples) return;
+
 			if (index < 0) {
 				if (kind !== null && node.type === 'MemberExpression') {
-					context.report({ node, messageId: 'negative', data: { index: String(index) } });
+					context.report({
+						node,
+						messageId: 'negative',
+						data: { index: String(index) },
+					});
 				}
 				return;
 			}
-			if (
-				index === 0 &&
-				node.type === 'MemberExpression' &&
-				!node.optional &&
-				node.property.type === 'Literal' &&
-				node.property.value === 0 &&
-				lastSlice(object)
-			) {
-				return;
+
+			if (index === 0) {
+				if (
+					node.type === 'MemberExpression' &&
+					!node.optional &&
+					node.property.type === 'Literal' &&
+					node.property.value === 0 &&
+					lastSlice(object)
+				) {
+					return;
+				}
+
+				if (hasPreferredFind(node, services)) return;
 			}
-			if (preferFind && index === 0 && hasPreferredFind(node, services)) return;
 
 			if (kind === null || (kind === 'tuple' && !direct)) {
 				if (
-					checkInlineTuples &&
 					!hasOptionalLink(node) &&
 					(kind === 'tuple' ||
 						(services instanceof LocalValues &&

@@ -2,6 +2,8 @@ import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
 import { PREFER_SWITCH_LOOKUP } from './index.ts';
 
+const LARGE_ARRAY =
+	"['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8', 'k9', 'k10', 'k11', 'k12', 'k13', 'k14', 'k15', 'k16']";
 const KEEP_ENTRIES =
 	' Preserve the identity, evaluation order, and effects of the original entries.';
 const KEEP_RECEIVER = ' Preserve the original receiver when calling each handler.';
@@ -98,9 +100,8 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup', PREFER_SWITCH_LOOKUP, {
 		},
 		// A chain longer than the `membership` limit becomes a `Set`.
 		{
-			code: 'const v = x === 1 || x === 2 || x === 3;',
-			options: [{ membership: 2 }],
-			errors: [{ messageId: 'setChain', data: { discriminant: 'x', count: 3, limit: 2 } }],
+			code: 'const v = x === 1 || x === 2 || x === 3 || x === 4 || x === 5 || x === 6 || x === 7 || x === 8 || x === 9 || x === 10 || x === 11 || x === 12 || x === 13 || x === 14 || x === 15 || x === 16 || x === 17;',
+			errors: [{ messageId: 'setChain', data: { discriminant: 'x', count: 17, limit: 16 } }],
 		},
 	],
 });
@@ -125,15 +126,13 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'export const T = { a() {}, [key]() {} };',
 		"export const T = { a() {}, ['a']() {} };",
 		{
-			code: 'export const T = { a() {}, b() {} };',
-			options: [{ dispatch: 1 }],
+			code: 'export const T = { k0() {}, k1() {}, k2() {}, k3() {}, k4() {}, k5() {}, k6() {}, k7() {}, k8() {}, k9() {}, k10() {}, k11() {}, k12() {}, k13() {}, k14() {}, k15() {}, k16() {}, k17() {}, k18() {}, k19() {}, k20() {}, k21() {}, k22() {}, k23() {}, k24() {} };',
 		},
 		// Iterating a table needs its entries, which a `switch` does not hold.
 		"const A = ['a', 'b']; for (const a of A) f(a);",
 		// An exported table above its limit stays for other modules, which can depend on the array itself.
 		{
-			code: "export const A = ['a', 'b', 'c']; const f = (x: string) => A.includes(x);",
-			options: [{ membership: 2 }],
+			code: `export const A = ${LARGE_ARRAY}; const f = (x: string) => A.includes(x);`,
 		},
 		// An exported array that is no case table gets no `Set` either.
 		'export const A = list.map(f); const g = (x: string) => A.includes(x);',
@@ -141,8 +140,7 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'function f(Object: { hasOwn(o: unknown, k: string): boolean }) { const T = { a: 1, b: 2 }; return Object.hasOwn(T, k); }',
 		// An array exported by name gets no `Set` rewrite, which would change the value that other modules import.
 		{
-			code: "const A = ['a', 'b', 'c']; export { A }; const f = (x: string) => A.includes(x);",
-			options: [{ membership: 2 }],
+			code: `const A = ${LARGE_ARRAY}; export { A }; const f = (x: string) => A.includes(x);`,
 		},
 		// A write in this file shows that an exported table is no constant.
 		'export const T = { a: 1, b: 2 }; export function set(k: string, v: number) { T[k] = v; } export const get = (k: string) => T[k];',
@@ -162,7 +160,9 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'const T = { a: { v: 1 } }; use(T[k].v); T[j].v();',
 		'const T = { a: { inner: { v: 1 } } }; const row = T[k]; row.inner.v = 0;',
 		'export const T = { a: { v: 1 } }; use(T[k].v);',
-		{ code: 'const T = { a: { v: 1 }, b: { v: 2 } }; use(T[k].v);', options: [{ values: 1 }] },
+		{
+			code: 'const T = { k0: { v: 1 }, k1: { v: 1 }, k2: { v: 1 }, k3: { v: 1 }, k4: { v: 1 }, k5: { v: 1 }, k6: { v: 1 }, k7: { v: 1 }, k8: { v: 1 }, k9: { v: 1 }, k10: { v: 1 }, k11: { v: 1 }, k12: { v: 1 }, k13: { v: 1 }, k14: { v: 1 }, k15: { v: 1 }, k16: { v: 1 } }; use(T[k].v);',
+		},
 		// Initialization must prove the table's keys and keep steady storage.
 		'const T = { [key()]: 1, a: 2 }; use(T[k]);',
 		'const T = { get v() { return 1; } }; use(T[k]);',
@@ -217,13 +217,13 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		'const H = { a: () => 1, b: () => 2 }; const h = H[k]; h(); log(h); H[k]();',
 		// A `Set` or `Map` above its limit is left alone.
 		{
-			code: "const S = new Set(['a', 'b', 'c']); const v = S.has(x);",
-			options: [{ membership: 2 }],
+			code: `const S = new Set(${LARGE_ARRAY}); const v = S.has(x);`,
 		},
-		{ code: 'const T = { a: 1, b: 2 }; const v = T[k];', options: [{ values: 1 }] },
 		{
-			code: 'function a() {} function b() {} const H = { a, b }; H[k]();',
-			options: [{ dispatch: 1 }],
+			code: 'const T = { k0: 1, k1: 1, k2: 1, k3: 1, k4: 1, k5: 1, k6: 1, k7: 1, k8: 1, k9: 1, k10: 1, k11: 1, k12: 1, k13: 1, k14: 1, k15: 1, k16: 1 }; const v = T[k];',
+		},
+		{
+			code: 'function a() {} const H = { k0: a, k1: a, k2: a, k3: a, k4: a, k5: a, k6: a, k7: a, k8: a, k9: a, k10: a, k11: a, k12: a, k13: a, k14: a, k15: a, k16: a, k17: a, k18: a, k19: a, k20: a, k21: a, k22: a, k23: a, k24: a }; H[k]();',
 		},
 	],
 	invalid: [
@@ -249,7 +249,6 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		{
 			code: 'export const T = { a: () => 1, b() {} }; if (Object.hasOwn(T, k)) T[k]();',
-			options: [{ dispatch: 2, values: 1 }],
 			errors: [{ messageId: 'switchExportedHandlers', data: { count: 2 } }],
 		},
 		{
@@ -396,9 +395,8 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		// An array above the `membership` limit becomes a `Set`, and every `.includes` becomes `.has`.
 		{
-			code: "const A = ['a', 'b', 'c']; const f = (x: string) => A.includes(x) || A.includes(x + 'x');",
-			options: [{ membership: 2 }],
-			output: "const A = new Set(['a', 'b', 'c']); const f = (x: string) => A.has(x) || A.has(x + 'x');",
+			code: `const A = ${LARGE_ARRAY}; const f = (x: string) => A.includes(x) || A.includes(x + 'x');`,
+			output: `const A = new Set(${LARGE_ARRAY}); const f = (x: string) => A.has(x) || A.has(x + 'x');`,
 			errors: [{ messageId: 'preferSet', data: { name: 'A' } }],
 		},
 		// The array argument of a `Set` or `Map` can carry `as const`, and `Object.hasOwn` can sit behind an assertion.
@@ -508,15 +506,13 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		// An inline array above the limit has no binding to rewrite.
 		{
-			code: "const v = ['a', 'b', 'c'].includes(x);",
-			options: [{ membership: 2 }],
-			errors: [{ messageId: 'hoistSet', data: { count: 3, limit: 2 } }],
+			code: `const v = ${LARGE_ARRAY}.includes(x);`,
+			errors: [{ messageId: 'hoistSet', data: { count: 17, limit: 16 } }],
 		},
 		// A table with exactly as many entries as the limit is still reported.
 		{
-			code: 'const T = { a: 1, b: 2 }; const v = T[k];',
-			options: [{ values: 2 }],
-			errors: table('switchValues', 'object', 2),
+			code: 'const T = { k0: 1, k1: 1, k2: 1, k3: 1, k4: 1, k5: 1, k6: 1, k7: 1, k8: 1, k9: 1, k10: 1, k11: 1, k12: 1, k13: 1, k14: 1, k15: 1 }; const v = T[k];',
+			errors: table('switchValues', 'object', 16),
 		},
 		// Comparing `indexOf` with `0` or a positive bound reads the position, not membership.
 		{
@@ -621,8 +617,7 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 		},
 		// An array above the limit that is also searched with `indexOf` still becomes a `Set`, without a rewrite.
 		{
-			code: "const A = ['a', 'b', 'c']; const f = (x: string) => A.includes(x) || A.indexOf(x) !== -1;",
-			options: [{ membership: 2 }],
+			code: `const A = ${LARGE_ARRAY}; const f = (x: string) => A.includes(x) || A.indexOf(x) !== -1;`,
 			output: null,
 			errors: [{ messageId: 'preferSet', data: { name: 'A' } }],
 		},

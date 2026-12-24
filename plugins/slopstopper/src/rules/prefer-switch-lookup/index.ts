@@ -3,7 +3,6 @@ import type {
 	CreateRule,
 	ESTree,
 	Fixer,
-	Options,
 	Reference,
 	SourceCode,
 	Variable,
@@ -43,13 +42,7 @@ type Limits = Record<Operation, number>;
  * The largest number of entries that each operation turns into a `switch`. Above it, an array or an `||` chain that
  * tests membership becomes a `Set`, and other tables are left alone. The README explains how the benchmark set these.
  */
-const DEFAULT_LIMITS = { membership: 16, values: 16, dispatch: 24 } satisfies Limits;
-
-/** What every check in a file reads: the limits and the parsed decisions. */
-interface Settings {
-	limits: Limits;
-	decisions: DecisionIndex;
-}
+const LIMITS = { membership: 16, values: 16, dispatch: 24 } satisfies Limits;
 
 /** A `const` that binds a name to an initializer and is read in this file only (see `constReads`). */
 interface Binding {
@@ -113,35 +106,21 @@ export const PREFER_SWITCH_LOOKUP = {
 			hoistSet:
 				'Hoist this array of {{count}} values into a module-level `Set` and call `.has`, since it exceeds the `membership` limit of {{limit}}.',
 		},
-		schema: [
-			{
-				type: 'object',
-				properties: {
-					membership: { type: 'integer', minimum: 1 },
-					values: { type: 'integer', minimum: 1 },
-					dispatch: { type: 'integer', minimum: 1 },
-				},
-				additionalProperties: false,
-			},
-		],
-		defaultOptions: [DEFAULT_LIMITS],
+		schema: [],
 	},
+
 	create(context, decisions = new DecisionIndex(context.sourceCode)) {
-		const settings = {
-			limits: parseLimits(context.options),
-			decisions,
-		} satisfies Settings;
 		const reportedAliases = new Set<ESTree.VariableDeclarator>();
 		const searchedArrays: (() => void)[] = [];
 
 		return {
-			LogicalExpression: node => checkChain(context, settings, node),
+			LogicalExpression: node => checkChain(context, decisions, node),
 			VariableDeclarator: node =>
-				checkBinding(context, settings, node, reportedAliases, searchedArrays),
-			ArrayExpression: node => checkInline(context, settings, node),
-			ObjectExpression: node => checkInline(context, settings, node),
-			NewExpression: node => checkInline(context, settings, node),
-			CallExpression: node => checkInline(context, settings, node),
+				checkBinding(context, decisions, node, reportedAliases, searchedArrays),
+			ArrayExpression: node => checkInline(context, decisions, node),
+			ObjectExpression: node => checkInline(context, decisions, node),
+			NewExpression: node => checkInline(context, decisions, node),
+			CallExpression: node => checkInline(context, decisions, node),
 			'Program:exit'() {
 				for (const check of searchedArrays) check();
 			},
@@ -149,27 +128,8 @@ export const PREFER_SWITCH_LOOKUP = {
 	},
 } satisfies CreateRule;
 
-/** The configured limits merged over the defaults. Options are untrusted input, so non-number values are ignored. */
-function parseLimits([option, ...rest]: Readonly<Options>) {
-	if (rest.length > 0) return DEFAULT_LIMITS;
-	if (typeof option !== 'object' || option === null || Array.isArray(option)) {
-		return DEFAULT_LIMITS;
-	}
-
-	const { membership, values, dispatch } = option;
-	return {
-		membership: typeof membership === 'number' ? membership : DEFAULT_LIMITS.membership,
-		values: typeof values === 'number' ? values : DEFAULT_LIMITS.values,
-		dispatch: typeof dispatch === 'number' ? dispatch : DEFAULT_LIMITS.dispatch,
-	} satisfies Limits;
-}
-
 /** Reports each run of `===` comparisons against one discriminant in the outermost `||` chain of a test. */
-function checkChain(
-	context: Context,
-	{ limits, decisions }: Settings,
-	node: ESTree.LogicalExpression,
-) {
+function checkChain(context: Context, decisions: DecisionIndex, node: ESTree.LogicalExpression) {
 	if (node.operator !== '||') return;
 
 	const { parent } = node;
@@ -179,14 +139,14 @@ function checkChain(
 
 	const runs = equalityRuns(decisions.isCaseComparand, node);
 	for (const { first, last, count, discriminant, guarded } of runs) {
-		const lookup = count <= limits.membership ? 'switchChain' : 'setChain';
+		const lookup = count <= LIMITS.membership ? 'switchChain' : 'setChain';
 		context.report({
 			loc: { start: first.loc.start, end: last.loc.end },
 			messageId: guarded ? 'switch-guarded' : lookup,
 			data: {
 				discriminant: context.sourceCode.getText(discriminant),
 				count,
-				limit: limits.membership,
+				limit: LIMITS.membership,
 			},
 		});
 	}
@@ -195,7 +155,7 @@ function checkChain(
 /** Reports a local literal lookup, or defers a computed-array check until literal aliases have been handled. */
 function checkBinding(
 	context: Context,
-	settings: Settings,
+	decisions: DecisionIndex,
 	declarator: ESTree.VariableDeclarator,
 	reportedAliases: Set<ESTree.VariableDeclarator>,
 	searchedArrays: (() => void)[],
@@ -216,12 +176,12 @@ function checkBinding(
 	if (bound === null) return;
 	if (bound.exported) {
 		if (shape?.frozen === true) {
-			checkExportedTable(context, settings, shape, bound.reads);
+			checkExportedTable(context, decisions, shape, bound.reads);
 		} else if (
 			shape?.kind === 'object' &&
 			shape.entries >= 2 &&
-			shape.entries <= settings.limits.dispatch &&
-			isFunctionTable(settings.decisions.bindings, shape.list) &&
+			shape.entries <= LIMITS.dispatch &&
+			isFunctionTable(decisions.bindings, shape.list) &&
 			onlyLookupUses(sourceCode, 'object', bound.reads)
 		) {
 			context.report({
@@ -237,7 +197,7 @@ function checkBinding(
 	if (emptyMap) {
 		const map = initializedMap(
 			sourceCode,
-			settings.decisions.isCaseComparand,
+			decisions.isCaseComparand,
 			bound.declaration,
 			references,
 		);
@@ -262,14 +222,12 @@ function checkBinding(
 	const aliases: ESTree.VariableDeclarator[] = [];
 	const reads: TableRead[] = [];
 	if (!onlyLookupUses(sourceCode, shape.kind, references, { reads, aliases })) return;
-	if (
-		reads.every(({ node, use }) => isAuxiliary(use) || isSwitchTest(settings.decisions, node))
-	) {
+	if (reads.every(({ node, use }) => isAuxiliary(use) || isSwitchTest(decisions, node))) {
 		return;
 	}
 
 	const uses = reads.map(({ use }) => use);
-	const lookup = lookupOf(sourceCode, settings, shape, uses, false);
+	const lookup = lookupOf(sourceCode, decisions, shape, uses, false);
 	if (lookup?.action === 'switch') {
 		for (const alias of aliases) reportedAliases.add(alias);
 		reportSwitch(context, binding.id, lookup);
@@ -293,7 +251,7 @@ function checkBinding(
 /** Exported frozen containers stay in place. Report only local lookups whose keys or indices cannot change. */
 function checkExportedTable(
 	context: Context,
-	settings: Settings,
+	decisions: DecisionIndex,
 	shape: TableShape,
 	reads: readonly Reference[],
 ) {
@@ -306,7 +264,7 @@ function checkExportedTable(
 
 	const lookup = lookupOf(
 		sourceCode,
-		settings,
+		decisions,
 		shape,
 		tableReads.map(({ use }) => use),
 		true,
@@ -315,7 +273,7 @@ function checkExportedTable(
 
 	const { operation, advice } = lookup;
 	for (const { node: identifier, use } of tableReads) {
-		if (replacesUse(operation, use) && !isSwitchTest(settings.decisions, identifier)) {
+		if (replacesUse(operation, use) && !isSwitchTest(decisions, identifier)) {
 			context.report({
 				node: identifier,
 				messageId: 'switchExportedLookup',
@@ -373,7 +331,7 @@ function switchCases(operation: Operation) {
 /** Reports a table written where it is read. A bound table is left to checkBinding. */
 function checkInline(
 	context: Context,
-	settings: Settings,
+	decisions: DecisionIndex,
 	node:
 		| ESTree.ArrayExpression
 		| ESTree.ObjectExpression
@@ -390,9 +348,9 @@ function checkInline(
 	if (shape === null) return;
 
 	const use = tableUse(sourceCode, shape.kind, node);
-	if (use === null || isSwitchTest(settings.decisions, node)) return;
+	if (use === null || isSwitchTest(decisions, node)) return;
 
-	const lookup = lookupOf(sourceCode, settings, shape, [use], false);
+	const lookup = lookupOf(sourceCode, decisions, shape, [use], false);
 	if (lookup === null) return;
 	switch (lookup.action) {
 		case 'switch':
@@ -402,7 +360,7 @@ function checkInline(
 			context.report({
 				node,
 				messageId: 'hoistSet',
-				data: { count: lookup.shape.entries, limit: settings.limits.membership },
+				data: { count: lookup.shape.entries, limit: LIMITS.membership },
 			});
 	}
 }
@@ -410,7 +368,7 @@ function checkInline(
 /** Applies the operation limit and proves that the keys or indices can label cases. */
 function lookupOf(
 	sourceCode: SourceCode,
-	{ limits, decisions }: Settings,
+	{ isCaseComparand }: DecisionIndex,
 	shape: LookupShape,
 	uses: readonly TableUse[],
 	exported: boolean,
@@ -419,12 +377,12 @@ function lookupOf(
 	if (profile === null) return null;
 
 	const { operation, receiver, predicate } = profile;
-	const aboveLimit = shape.entries > limits[operation];
+	const aboveLimit = shape.entries > LIMITS[operation];
 	if (aboveLimit && (shape.kind !== 'array' || operation !== 'membership' || predicate)) {
 		return null;
 	}
 
-	const values = tableValuesOf(sourceCode, decisions.isCaseComparand, shape, uses, exported);
+	const values = tableValuesOf(sourceCode, isCaseComparand, shape, uses, exported);
 	if (values === null) return null;
 	if (aboveLimit) return { action: 'set', shape };
 	if (operation === 'dispatch' && !holdsHandlers(sourceCode, values)) return null;

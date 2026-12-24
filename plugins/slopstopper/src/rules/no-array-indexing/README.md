@@ -30,11 +30,11 @@ A length check alone accepts a hole. Checking only the first value accepts extra
 | `items[i]`, `items[i + 1]`, `items.at(i)` | Keep the computed lookup.                                                                                                                        |
 | `items[-1]`                               | Use `items.at(-1)` to get the last element.                                                                                                      |
 | `items[items.length - 1]`                 | Use `items.at(-1)`. CORE delegates this case to `unicorn/prefer-at`.                                                                             |
-| `pair[0]` on a known tuple                | Use `const [name] = pair` when binding the value. CORE also requires destructuring before an inline read.                                        |
+| `pair[0]` on a known tuple                | Use `const [name] = pair` when binding the value. The rule also requires destructuring before an inline read.                                    |
 
 A literal index or a local `const` initialized directly with one counts as fixed. A computed expression stays exempt even when TypeScript infers a literal type. Negative bracket keys name properties. Use `.at(-1)` to count from the end, and remember that passing a failed `findIndex` result to `.at()` also selects the last element.
 
-CORE checks fixed forward tuple reads in expressions, declarations and plain assignments. Tuple patterns do not require a rest element.
+The rule checks fixed forward tuple reads in expressions, declarations and plain assignments. Tuple patterns do not require a rest element.
 
 The rule skips writes, updates, deletion, and direct calls or tagged templates through an element. Extracting a function before calling it can change its `this` value. A read used to reach another property still counts, as in `items[0].name = name`.
 
@@ -48,7 +48,6 @@ Use `prefer-destructuring` alongside this rule, as CORE does. The native rule ha
 
 A simple unannotated `const` declaration reading literal position zero or one can receive an editor suggestion. The suggestion changes only the binding. `require-array-rest` then asks how to handle the remainder. There is no autofix. Destructuring follows the iterator and can visit earlier elements, while an indexed read can skip them. Suppress the diagnostic if the access must preserve these semantics.
 
-## Options
+## Companion Rules
 
-- `checkInlineTuples` also reports fixed forward tuple reads inside expressions, including tuple properties of locally annotated records. Optional chains keep their short-circuit behavior. CORE enables this option. The standalone rule defaults to `false`.
-- `preferFind` leaves direct `items.filter(fn)[0]` and `items.filter(fn).at(0)` on proven arrays to the type-aware `prefer-find` rule. Enable it where that rule runs. This option defaults to `false`.
+The rule leaves first-item lookups on filtered arrays to `prefer-find` when the host recognizes the lookup.

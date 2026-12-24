@@ -123,6 +123,38 @@ const results = (items ?? []).map(render);`;
 	]);
 });
 
+test('CORE separates duplicate union branches from repeated expressions in distinct branches', () => {
+	const linter = new Linter({ cwd: import.meta.dirname });
+	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+	const reports = linter.verify(
+		`export type Same<A> = Readonly<keyof A> | Readonly<keyof A>;
+export type Different<A> = Promise<keyof A> | Array<keyof A>;
+export type Nested<A> = Promise<Array<keyof A> | undefined> | Promise<Array<keyof A> | undefined>;
+export type Flat<A> = Promise<keyof A> | (Promise<keyof A> | null);
+export type Mixed<A> = Promise<keyof A> | Promise<keyof A> | Array<keyof A>;
+export type Both<A> = Readonly<keyof A> & Readonly<keyof A>;`,
+		config,
+		import.meta.filename,
+	);
+	expect(
+		reports
+			.filter(
+				({ ruleId }) =>
+					ruleId?.endsWith('no-duplicate-type-constituents') === true ||
+					ruleId === 'slopstopper/no-repeated-type-expressions',
+			)
+			.map(({ line, ruleId }) => [line, ruleId]),
+	).toEqual([
+		[1, '@typescript-eslint/no-duplicate-type-constituents'],
+		[2, 'slopstopper/no-repeated-type-expressions'],
+		[3, '@typescript-eslint/no-duplicate-type-constituents'],
+		[4, '@typescript-eslint/no-duplicate-type-constituents'],
+		[5, '@typescript-eslint/no-duplicate-type-constituents'],
+		[5, 'slopstopper/no-repeated-type-expressions'],
+		[6, '@typescript-eslint/no-duplicate-type-constituents'],
+	]);
+}, 15_000);
+
 test('CORE fixes same-name awaited declarations once', () => {
 	const linter = new Linter({ cwd: import.meta.dirname });
 	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];

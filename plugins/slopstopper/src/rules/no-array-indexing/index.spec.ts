@@ -5,24 +5,11 @@ import { NO_ARRAY_INDEXING } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 	valid: [
-		{
-			code: "function first(xs: number[]) { return xs.filter(ok)['0']; }",
-			options: [{ preferFind: true }],
-		},
-		{
-			code: 'function read(Map) { const xs = new Map(); for (const entry of xs) use(entry[0]); }',
-			options: [{ checkInlineTuples: true }],
-		},
-		{
-			code: 'function read(xs: Map<string, string>) { for (const [key, value] of xs) use(value[0]); }',
-			options: [{ checkInlineTuples: true }],
-		},
 		'const xs=[1,2]; const first=xs[0]; let next; next=xs[1];',
 		'const xs=[1,2]; xs[0]=xs[1];',
 		'function read(xs: [number, string]) { const item = xs[0]; return item; }',
 		'const xs=[1,2,3] as const; let item; item=xs[2];',
 		'function read(pair: readonly [number, number]) { const end = pair.at(-1); return end; }',
-		'function read(pair: readonly [number, number]) { const start = pair[0] + 1; return start; }',
 		'function read(xs: number[], i: number) { return xs.at(i); }',
 		'const xs = [1]; use(xs[xs.length - 1 - 1]);',
 		'function f(xs: number[], key: string) { return xs[+key]; }',
@@ -32,24 +19,16 @@ OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 		'function search(vertices: string[], middle: number) {return vertices[middle];}',
 		"function only([item, ...rest]: string[]) { if (typeof item === 'undefined' || rest.length > 0) throw Error(); return item; }",
 		'function last(xs: string[]) { return xs.at(-1); }',
-		'const [a, ...rest]: [number, number] = [1,2]; use(rest[0]);',
-		'const [a, , ...rest] = [1,2,3] as const; use(rest[0]);',
-		'function f(xs: [number, number]) { return xs.reverse()[0]; }',
 		"const xs = [1]; let key = 0; key = 'length'; use(xs[key], xs[1 + 'name'], xs['name' + 1]);",
 		'const xs = [1]; use(xs.slice(-1)[0], xs.slice(-2, -1)[0]);',
-		'function f([a, ...rest]: [number, string, ...string[]]) { return rest[0]; }',
 		'type Cycle = string[] | Cycle; function f(xs: Cycle) { return xs[0]; }',
 		// Unicorn/prefer-at owns the matching length subtraction.
 		'const xs = [1]; use(xs[xs.length - 1]);',
 		"const xs = [1]; use(xs[1.5], xs['01'], xs['-0'], xs[4294967295], xs['length'], xs[Symbol.iterator]);",
 		'function read(xs: [number, string]) { const [item] = xs; return item; }',
-		'function read(xs: [number, string]) { const item: number = xs[0]; return item; }',
 		'function read(xs?: [number, string]) { const item = xs?.[0]; return item; }',
 		'function read(xs: [number, string], i: number) { const item = xs[i]; return item; }',
 		'function f(xs: [number, string]) { let item; return item = xs[0]; }',
-		'const pair = [1, 2] as const; const alias = pair; use(alias[0]);',
-		'const pair = [1, 2] satisfies [number, number]; use(pair[0]);',
-		'function pair(...xs: readonly [string, number]) { return xs[1]; }',
 		'function unknown(xs) { return xs[0]; }',
 		'function custom(text: string) { return text.reverse().split()[0]; }',
 		"const obj = {0: 'a'}; use(obj[0], 'text'[0], new Uint8Array(1)[0]);",
@@ -61,43 +40,62 @@ OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 		'const xs = [1]; xs[0] = 2; xs[0] += 1; ++xs[0]; delete xs[0];',
 		'const xs = [1]; [xs[0]] = ys; ({x: xs[0]} = obj); for (xs[0] of ys) {}',
 		'const xs = [fn]; xs[0](); xs[0]?.(); xs[0]`tag`;',
+
 		{
-			code: 'function f(xs: readonly number[]) { return [xs.filter(ok)[0], xs.filter(ok).at(0)]; }',
-			options: [{ preferFind: true }],
+			code: 'function read(Map) { const xs = new Map(); for (const entry of xs) use(entry[0]); }',
 		},
 		{
+			code: 'function read(xs: Map<string, string>) { for (const [key, value] of xs) use(value[0]); }',
+		},
+		{
+			code: 'function f(xs: readonly number[]) { return [xs.filter(ok)[0], xs.filter(ok).at(0)]; }',
+		},
+		"function first(xs: number[]) { return xs.filter(ok)['0']; }",
+		{
 			code: 'function f(pair: [() => void, number], maybe: [number] | undefined, key: number) { pair[0] = fn; pair[0](); use(maybe?.[0], pair?.at(0), pair[key], pair.at(-1)); }',
-			options: [{ checkInlineTuples: true }],
 		},
 	],
 	invalid: [
 		{
-			code: 'function read(xs: ReadonlyMap<string, number>) { for (const entry of xs) use(entry[0]); }',
-			options: [{ checkInlineTuples: true }],
+			code: 'function f([a, ...rest]: [number, string, ...string[]]) { return rest[0]; }',
 			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
 		},
+		{
+			code: 'function read(pair: readonly [number, number]) { const start = pair[0] + 1; return start; }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const [a, ...rest]: [number, number] = [1,2]; use(rest[0]);',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const [a, , ...rest] = [1,2,3] as const; use(rest[0]);',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'function f(xs: [number, number]) { return xs.reverse()[0]; }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'function read(xs: [number, string]) { const item: number = xs[0]; return item; }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const pair = [1, 2] as const; const alias = pair; use(alias[0]);',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const pair = [1, 2] satisfies [number, number]; use(pair[0]);',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'function pair(...xs: readonly [string, number]) { return xs[1]; }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '1' } }],
+		},
+
 		{
 			code: 'const aliases = new Map<string, number[]>(); for (const [key, uses] of aliases) use(uses[0]);',
 			errors: [read(0)],
-		},
-		{
-			code: 'function f(xs: readonly number[]) { return [xs.filter(ok)[0], xs.filter(ok).at(0)]; }',
-			errors: [read(0), read(0)],
-		},
-		{
-			code: 'function f(xs: readonly number[] | undefined) { return [xs?.filter(ok)[0], xs?.filter(ok).at(0), xs?.filter(ok)[1]]; }',
-			options: [{ preferFind: true }],
-			errors: [read(0), read(0), read(1)],
-		},
-		{
-			code: 'type Pair = readonly [string, number]; function name(tools: { query: Pair }) { return tools.query[0]; }',
-			options: [{ checkInlineTuples: true }],
-			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
-		},
-		{
-			code: 'const pair = [1, 2] as const; const alias = pair; use(alias.at(1));',
-			options: [{ checkInlineTuples: true }],
-			errors: [{ messageId: 'inlineTuple', data: { index: '1' } }],
 		},
 		{ code: 'const xs=[1]; const first=xs[(0)];', errors: [read(0)] },
 		{
@@ -126,7 +124,7 @@ OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 		},
 		{
 			code: 'type List<T> = T; function f(xs: List<string[]>, pair: List<[string, string]>) { use(xs[0], pair[0]); }',
-			errors: [read(0)],
+			errors: [read(0), { messageId: 'inlineTuple', data: { index: '0' } }],
 		},
 		{
 			code: 'function only(xs: readonly string[]) { return xs.length === 1 ? xs[0] : null; }',
@@ -186,15 +184,44 @@ OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 			code: "const xs = [1]; const x: number = xs[0]; const y = xs[/* first */'1'];",
 			errors: [read(0), read(1)],
 		},
+
+		{
+			code: 'function read(xs: ReadonlyMap<string, number>) { for (const entry of xs) use(entry[0]); }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'function f(xs: readonly number[] | undefined) { return [xs?.filter(ok)[0], xs?.filter(ok).at(0), xs?.filter(ok)[1]]; }',
+			errors: [read(0), read(0), read(1)],
+		},
+		{
+			code: 'type Pair = readonly [string, number]; function name(tools: { query: Pair }) { return tools.query[0]; }',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const pair = [1, 2] as const; const alias = pair; use(alias.at(1));',
+			errors: [{ messageId: 'inlineTuple', data: { index: '1' } }],
+		},
 	],
 });
 
 UNTYPED_RULE_TESTER.run('no-array-indexing', eslintRule(NO_ARRAY_INDEXING), {
-	valid: [
-		'const xs=[1]; const first=xs[(0)];',
-		'const pair: readonly [number, number] = [1, 2]; use(pair[0]);',
-	],
+	valid: ['const xs=[1]; const first=xs[0];'],
 	invalid: [
+		{
+			code: 'const pair: readonly [number, number] = [1, 2]; use(pair[0]);',
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const xs=[1]; const first=xs[(0)];',
+			errors: [
+				{
+					...read(0),
+					suggestions: [
+						{ messageId: 'bind', output: 'const xs=[1]; const [first] = xs;' },
+					],
+				},
+			],
+		},
 		{
 			code: 'const pair=[1,2] as const; const right=pair.at(1);',
 			errors: [
