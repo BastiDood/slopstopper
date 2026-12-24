@@ -6,6 +6,10 @@ import { NO_ARRAY_INDEXING } from './index.ts';
 OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 	valid: [
 		{
+			code: "function first(xs: number[]) { return xs.filter(ok)['0']; }",
+			options: [{ preferFind: true }],
+		},
+		{
 			code: 'function read(Map) { const xs = new Map(); for (const entry of xs) use(entry[0]); }',
 			options: [{ checkInlineTuples: true }],
 		},

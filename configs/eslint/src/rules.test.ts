@@ -147,7 +147,8 @@ test(
 export function at(xs: number[]) { return xs.filter(x => x > 0).at(0); }
 export function positive(xs: number[]) { return xs.filter(x => x > 0).length > 0; }
 export function found(xs: number[]) { return xs.find(x => x > 0); }
-export function anyPositive(xs: number[]) { return xs.some(x => x > 0); }`,
+export function anyPositive(xs: number[]) { return xs.some(x => x > 0); }
+export function key(xs: number[]) { return xs.filter(x => x > 0)['0']; }`,
 			config,
 			import.meta.filename,
 		);
@@ -155,6 +156,7 @@ export function anyPositive(xs: number[]) { return xs.some(x => x > 0); }`,
 			[1, '@typescript-eslint/prefer-find'],
 			[2, '@typescript-eslint/prefer-find'],
 			[3, 'unicorn/prefer-array-some'],
+			[6, '@typescript-eslint/prefer-find'],
 		]);
 	},
 );

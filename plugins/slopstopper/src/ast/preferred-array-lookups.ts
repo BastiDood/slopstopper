@@ -14,7 +14,7 @@ export function hasPreferredFind(
 	if (node.optional) return false;
 
 	if (node.type !== 'CallExpression') {
-		if (!node.computed || !literalZero(node.property)) return false;
+		if (!node.computed || !firstKey(node.property)) return false;
 
 		const wrapper = outermostWrapper(node);
 		return (
@@ -60,6 +60,10 @@ export function standardFilterTarget(
 	return services instanceof LocalValues || isStandardArrayMethod(services, callee.property)
 		? callee
 		: null;
+}
+
+function firstKey(key: ESTree.Node) {
+	return literalZero(key) || (key.type === 'Literal' && key.value === '0');
 }
 
 function literalZero(node: ESTree.Node | null) {

@@ -115,7 +115,7 @@ function hasPreferredSome(
 		property.name !== 'length' ||
 		parent.type !== 'BinaryExpression' ||
 		parent.left !== node ||
-		parent.operator !== '>' ||
+		!checksNonzero(parent.operator) ||
 		parent.right.type !== 'Literal' ||
 		sourceCode.getText(parent.right) !== '0' ||
 		object.type !== 'CallExpression' ||
@@ -139,6 +139,17 @@ function hasPreferredSome(
 		filter !== null &&
 		(filter.object.type !== 'Identifier' || !filter.object.name.startsWith('$'))
 	);
+}
+
+function checksNonzero(operator: ESTree.BinaryOperator) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only positive length checks handled by `prefer-array-some`.
+	switch (operator) {
+		case '>':
+		case '!==':
+			return true;
+		default:
+			return false;
+	}
 }
 
 function isSimplePredicate(predicate: ESTree.Argument) {

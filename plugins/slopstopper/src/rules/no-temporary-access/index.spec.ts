@@ -4,6 +4,14 @@ import { NO_TEMPORARY_ACCESS } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-temporary-access', NO_TEMPORARY_ACCESS, {
 	valid: [
+		{
+			code: "function first(xs: number[]) { return xs.filter(ok)['0']; }",
+			options: [{ preferFind: true }],
+		},
+		{
+			code: 'function any(xs: number[]) { return xs.filter(ok).length !== 0; }',
+			options: [{ preferArraySome: true }],
+		},
 		// A method call reads no field.
 		'f().g();',
 		// Neither does a tagged template, which calls the member as a method.
