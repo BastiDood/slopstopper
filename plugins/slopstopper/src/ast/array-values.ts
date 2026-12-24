@@ -38,6 +38,8 @@ type Shape = Tuple | 'array' | 'string' | 'nullish' | null;
 export class LocalValues {
 	readonly #bindings: BindingIndex;
 	readonly #aliases = new Map<ESTree.TSTypeAliasDeclaration | ResolvedType, Shape>();
+	readonly #annotations = new Map<Variable, ResolvedType | null>();
+	readonly #properties = new Map<ESTree.TSTypeLiteral, Map<string, ESTree.TSType | null>>();
 	readonly #shapes = new Map<Variable, Shape>();
 
 	constructor(source: SourceCode | BindingIndex) {
@@ -284,11 +286,22 @@ export class LocalValues {
 		switch (node.type) {
 			case 'Identifier': {
 				const variable = this.#bindings.resolve(node);
-				if (variable === null || !isNeverReassigned(variable)) return null;
+				if (variable === null) return null;
+
+				const cached = this.#annotations.get(variable);
+				if (typeof cached !== 'undefined') return cached;
 
 				const identifier = onlyElement(variable.identifiers);
 				const annotation = identifier?.typeAnnotation ?? null;
-				return annotation === null ? null : written(annotation.typeAnnotation);
+				const result =
+					annotation === null || !isNeverReassigned(variable)
+						? null
+						: fullyExpanded(
+								this.#bindings.sourceCode,
+								written(annotation.typeAnnotation),
+							);
+				this.#annotations.set(variable, result);
+				return result;
 			}
 			case 'MemberExpression':
 				return node.optional ? null : this.#propertyAnnotation(node);
@@ -304,21 +317,27 @@ export class LocalValues {
 		const base = this.#memberAnnotation(object);
 		if (base === null) return null;
 
-		const resolved = fullyExpanded(this.#bindings.sourceCode, base);
+		const resolved =
+			object.type === 'Identifier' ? base : fullyExpanded(this.#bindings.sourceCode, base);
 		const { type } = resolved;
 		if (type.type !== 'TSTypeLiteral') return null;
-		for (const member of type.members) {
-			if (
-				member.type !== 'TSPropertySignature' ||
-				propertyName(member.key, member.computed) !== key
-			) {
-				continue;
-			}
 
-			const annotation = member.typeAnnotation ?? null;
-			return annotation === null ? null : within(resolved, annotation.typeAnnotation);
+		let properties = this.#properties.get(type);
+		if (typeof properties === 'undefined') {
+			properties = new Map<string, ESTree.TSType | null>();
+			for (const member of type.members) {
+				if (member.type !== 'TSPropertySignature') continue;
+
+				const name = propertyName(member.key, member.computed);
+				if (name !== null && !properties.has(name)) {
+					properties.set(name, member.typeAnnotation?.typeAnnotation ?? null);
+				}
+			}
+			this.#properties.set(type, properties);
 		}
-		return null;
+
+		const annotation = properties.get(key) ?? null;
+		return annotation === null ? null : within(resolved, annotation);
 	}
 
 	#annotation(resolved: ResolvedType): Shape {

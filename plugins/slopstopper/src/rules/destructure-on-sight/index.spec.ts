@@ -39,6 +39,29 @@ OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 	],
 	invalid: [
 		{
+			code: 'type Box<T> = { item: T }; function first(box: Box<[number]>) { return box.item[0]; } function second(box: Box<number[]>) { return box.item[0]; }',
+			errors: [
+				{
+					messageId: 'destructure',
+					suggestions: [
+						{
+							messageId: 'destructureInto',
+							output: 'type Box<T> = { item: T }; function first({ item: [item] }: Box<[number]>) { return item; } function second(box: Box<number[]>) { return box.item[0]; }',
+						},
+					],
+				},
+				{
+					messageId: 'destructure',
+					suggestions: [
+						{
+							messageId: 'destructureInto',
+							output: 'type Box<T> = { item: T }; function first(box: Box<[number]>) { return box.item[0]; } function second({ item }: Box<number[]>) { return item[0]; }',
+						},
+					],
+				},
+			],
+		},
+		{
 			code: 'function view(tools: {query: readonly [string, number], describe: readonly [string, number]}) { return [tools.query[0], tools.describe[0]]; }',
 			errors: [
 				{

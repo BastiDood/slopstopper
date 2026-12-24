@@ -112,11 +112,12 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 	create(context) {
 		const { sourceCode } = context;
 		const services = typeServicesOf(sourceCode);
+		const values = new LocalValues(sourceCode);
 
 		return {
-			ArrowFunctionExpression: node => checkFunction(context, services, node),
-			FunctionDeclaration: node => checkFunction(context, services, node),
-			FunctionExpression: node => checkFunction(context, services, node),
+			ArrowFunctionExpression: node => checkFunction(context, services, values, node),
+			FunctionDeclaration: node => checkFunction(context, services, values, node),
+			FunctionExpression: node => checkFunction(context, services, values, node),
 			VariableDeclarator(node) {
 				const { id, parent } = node;
 				if (
@@ -148,7 +149,7 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 							data: { name: identifier.name },
 						});
 					} else {
-						reportCandidate(context, {
+						reportCandidate(context, values, {
 							...result,
 							variable,
 							id: identifier,
@@ -165,13 +166,14 @@ export const DESTRUCTURE_ON_SIGHT = defineRule({
 function checkFunction(
 	context: Context,
 	services: TypeServices | null,
+	values: LocalValues,
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
 ) {
 	const { params } = node;
 	if (params.length === 0) return;
 
 	const { sourceCode } = context;
-	const candidates: Candidate[] = [];
+	const groups = new Map<string, [Candidate, ...Candidate[]]>();
 	let isStrict: boolean | null = null;
 	for (const variable of sourceCode.getDeclaredVariables(node)) {
 		const id = onlyElement(variable.identifiers);
@@ -198,23 +200,27 @@ function checkFunction(
 			continue;
 		}
 		isStrict ??= hasUseStrict(node);
-		candidates.push({
+		const candidate: Candidate = {
 			...result,
 			variable,
 			id,
 			binding: parameterBinding(sourceCode, id, isStrict),
-		});
-	}
+		};
+		const property = onlyElement(result.names);
+		if (params.length === 1 || property === null || result.projection !== null || root !== id) {
+			reportCandidate(context, values, candidate);
+			continue;
+		}
 
-	if (candidates.length === 0) return;
-
-	const groups = soleReadGroups(candidates);
-	for (const candidate of candidates) {
-		if (!isGrouped(groups, candidate)) reportCandidate(context, candidate);
+		const members = groups.get(property);
+		if (typeof members === 'undefined') groups.set(property, [candidate]);
+		else members.push(candidate);
 	}
 
 	for (const [property, members] of groups) {
-		reportGroup(context, property, members);
+		const single = onlyElement(members);
+		if (single === null) reportGroup(context, property, members);
+		else reportCandidate(context, values, single);
 	}
 }
 
@@ -222,23 +228,11 @@ function checkFunction(
  * Reports a candidate on its own, suggesting a pattern of every property it reads. A sole `length` read destructures
  * under the binding's name, as in `{ length: trimmedLength }`.
  */
-function reportCandidate(context: Context, candidate: Candidate) {
+function reportCandidate(context: Context, values: LocalValues, candidate: Candidate) {
 	const { sourceCode } = context;
-	const { id, names, binding, projection } = candidate;
-	const alias = onlyElement(names) === 'length' ? `${id.name}Length` : null;
-	const pattern = alias === null ? `{ ${names.join(', ')} }` : `{ length: ${alias} }`;
-	const rewrite =
-		projection === null
-			? (tupleProjection(sourceCode, candidate) ?? {
-					candidate,
-					pattern,
-					localOf: (name: string) => alias ?? name,
-				})
-			: projectionRewrite(sourceCode, candidate, projection);
-	const fixes =
-		binding === 'strictParameter' || rewrite === null
-			? null
-			: destructuring(sourceCode, [rewrite]);
+	const { id, projection } = candidate;
+	const rewrite = candidateRewrite(sourceCode, values, candidate);
+	const fixes = rewrite === null ? null : destructuring(sourceCode, [rewrite]);
 
 	context.report({
 		node: id,
@@ -257,12 +251,25 @@ function reportCandidate(context: Context, candidate: Candidate) {
 	});
 }
 
-/** Project the first slot only when every read takes that slot from a known tuple property. */
-function tupleProjection(sourceCode: SourceCode, candidate: Candidate) {
-	const { reads, names } = candidate;
-	if (!reads.every(({ member }) => member.parent.type === 'MemberExpression')) return null;
+function candidateRewrite(sourceCode: SourceCode, values: LocalValues, candidate: Candidate) {
+	const { binding, projection, names, id } = candidate;
+	if (binding === 'strictParameter') return null;
+	if (projection !== null) return projectionRewrite(sourceCode, candidate, projection);
 
-	const values = new LocalValues(sourceCode);
+	const tuple = tupleProjection(values, candidate);
+	if (tuple !== null) return tuple;
+
+	const alias = onlyElement(names) === 'length' ? `${id.name}Length` : null;
+	return {
+		candidate,
+		pattern: alias === null ? `{ ${names.join(', ')} }` : `{ length: ${alias} }`,
+		localOf: (name: string) => alias ?? name,
+	} satisfies Rewrite;
+}
+
+/** Project the first slot only when every read takes that slot from a known tuple property. */
+function tupleProjection(values: LocalValues, candidate: Candidate) {
+	const { reads, names } = candidate;
 	const projected: PropertyRead[] = [];
 	for (const read of reads) {
 		const { member } = read;
@@ -293,11 +300,13 @@ function tupleProjection(sourceCode: SourceCode, candidate: Candidate) {
 }
 
 /** Reports a group of parameters that each read only `property`, suggesting that each destructure it under its own name. */
-function reportGroup(context: Context, property: string, members: readonly Candidate[]) {
+function reportGroup(
+	context: Context,
+	property: string,
+	members: readonly [Candidate, ...Candidate[]],
+) {
 	const { sourceCode } = context;
-	const [first, ...rest] = members;
-	if (typeof first === 'undefined' || rest.length === 0) return;
-
+	const [first] = members;
 	const data = { property, names: members.map(({ id }) => id.name).join('`, `') };
 
 	const fixes =
@@ -382,13 +391,14 @@ function findCandidate(
 		if (!reads.every(({ member }) => isWithin(member.range, bodyRange))) return null;
 	}
 
-	const names: string[] = [];
+	const distinct = new Set<string>();
 	let isNarrowing = false;
 	for (const { name, isNarrowing: narrowing } of reads) {
-		if (!names.includes(name)) names.push(name);
+		distinct.add(name);
 		isNarrowing ||= narrowing;
 	}
 
+	const names = [...distinct];
 	if (names.length === 0) return { projection, reads, names };
 
 	const isDestructurable =
@@ -416,40 +426,6 @@ function hasEveryProperty(
 			),
 		)
 	);
-}
-
-/**
- * The parameters that read only one property, grouped by that property in parameter order. A group of two or more,
- * such as `(left, right) => left.position - right.position`, is reported together.
- */
-function soleReadGroups(candidates: readonly Candidate[]) {
-	const groups = new Map<string, Candidate[]>();
-	for (const candidate of candidates) {
-		if (
-			candidate.projection !== null ||
-			outermostBindingPattern(candidate.id) !== candidate.id
-		) {
-			continue;
-		}
-
-		const property = onlyElement(candidate.names);
-		if (property === null) continue;
-
-		const members = groups.get(property);
-		if (typeof members === 'undefined') groups.set(property, [candidate]);
-		else members.push(candidate);
-	}
-	return groups;
-}
-
-/** Whether a candidate belongs to a group of two or more parameters (see `soleReadGroups`). */
-function isGrouped(groups: ReadonlyMap<string, readonly Candidate[]>, candidate: Candidate) {
-	const { names } = candidate;
-	const property = onlyElement(names);
-	if (property === null) return false;
-
-	const members = groups.get(property);
-	return typeof members !== 'undefined' && members.length >= 2 && members.includes(candidate);
 }
 
 /** The array or object binding pattern that contains this name, stopping at defaults and rest bindings. */

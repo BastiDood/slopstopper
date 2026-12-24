@@ -1,8 +1,8 @@
-import { defineRule, type ESTree } from '@oxlint/plugins';
+import { defineRule, type ESTree, type Variable } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
 import { arrayKind, LocalValues } from '#ast/array-values.ts';
-import { BindingIndex, isExportedVariable, readsOf } from '#ast/bindings.ts';
+import { BindingIndex, isExportedVariable } from '#ast/bindings.ts';
 import { holdsStatements } from '#ast/decisions.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { isStandardArrayMethod, type MethodTarget, methodTarget } from '#ast/known-arrays.ts';
@@ -78,7 +78,7 @@ function intermediate(
 	call: ESTree.CallExpression,
 ) {
 	const variable = bindings.resolve(receiver);
-	if (variable === null || variable.scope.type === 'global' || isExportedVariable(variable)) {
+	if (variable === null || variable.scope.type === 'global') {
 		return null;
 	}
 
@@ -87,15 +87,14 @@ function intermediate(
 	if (definition?.type !== 'VariableDeclarator' || definition.init === null) return null;
 
 	const declaration = definition.parent;
-	const read = onlyElement(readsOf(variable));
 	if (
 		declaration.type !== 'VariableDeclaration' ||
 		declaration.kind !== 'const' ||
 		onlyElement(declaration.declarations) !== definition ||
 		definition.id.type !== 'Identifier' ||
 		!holdsStatements(declaration.parent) ||
-		read?.identifier !== receiver ||
-		read.from !== variable.scope
+		!hasSoleRead(variable, receiver) ||
+		isExportedVariable(variable)
 	) {
 		return null;
 	}
@@ -123,6 +122,15 @@ function intermediate(
 		default:
 			return null;
 	}
+}
+
+/** Stop on the first other use, without copying every reference into a reads array. */
+function hasSoleRead(variable: Variable, receiver: ESTree.IdentifierReference) {
+	return variable.references.every(
+		reference =>
+			reference.init ||
+			(reference.identifier === receiver && reference.from === variable.scope),
+	);
 }
 
 /**
