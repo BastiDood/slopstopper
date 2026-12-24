@@ -1,11 +1,12 @@
-﻿import type { CreateRule, ESTree } from '@oxlint/plugins';
+﻿import type { CreateRule, ESTree, SourceCode } from '@oxlint/plugins';
 
-import { followConstReads } from '#ast/bindings.ts';
+import { onlyElement } from '#arrays.ts';
+import { constReads } from '#ast/bindings.ts';
 import { returnedCallback } from '#ast/functions.ts';
 import { callbackCall, methodName } from '#ast/known-arrays.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { isEmptyArray } from '#ast/literals.ts';
-import { outermostWrapper } from '#ast/members.ts';
+import { outermostUse, outermostWrapper } from '#ast/members.ts';
 import { isSvelteComponent } from '#ast/svelte.ts';
 
 export const NO_EMPTY_ITERATION_FALLBACK = {
@@ -136,4 +137,23 @@ function isIterationMethod(name: string) {
 		default:
 			return false;
 	}
+}
+
+/** Follows local, non-exported `const` initializers to their sole uses, through TypeScript assertions. */
+function followConstReads(sourceCode: SourceCode, expression: ESTree.Expression) {
+	let use: ESTree.Node = expression;
+	while (use.parent?.type === 'VariableDeclarator' && use.parent.init === use) {
+		const binding = constReads(sourceCode, use.parent);
+		if (binding === null || binding.exported) break;
+
+		const read = onlyElement(binding.reads);
+		if (read === null || !read.isReadOnly()) break;
+
+		// A self-reference in another branch must not lead back to the same initializer.
+		const [readStart] = read.identifier.range;
+		const [, end] = use.range;
+		if (readStart < end) break;
+		use = outermostUse(read.identifier);
+	}
+	return use;
 }
