@@ -7,6 +7,7 @@ OXLINT_RULE_TESTER.run('no-repeated-checks', NO_REPEATED_CHECKS, {
 	valid: [
 		"consume(state['a][b']?.x, state.a.b?.y);",
 		"if ('a' === 'bstring:c') run(); if ('astring:b' === 'c') next();",
+		'function first(a) { if (a === null) return; } function second(a) { if (a === null) return; }',
 		'function f() { if (a === null) return; var a = read(); if (a === null) return; }',
 		'function f(a) { if (a === null) return; function reset() { a = null; } reset(); if (a === null) return; }',
 		"function f(a) { if (typeof a === 'undefined') return; a = read(); if (typeof a === 'undefined') return; }",

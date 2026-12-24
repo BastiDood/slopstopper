@@ -43,6 +43,7 @@ export const NO_REPEATED_CHECKS = {
 	create(context, decisions = new DecisionIndex(context.sourceCode)) {
 		const { sourceCode } = context;
 		const tracker = new CheckTracker(sourceCode);
+		const guarded = new Set<string>();
 		const { CallExpression, WithStatement } = decisions.visitor();
 
 		return {
@@ -73,8 +74,8 @@ export const NO_REPEATED_CHECKS = {
 				}
 			},
 			...statementListVisitor(statements => {
+				guarded.clear();
 				let previous: ESTree.Node | undefined;
-				let guarded: Set<string> | undefined;
 				for (const statement of statements) {
 					if (typeof previous !== 'undefined') tracker.after(previous, statement);
 					previous = statement;
@@ -89,7 +90,7 @@ export const NO_REPEATED_CHECKS = {
 					if (check?.target.type !== 'Identifier') continue;
 
 					const key = `${check.kind}:${check.target.name}`;
-					if (guarded?.has(key) === true) {
+					if (guarded.has(key)) {
 						tracker.ignore(test);
 						context.report({ node: test, messageId: 'guarded' });
 					} else if (alwaysExits(statement.consequent)) {
@@ -97,11 +98,10 @@ export const NO_REPEATED_CHECKS = {
 						if (variable === null) continue;
 
 						const definition = unwrittenDefinition(variable);
-						// A hoisted var can still receive its initializer after this guard.
+						// A hoisted `var` can still receive its initializer after this guard.
 						if (definition === null || definition.name.range[0] > test.range[0]) {
 							continue;
 						}
-						guarded ??= new Set<string>();
 						guarded.add(key);
 					}
 				}
