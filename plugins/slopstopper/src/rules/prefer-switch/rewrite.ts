@@ -132,7 +132,7 @@ export function switchRewrite(sourceCode: SourceCode, decision: SwitchDecision) 
 	const range = [isElseIf ? head.range[0] : top.range[0], lastRange[1]] satisfies Range;
 	if (dropsComment(sourceCode, { range, kept })) return null;
 
-	const baseIndent = indent + (isElseIf ? '\t' : '');
+	const baseIndent = isElseIf ? `${indent}\t` : indent;
 	text += `\n${baseIndent}}`;
 	return {
 		range,

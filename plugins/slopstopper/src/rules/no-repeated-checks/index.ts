@@ -214,15 +214,12 @@ class CheckTracker {
 			this.#runs.set(region, current);
 		}
 
-		const prior = this.#previous.get(region);
-		const run =
-			current.get(key) ??
-			(typeof prior === 'undefined' ? null : this.#runs.get(prior)?.get(key));
-		if (
-			run === null ||
-			typeof run === 'undefined' ||
-			!matches(this.#services, run, node, sentinel)
-		) {
+		let run = current.get(key);
+		if (typeof run === 'undefined') {
+			const prior = this.#previous.get(region);
+			if (typeof prior !== 'undefined') run = this.#runs.get(prior)?.get(key);
+		}
+		if (typeof run === 'undefined' || !matches(this.#services, run, node, sentinel)) {
 			current.set(key, { node, reported: false, sentinel, regions: [region] });
 			return;
 		}

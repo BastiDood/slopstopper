@@ -183,7 +183,7 @@ function candidateOf(variable: Variable): Candidate | null {
 	return {
 		variable,
 		id,
-		start: (property ?? id).range[0],
+		start: property?.range[0] ?? id.range[0],
 		target,
 		automatic: property !== null && inferred === target,
 	};

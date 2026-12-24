@@ -23,12 +23,14 @@ export function isSentinelGuard(
 	switch (node.type) {
 		case 'UnaryExpression':
 			return node.operator === '!' && isSentinelGuard(context, node.argument, !skipWhenTrue);
-		case 'LogicalExpression':
+		case 'LogicalExpression': {
+			const expected = skipWhenTrue ? '||' : '&&';
 			return (
-				node.operator === (skipWhenTrue ? '||' : '&&') &&
+				node.operator === expected &&
 				isSentinelGuard(context, node.left, skipWhenTrue) &&
 				isSentinelGuard(context, node.right, skipWhenTrue)
 			);
+		}
 		case 'BinaryExpression': {
 			if (node.left.type === 'PrivateIdentifier') return false;
 
@@ -92,10 +94,9 @@ function isNumericGuard(
 
 	const { sourceCode } = context.bindings;
 	const method = propertyName(callee.property, callee.computed);
+	const expected = skipWhenTrue ? 'isNaN' : 'isFinite';
 	return isGlobal(sourceCode, callee.object, 'Number')
-		? args.length === 1 &&
-				method === (skipWhenTrue ? 'isNaN' : 'isFinite') &&
-				isParameter(context, unwrap(first))
+		? args.length === 1 && method === expected && isParameter(context, unwrap(first))
 		: skipWhenTrue &&
 				method === 'is' &&
 				isGlobal(sourceCode, callee.object, 'Object') &&

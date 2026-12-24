@@ -152,12 +152,10 @@ export class IntersectionIndex {
 
 	#reference(member: ResolvedType, reference: ESTree.TSTypeReference) {
 		const next = this.#resolve(member, reference);
-		return (
-			next !== 'open' &&
-			(next === 'external' || next.type.type === 'TSIndexedAccessType'
-				? this.#external(reference)
-				: this.#member(next) !== 'invalid')
-		);
+		if (next === 'open') return false;
+		return next === 'external' || next.type.type === 'TSIndexedAccessType'
+			? this.#external(reference)
+			: this.#member(next) !== 'invalid';
 	}
 
 	/** Resolve one layer. A free parameter or a cycle cannot supply a fixed set of keys. */

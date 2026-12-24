@@ -7,6 +7,7 @@ const DECLARATIONS =
 
 TYPED_RULE_TESTER.run('prefer-early-return', eslintRule(PREFER_EARLY_RETURN), {
 	valid: [
+		"function f(x: string | null | undefined) { return typeof x === 'string' ? x : 'other'; }",
 		// A call that returns `void` does not exit.
 		lines(
 			DECLARATIONS,
@@ -21,6 +22,10 @@ TYPED_RULE_TESTER.run('prefer-early-return', eslintRule(PREFER_EARLY_RETURN), {
 		),
 	],
 	invalid: [
+		{
+			code: "type Maybe = string | undefined; function f(x: Maybe) { return typeof x === 'string' ? x : 'none'; }",
+			errors: [{ messageId: 'missingFirst' }],
+		},
 		// The type checker proves that two strings compare without `NaN`, so `s > t` flips. That tips the chain into
 		// reading better inverted.
 		{

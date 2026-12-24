@@ -52,7 +52,7 @@ export const PREFER_CLASS_OVER_FACTORY = defineRule({
 				const { candidate } = walk;
 				if (walk.depth !== 1 || candidate === null || node.argument === null) return;
 				candidate.returnsClosures =
-					(candidate.returnsClosures ?? true) && isClosureObject(node.argument);
+					candidate.returnsClosures !== false && isClosureObject(node.argument);
 			},
 		};
 	},

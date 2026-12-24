@@ -196,11 +196,13 @@ export class DecisionIndex {
 				if (typeof known !== 'undefined') return known;
 
 				const definition = unwrittenDefinition(variable);
-				const stable =
-					definition !== null &&
-					(variable.scope.type === 'global'
-						? constInitializer(definition) !== null
-						: variable.scope.isStrict || definition.type !== 'Parameter');
+				let stable = false;
+				if (definition !== null) {
+					stable =
+						variable.scope.type === 'global'
+							? constInitializer(definition) !== null
+							: variable.scope.isStrict || definition.type !== 'Parameter';
+				}
 				this.#stable.set(variable, stable);
 				return stable;
 			}
@@ -475,6 +477,12 @@ function switchAt(
 	if (cases.discriminant === null || cases.count < 2 || members.length < 2) return null;
 
 	const last = assertDefined(members.at(-1));
+	let { ending } = cases;
+	if (ending === null) {
+		const { alternate } = last;
+		ending = alternate === null ? { kind: 'open' } : { kind: 'else', alternate };
+	}
+
 	const decision = {
 		kind: 'switch',
 		head,
@@ -484,11 +492,7 @@ function switchAt(
 		hasIndependentBranches,
 		hasMembership: cases.hasMembership,
 		hasGuard: cases.hasGuard,
-		ending:
-			cases.ending ??
-			(last.alternate === null
-				? { kind: 'open' }
-				: { kind: 'else', alternate: last.alternate }),
+		ending,
 		statements,
 		firstIndex,
 		lastIndex,

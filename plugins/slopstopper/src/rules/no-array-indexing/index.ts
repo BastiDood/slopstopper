@@ -3,6 +3,7 @@ import { defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 import { onlyElement } from '#arrays.ts';
 import { arrayKind, LocalValues } from '#ast/array-values.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { hasNode } from '#ast/has-node.ts';
 import { methodName, methodTarget } from '#ast/known-arrays.ts';
 import { negatedNumber } from '#ast/literals.ts';
 import { isCallee, isWriteTarget, outermostWrapper } from '#ast/members.ts';
@@ -114,7 +115,7 @@ function isDirectBinding(node: ESTree.MemberExpression | ESTree.CallExpression) 
 	const { parent } = node;
 	return parent.type === 'VariableDeclarator'
 		? parent.init === node &&
-				(!('typeAnnotation' in parent.id) || (parent.id.typeAnnotation ?? null) === null)
+				(!('typeAnnotation' in parent.id) || !hasNode(parent.id.typeAnnotation))
 		: parent.type === 'AssignmentExpression' &&
 				parent.operator === '=' &&
 				parent.right === node;
@@ -194,7 +195,7 @@ function binding(
 		parent.type !== 'VariableDeclarator' ||
 		parent.init !== node ||
 		parent.id.type !== 'Identifier' ||
-		(parent.id.typeAnnotation ?? null) !== null ||
+		hasNode(parent.id.typeAnnotation) ||
 		parent.parent.type !== 'VariableDeclaration' ||
 		parent.parent.kind !== 'const' ||
 		object.type === 'SequenceExpression' ||

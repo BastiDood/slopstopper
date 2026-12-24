@@ -81,7 +81,8 @@ function spacingEdit(
 	if (!MULTILINE_WHITESPACE_REGEX.test(gap)) return null;
 
 	const newline = gap.includes('\r\n') ? '\r\n' : '\n';
-	const replacement = (join ? newline : newline + newline) + gap.slice(gap.lastIndexOf('\n') + 1);
+	const separator = join ? newline : newline + newline;
+	const replacement = separator + gap.slice(gap.lastIndexOf('\n') + 1);
 	return replacement === gap ? null : { range: [start, end] satisfies Range, text: replacement };
 }
 

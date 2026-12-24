@@ -349,9 +349,10 @@ function findCandidate(
 		isNarrowing ||= narrowing;
 	}
 
+	if (names.length === 0) return { projection, reads, names };
+
 	const isDestructurable =
-		names.length === 0 ||
-		(services === null ? !isNarrowing : hasEveryProperty(services, id, names));
+		services === null ? !isNarrowing : hasEveryProperty(services, id, names);
 	return isDestructurable ? { projection, reads, names } : null;
 }
 
@@ -643,7 +644,8 @@ function removeDeclaration(text: string, { range: [start, end] }: ESTree.Variabl
 	const lineStart = text.lastIndexOf('\n', start - 1) + 1;
 	const suffix = text.slice(end);
 	const spaces = LEADING_HORIZONTAL_WHITESPACE_REGEX.exec(suffix);
-	const afterSpaces = end + (spaces?.[0].length ?? 0);
+	const width = spaces?.[0].length ?? 0;
+	const afterSpaces = end + width;
 	const nextLine = text.indexOf('\n', afterSpaces);
 	const endsLine =
 		nextLine === afterSpaces || (text[afterSpaces] === '\r' && nextLine === afterSpaces + 1);

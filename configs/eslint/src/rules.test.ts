@@ -81,22 +81,29 @@ const fn = (v = 1) => (x = v);`;
 	expect(embedded.map(({ line }) => line)).toEqual([5, 6, 7, 8, 9, 10, 11, 11, 12]);
 });
 
-test('CORE reports each grouped await or yield once and permits ordinary call arguments', () => {
+test('CORE reports grouped operands once and permits ordinary call arguments', () => {
 	const linter = new Linter({ configType: 'flat' });
 	const code = `const call = async thing => (await thing).method();
 const readOr = async thing => (await thing) ?? 0;
 const choose = async thing => (await thing) ? 1 : 0;
 async function run(thing) { const value = await thing; return value.method(); }
 function* read() { return (yield thing).method(); }
-async function pass(thing) { return consume(await thing); }`;
+async function pass(thing) { return consume(await thing); }
+const exceeds = (n ?? fallback) > limit;
+const named = n ?? fallback;
+const ok = named > limit;
+const fallbackValue = (n || 1) + 2;
+const results = (items ?? []).map(render);`;
 	const reports = linter.verify(code, [{ plugins: PLUGINS, rules: SYNTAX_RULES }]);
-	const grouped = 'slopstopper/no-parenthesized-await-yield';
+	const grouped = 'slopstopper/no-grouped-operands';
 	expect(
 		reports
 			.filter(({ ruleId }) => {
 				if (ruleId === null) return false;
 				switch (ruleId) {
 					case 'unicorn/no-await-expression-member':
+					case 'slopstopper/no-non-boolean-logical':
+					case 'slopstopper/no-empty-iteration-fallback':
 					case grouped:
 					case 'no-restricted-syntax':
 						return true;
@@ -106,12 +113,28 @@ async function pass(thing) { return consume(await thing); }`;
 			})
 			.map(({ line, ruleId }) => [line, ruleId]),
 	).toEqual([
-		[1, 'unicorn/no-await-expression-member'],
+		[1, grouped],
 		[2, grouped],
 		[3, grouped],
 		[5, grouped],
+		[7, grouped],
+		[10, 'slopstopper/no-non-boolean-logical'],
+		[11, 'slopstopper/no-empty-iteration-fallback'],
 	]);
 });
+
+test('CORE fixes same-name awaited declarations once', () => {
+	const linter = new Linter({ cwd: import.meta.dirname });
+	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+	const code =
+		'export async function read(data: Promise<{ name: string }>) { const name = (await data).name; return name.toUpperCase(); }';
+	const reports = linter.verify(code, config, import.meta.filename);
+	expect(reports.map(({ ruleId }) => ruleId)).toEqual([
+		'@typescript-eslint/prefer-destructuring',
+	]);
+	const { output } = linter.verifyAndFix(code, config, import.meta.filename);
+	expect(output).toContain('= await data;');
+}, 15_000);
 
 test('ESLint accepts every generated rule that runs without type information', () => {
 	const linter = new Linter({ configType: 'flat' });

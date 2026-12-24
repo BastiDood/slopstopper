@@ -341,8 +341,8 @@ function isAccessor(member: ESTree.Node) {
 }
 
 /**
- * Whether a moved object value keeps CORE quiet once it is assigned. An assignment would chain assignments, which
- * `no-multi-assign` reports. An index read such as `list[0]` would ask for array destructuring, which
+ * Whether a moved object value keeps CORE quiet once it is assigned. CORE forbids using an assignment as
+ * the value of another assignment. An index read such as `list[0]` would ask for array destructuring, which
  * `prefer-destructuring` reports.
  */
 function assignsQuietly(value: ESTree.Node) {
@@ -477,8 +477,8 @@ function movedText(sourceCode: SourceCode, node: ESTree.Node) {
 
 /**
  * Whether a moved node needs the parentheses that its range leaves out. A comma expression needs them by grammar.
- * Without them, it would assign only its first operand or split into two arguments. An assignment needs them in an `if`
- * condition, where CORE `no-cond-assign` asks for them. Elsewhere they are harmless.
+ * Without them, it would assign only its first operand or split into two arguments. Keep assignment conditions grouped
+ * in diagnostic text. These conditions get no rewrite because CORE forbids embedded assignments.
  */
 function needsParentheses({ type }: ESTree.Node) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a comma expression and an assignment need parentheses where they move, so `default` covers the rest.

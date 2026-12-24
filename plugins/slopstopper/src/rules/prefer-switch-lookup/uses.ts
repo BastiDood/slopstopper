@@ -159,11 +159,12 @@ function predicateUse(
 	}
 
 	const parameter = onlyElement(callback.params);
+	const expected = method === 'every' ? '!==' : '===';
 	const comparison = predicateExpression(callback.body);
 	if (
 		parameter?.type !== 'Identifier' ||
 		comparison?.type !== 'BinaryExpression' ||
-		comparison.operator !== (method === 'every' ? '!==' : '===')
+		comparison.operator !== expected
 	) {
 		return null;
 	}

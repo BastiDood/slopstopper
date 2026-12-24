@@ -12,6 +12,7 @@ import { onlyElement } from '#arrays.ts';
 import { assertDefined, assertNotNull } from '#assert.ts';
 import { findVariable } from '#ast/bindings.ts';
 import { referenceKey, unwrap } from '#ast/discriminant.ts';
+import { hasNode } from '#ast/has-node.ts';
 import { listLabel, messageLabel } from '#ast/labels.ts';
 import { isCallee, outermostWrapper } from '#ast/members.ts';
 import { BINDABLE_NAME_REGEX } from '#ast/names.ts';
@@ -446,7 +447,7 @@ function rebaseOf(
 	fixes: Fix[],
 	kept: Range[],
 ) {
-	return (typeAnnotation ?? null) !== null ||
+	return hasNode(typeAnnotation) ||
 		fixes.some(({ range }) => dropsComment(sourceCode, { range, kept }))
 		? null
 		: fixes;
@@ -699,11 +700,7 @@ function destructuredSlices(
 	tableRange: Range,
 	{ id, range }: ESTree.VariableDeclarator,
 ) {
-	if (
-		id.type !== 'ObjectPattern' ||
-		(id.typeAnnotation ?? null) !== null ||
-		id.properties.length === 0
-	) {
+	if (id.type !== 'ObjectPattern' || hasNode(id.typeAnnotation) || id.properties.length === 0) {
 		return null;
 	}
 

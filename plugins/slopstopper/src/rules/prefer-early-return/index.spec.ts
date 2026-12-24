@@ -5,6 +5,20 @@ import { PREFER_EARLY_RETURN } from './index.ts';
 
 OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 	valid: [
+		'function f(a, b) { if (a || b) return false; return d ?? e; }',
+		'function f(a, b) { if (a ?? b) return true; return d; }',
+		'function f(a, b) { if (a) return b ? c : d; return false; }',
+		'function* f(a) { if (a) return true; return yield b; }',
+		'function* f() { if (yield a) return b; return c; }',
+		'function f() { if ((x = read())) return x; return 0; }',
+		"function f(x: string | null | undefined) { return typeof x === 'string' ? x : 'none'; }",
+		"function f(x?: string) { x = read(); return typeof x === 'string' ? x : 'none'; }",
+		"import type { Maybe } from 'external'; function f(x: Maybe) { return typeof x === 'string' ? x : 'missing'; }",
+		"type Maybe<T> = T | undefined; function f(x: Maybe<string | number>) { return typeof x === 'string' ? x : 'other'; }",
+		"function f(x) { return typeof x === 'string' ? x : 'missing'; }",
+		"function f(x: string | number | undefined) { return typeof x === 'string' ? x : 'other'; }",
+		"function f(x?: string) { if (typeof x === 'string') use(x); }",
+		"function f(x?: string) { return typeof x === 'undefined' ? 'none' : x; }",
 		'function f(x) { if (x === 1) log(); if (x === 2) return 2; return 0; }',
 		// Another statement before the second `return` is no pair.
 		'function f(c) { if (c) return a; log(); return b; }',
@@ -67,6 +81,22 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 	],
 	invalid: [
 		{
+			code: "type Maybe<T> = T | undefined; function f(x: Maybe<string>) { return typeof x === 'string' ? x : 'missing'; }",
+			errors: [{ messageId: 'missingFirst' }],
+		},
+		{
+			code: "function f(x?: string) { return typeof x === 'string' ? x.trim() : 'missing'; }",
+			errors: [{ messageId: 'missingFirst' }],
+		},
+		{
+			code: "function f(x?: string) { if (typeof x === 'string') return x; const msg = 'missing'; throw new Error(msg); }",
+			errors: [{ messageId: 'missingFirst' }],
+		},
+		{
+			code: "function f(x: number | undefined) { switch(typeof x) { case 'number': return x; case 'undefined': return 0; } }",
+			errors: [{ messageId: 'missingFirst' }],
+		},
+		{
 			code: 'function f(c) { if (c) return a; return b; }',
 			output: 'function f(c) { return c ? a : b; }',
 			errors: [ternary('c')],
@@ -99,12 +129,6 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 			code: 'function f() { if (!a || !b || !c || !d || x > y || z > w) return 1; return 2; }',
 			output: 'function f() { return !a || !b || !c || !d || x > y || z > w ? 1 : 2; }',
 			errors: [ternary('!a || !b || !c || !d || x > y || z > w')],
-		},
-		// A test or branch that binds more loosely than the conditional keeps its parentheses.
-		{
-			code: 'function f() { if ((x = read())) return x; return 0; }',
-			output: 'function f() { return (x = read()) ? x : 0; }',
-			errors: [ternary('x = read()')],
 		},
 		{
 			code: 'function f(c) { if (c) return (a, b); return d; }',
@@ -177,18 +201,6 @@ OXLINT_RULE_TESTER.run('prefer-early-return', PREFER_EARLY_RETURN, {
 					data: { test: 'c', literal: 'true', operator: '||' },
 					suggestions: [],
 				},
-			],
-		},
-		// A chain operand that binds more loosely than `&&` gets parentheses.
-		{
-			code: 'function f(a, b) { if (a || b) return false; return d ?? e; }',
-			errors: [
-				chain({
-					test: 'a || b',
-					literal: 'false',
-					operator: '&&',
-					output: 'function f(a, b) { return (!a && !b) && (d ?? e); }',
-				}),
 			],
 		},
 		// A branch longer than the exit after it is inverted.

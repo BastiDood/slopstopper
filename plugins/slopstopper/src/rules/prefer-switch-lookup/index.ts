@@ -19,6 +19,7 @@ import {
 } from '#ast/case-list.ts';
 import { DecisionIndex, isSwitchTest } from '#ast/decisions.ts';
 import { equalityRuns, unwrap } from '#ast/discriminant.ts';
+import { hasNode } from '#ast/has-node.ts';
 import { type ArrayEvidence, arrayEvidence, mayBuildArray } from '#ast/known-arrays.ts';
 import { outermostWrapper } from '#ast/members.ts';
 import { runsOnce } from '#ast/runs.ts';
@@ -557,7 +558,7 @@ function reportSet(
 ) {
 	const { sourceCode } = context;
 	const descriptor = { node: id, messageId: 'preferSet', data: { name: id.name } } as const;
-	const annotated = (id.typeAnnotation ?? null) !== null;
+	const annotated = hasNode(id.typeAnnotation);
 	if (annotated || declaresValue(sourceCode.getScope(init), 'Set')) {
 		context.report(descriptor);
 		return;

@@ -1,4 +1,4 @@
-import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree, SourceCode } from '@oxlint/plugins';
 
 import { unwrap } from '#ast/discriminant.ts';
 import { returnedCallback } from '#ast/functions.ts';
@@ -25,7 +25,7 @@ import { type TypeServices, typeAtLocation, typeServicesOf } from '#type-service
  * type information, a right operand counts as a boolean when its type is assignable to `boolean`. Without it, only an
  * operand that is visibly no boolean is reported (see `isVisiblyNonBoolean`).
  */
-export const NO_NON_BOOLEAN_LOGICAL = defineRule({
+export const NO_NON_BOOLEAN_LOGICAL = {
 	meta: {
 		type: 'suggestion',
 		docs: {
@@ -40,12 +40,12 @@ export const NO_NON_BOOLEAN_LOGICAL = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, claimed?: WeakSet<ESTree.Node>) {
 		const services = typeServicesOf(context.sourceCode);
 		return {
 			LogicalExpression(node) {
 				if (node.operator === '??' || !usesValue(services, node)) return;
-				reportNonBoolean(context, services, node);
+				if (reportNonBoolean(context, services, node)) claimed?.add(node);
 			},
 			AssignmentExpression(node) {
 				if (!isAndOrAssignment(node)) return;
@@ -56,7 +56,7 @@ export const NO_NON_BOOLEAN_LOGICAL = defineRule({
 			},
 		};
 	},
-});
+} satisfies CreateRule;
 
 /**
  * Reports an `&&`, `||`, `&&=`, or `||=` whose right operand is no boolean (see `isNonBoolean`). An operand that is
@@ -70,8 +70,8 @@ function reportNonBoolean(
 	const { sourceCode } = context;
 	const { operator, right } = node;
 	const operand = unwrap(right);
-	if (isAndOr(operand) || isAndOrAssignment(operand)) return;
-	if (!isNonBoolean(sourceCode, services, right)) return;
+	if (isAndOr(operand) || isAndOrAssignment(operand)) return false;
+	if (!isNonBoolean(sourceCode, services, right)) return false;
 	context.report({
 		node,
 		messageId: operator.startsWith('&&') ? 'nonBooleanAnd' : 'nonBooleanOr',
@@ -82,6 +82,7 @@ function reportNonBoolean(
 			nullish: node.type === 'AssignmentExpression' ? '??=' : '??',
 		},
 	});
+	return true;
 }
 
 /** Whether an expression without wrappers is an `&&=` or `||=`. */

@@ -1,9 +1,13 @@
 # `slopstopper/prefer-early-return`
 
+For an unwritten local with exactly one present primitive type and `undefined`, handle absence first. This applies to two-way conditional expressions, terminating branches and two-case `typeof` switches. A single presence guard without a missing branch stays valid. No automatic edit changes the order of these branches.
+
+Without type information the rule reads optional parameters, explicit two-member unions and same-file type aliases, including generic aliases. It recognizes `string`, `number` and `boolean`. With TypeScript services the rule checks the type at the use site, which can also cover imported and inferred types. It skips ambiguous unions.
+
 Reports an `if` without `else` in a statement list whose branch exits, where the code after it could be shorter or simpler. It reports three shapes:
 
 - `if (c) return a;` followed by `return b;` reads as one `return c ? a : b;`. A pair of `throw` statements reads as one `throw c ? a : b;`.
-- A boolean literal on one side of a `return` pair reads as an `||` or `&&` chain instead, as in `return c || d;`.
+- A boolean literal on one side of a `return` pair reads as an `||` or `&&` chain instead, as in `return c || d;`. Keep separate returns when the chain would require grouping a ternary, nullish fallback, assignment or `yield`.
 - A block branch that spans at least two lines more than the exit after it reads better inverted. The shorter exit then runs first. The longer branch then runs without nesting.
 
 An exit is a `return`, `throw`, `continue`, or `break` at the end of the branch and of the statements after it. With type information, a call that returns `never`, as in `fail()` or `await neverResolves()`, exits too. Without it, a call is no exit.

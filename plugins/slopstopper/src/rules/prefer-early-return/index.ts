@@ -18,6 +18,8 @@ import {
 import { dropsComment, isWithin } from '#ast/ranges.ts';
 import { type TypeServices, typeAtLocation, typeServicesOf } from '#type-services.ts';
 
+import { checksPresentType, isPresentType } from './optional.ts';
+
 /** What checking a statement list needs from its file: how its tests negate (see `Negation`) and its type services. */
 interface FileContext {
 	decisions: DecisionIndex;
@@ -62,6 +64,8 @@ export const PREFER_EARLY_RETURN = {
 				'Prefer one ternary over an `if` that exits before a matching exit. Prefer the shorter exit first.',
 		},
 		messages: {
+			missingFirst:
+				"Handle the missing value first with `typeof` and `'undefined'`. Keep the present value on the remaining path.",
 			ternaryExit:
 				'`if ({{test}}) {{keyword}} a;` and the `{{keyword}}` after it choose one value. Write `{{keyword}} {{test}} ? a : b` instead.',
 			booleanReturn:
@@ -81,6 +85,33 @@ export const PREFER_EARLY_RETURN = {
 			services: typeServicesOf(sourceCode),
 		} satisfies FileContext;
 		return {
+			ConditionalExpression({ test }) {
+				if (checksPresentType(decisions.bindings, file.services, test)) {
+					context.report({ node: test, messageId: 'missingFirst' });
+				}
+			},
+			SwitchStatement({ discriminant, cases }) {
+				if (cases.length !== 2) return;
+
+				const [first, last] = cases;
+				if (
+					typeof first === 'undefined' ||
+					first.test === null ||
+					last?.test?.type !== 'Literal' ||
+					last.test.value !== 'undefined'
+				) {
+					return;
+				}
+
+				const end = first.consequent.at(-1);
+				if (
+					typeof end !== 'undefined' &&
+					alwaysExits(end) &&
+					isPresentType(decisions.bindings, file.services, discriminant, first.test)
+				) {
+					context.report({ node: first.test, messageId: 'missingFirst' });
+				}
+			},
 			BlockStatement({ body }) {
 				checkList(context, file, body);
 			},
@@ -113,6 +144,17 @@ function checkList(
 		if (test.type === 'LogicalExpression' && test.operator === '||') {
 			const { length } = equalityRuns(negation.isCaseComparand, test);
 			if (length > 0) continue;
+		}
+
+		const last = statements.at(-1);
+		if (
+			typeof last !== 'undefined' &&
+			alwaysExits(last) &&
+			alwaysExits(statement.consequent) &&
+			checksPresentType(decisions.bindings, services, test)
+		) {
+			context.report({ node: test, messageId: 'missingFirst' });
+			continue;
 		}
 
 		const pair = exitPairOf(statement, next);
@@ -176,9 +218,13 @@ function exitOf(statement: ESTree.Statement | null) {
 function reportPair(context: Context, negation: Negation, pair: ExitPair) {
 	const { sourceCode } = context;
 	const { keyword, statement, test, consequent, alternate } = pair;
-	const data = { test: messageLabel(sourceCode.getText(test)) };
 	const literal =
 		keyword === 'return' ? (booleanValue(consequent) ?? booleanValue(alternate)) : null;
+	const operands = [test, consequent, alternate];
+	if (operands.some(node => conflictsWithGrouping(node, test, literal !== null))) return;
+
+	const data = { test: messageLabel(sourceCode.getText(test)) };
+
 	if (literal !== null) {
 		if (booleanValue(consequent) !== null && booleanValue(alternate) !== null) return;
 
@@ -202,7 +248,6 @@ function reportPair(context: Context, negation: Negation, pair: ExitPair) {
 		});
 		return;
 	}
-	if ([test, consequent, alternate].some(node => node.type === 'ConditionalExpression')) return;
 	context.report({
 		node: statement,
 		messageId: 'ternaryExit',
@@ -238,6 +283,22 @@ function chainText(
 			? chainOperand(sourceCode.getText(test), test.type)
 			: chainOperand(negatedText(sourceCode, negation, test), negationType(test));
 	return `return ${condition} ${operator} ${chainOperand(sourceCode.getText(other), other.type)};`;
+}
+
+/** Avoid suggesting a chain or ternary that would itself fail the grouping or assignment rules. */
+function conflictsWithGrouping(node: ESTree.Expression, test: ESTree.Expression, chain: boolean) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other operands need no restricted grouping.
+	switch (node.type) {
+		case 'ConditionalExpression':
+			return true;
+		case 'AssignmentExpression':
+		case 'YieldExpression':
+			return chain || node === test;
+		case 'LogicalExpression':
+			return chain && node.operator === '??';
+		default:
+			return false;
+	}
 }
 
 /** The value of a `true` or `false` literal, or `null` for any other expression. */
@@ -335,10 +396,7 @@ function bindsLooserThanConditional(type: ESTree.Expression['type']) {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Every other expression binds at least as tightly as a conditional test.
 	switch (type) {
 		case 'ArrowFunctionExpression':
-		case 'AssignmentExpression':
-		case 'ConditionalExpression':
 		case 'SequenceExpression':
-		case 'YieldExpression':
 			return true;
 		default:
 			return false;

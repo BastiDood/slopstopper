@@ -3,6 +3,7 @@ import type { ESTree, SourceCode, Variable } from '@oxlint/plugins';
 import { onlyElement } from '#arrays.ts';
 import { BindingIndex, firstConstInitializer, isNeverReassigned } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { hasNode } from '#ast/has-node.ts';
 import {
 	isArrayFactory,
 	isArrayTypeName,
@@ -247,10 +248,7 @@ export class LocalValues {
 				const definition = onlyElement(variable.defs);
 				const declaration = definition?.node ?? null;
 				const kind = declaration?.type;
-				if (
-					kind === 'TSTypeAliasDeclaration' &&
-					(declaration.typeParameters ?? null) === null
-				) {
+				if (kind === 'TSTypeAliasDeclaration' && !hasNode(declaration.typeParameters)) {
 					return this.#cached(declaration);
 				}
 
@@ -311,7 +309,7 @@ export function arrayKind(
 	// A binding pattern contextually types a bare array literal as a tuple even without a tuple contract.
 	if (
 		object.type === 'ArrayPattern' &&
-		(object.typeAnnotation ?? null) === null &&
+		!hasNode(object.typeAnnotation) &&
 		object.parent.type === 'VariableDeclarator' &&
 		object.parent.init?.type === 'ArrayExpression'
 	) {

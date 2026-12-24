@@ -1,4 +1,4 @@
-﻿import { defineRule, type ESTree } from '@oxlint/plugins';
+﻿import type { CreateRule, ESTree } from '@oxlint/plugins';
 
 import { followConstReads } from '#ast/bindings.ts';
 import { returnedCallback } from '#ast/functions.ts';
@@ -8,7 +8,7 @@ import { isEmptyArray } from '#ast/literals.ts';
 import { outermostWrapper } from '#ast/members.ts';
 import { isSvelteComponent } from '#ast/svelte.ts';
 
-export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
+export const NO_EMPTY_ITERATION_FALLBACK = {
 	meta: {
 		type: 'suggestion',
 		docs: {
@@ -23,7 +23,7 @@ export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, claimed?: WeakSet<ESTree.Node>) {
 		const { filename, sourceCode } = context;
 		// Component templates may read bindings outside the script's scope analysis.
 		const followsConsts = !isSvelteComponent(filename) && !filename.endsWith('.astro');
@@ -41,6 +41,7 @@ export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
 					fallback.right === use &&
 					isIterationSource(useOf(fallback))
 				) {
+					claimed?.add(fallback);
 					context.report({
 						node: fallback,
 						messageId: 'iterationFallback',
@@ -79,7 +80,7 @@ export const NO_EMPTY_ITERATION_FALLBACK = defineRule({
 			return followsConsts ? followConstReads(sourceCode, wrapper) : wrapper;
 		}
 	},
-});
+} satisfies CreateRule;
 
 /** Only value-producing branches can pass the empty array through to the callback result. */
 function resultBranch(use: ESTree.Node) {

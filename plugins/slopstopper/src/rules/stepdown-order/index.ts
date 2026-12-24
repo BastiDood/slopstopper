@@ -414,7 +414,8 @@ function checkClass(context: Context, body: ESTree.ClassBody, thisUses: readonly
 
 		const name = keyName(implementation.key, implementation.computed);
 		if (implementation.kind === 'method' && name !== null) {
-			(implementation.static ? staticHelpers : instanceHelpers).set(name, vertex);
+			const helpers = implementation.static ? staticHelpers : instanceHelpers;
+			helpers.set(name, vertex);
 		}
 
 		if (aboveUnit?.key === key && isAccessorPair(aboveUnit.implementation, implementation)) {
@@ -458,7 +459,8 @@ function link(
 	{ members, instanceHelpers, staticHelpers }: ClassVertices,
 	{ member, name, static: isStatic, position }: MemberUse,
 ) {
-	const helper = (isStatic ? staticHelpers : instanceHelpers).get(name);
+	const helpers = isStatic ? staticHelpers : instanceHelpers;
+	const helper = helpers.get(name);
 	const user = members.get(member);
 	if (typeof helper !== 'undefined' && typeof user !== 'undefined' && user !== helper) {
 		addUse(user, { helper, position });

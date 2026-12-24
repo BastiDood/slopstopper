@@ -1,5 +1,6 @@
 ﻿import { defineRule, type ESTree } from '@oxlint/plugins';
 
+import { hasNode } from '#ast/has-node.ts';
 import { tokenKey } from '#ast/token-key.ts';
 
 export const NO_REPEATED_TYPE_EXPRESSIONS = defineRule({
@@ -18,7 +19,7 @@ export const NO_REPEATED_TYPE_EXPRESSIONS = defineRule({
 			},
 			TSIndexedAccessType: check,
 			TSTypeReference(node) {
-				if ((node.typeArguments ?? null) !== null) check(node);
+				if (hasNode(node.typeArguments)) check(node);
 			},
 		};
 

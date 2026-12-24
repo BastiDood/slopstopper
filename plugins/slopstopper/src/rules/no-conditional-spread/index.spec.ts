@@ -345,7 +345,7 @@ OXLINT_RULE_TESTER.run('no-conditional-spread', NO_CONDITIONAL_SPREAD, {
 				},
 			],
 		},
-		// An assignment operand keeps its parentheses in the `if`, as `no-cond-assign` asks.
+		// An assignment test would still be an embedded assignment after the rewrite.
 		{
 			code: 'const shape: Shape = { y: 1, ...((value = read()) ? { x: value } : {}) };',
 			errors: [
@@ -354,12 +354,7 @@ OXLINT_RULE_TESTER.run('no-conditional-spread', NO_CONDITIONAL_SPREAD, {
 						spread: '((value = read()) ? { x: value } : {})',
 						condition: '(value = read())',
 					}),
-					suggestions: [
-						suggestion(
-							'shape',
-							'const shape: Shape = { y: 1 };\nif ((value = read())) shape.x = value;',
-						),
-					],
+					suggestions: [],
 				},
 			],
 		},

@@ -7,6 +7,7 @@ import {
 	isValueUse,
 	unwrittenDefinition,
 } from '#ast/bindings.ts';
+import { hasNode } from '#ast/has-node.ts';
 
 export const NO_USELESS_ALIAS = defineRule({
 	meta: {
@@ -29,7 +30,7 @@ export const NO_USELESS_ALIAS = defineRule({
 				if (
 					init?.type !== 'Identifier' ||
 					id.type !== 'Identifier' ||
-					(id.typeAnnotation ?? null) !== null
+					hasNode(id.typeAnnotation)
 				) {
 					return;
 				}

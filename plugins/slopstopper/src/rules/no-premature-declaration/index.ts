@@ -317,13 +317,16 @@ function moveDeclaration(sourceCode: SourceCode, move: Move) {
 	if (startsList || lines[owner.loc.start.line - 2]?.trim() === '') {
 		while (endLine < target.loc.start.line && lines[endLine - 1]?.trim() === '') ++endLine;
 	}
+
+	const moved = text.slice(start, end);
+	const newline = text.endsWith('\r\n', end) ? '\r\n' : '\n';
 	return {
 		from: [start, lineStart(sourceCode, endLine)] satisfies Range,
 		to: destination,
 		text:
 			afterControl && lines[target.loc.start.line - 2]?.trim() !== ''
-				? (text.endsWith('\r\n', end) ? '\r\n' : '\n') + text.slice(start, end)
-				: text.slice(start, end),
+				? newline + moved
+				: moved,
 	};
 }
 

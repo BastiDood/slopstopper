@@ -23,6 +23,7 @@ import { NO_ARRAY_INDEXING } from './rules/no-array-indexing/index.ts';
 import { NO_CONDITIONAL_SPREAD } from './rules/no-conditional-spread/index.ts';
 import { NO_DEFAULTED_QUERY_KEY } from './rules/no-defaulted-query-key/index.ts';
 import { NO_EMPTY_ITERATION_FALLBACK } from './rules/no-empty-iteration-fallback/index.ts';
+import { NO_GROUPED_OPERANDS } from './rules/no-grouped-operands/index.ts';
 import { NO_INFERRABLE_RETURN_TYPE } from './rules/no-inferrable-return-type/index.ts';
 import { NO_KNOWN_VALUE_WIDENING } from './rules/no-known-value-widening/index.ts';
 import { NO_MULTIPLE_OPTIONAL_PARAMETERS } from './rules/no-multiple-optional-parameters/index.ts';
@@ -30,7 +31,6 @@ import { NO_MUTATE_CALLBACK_CACHE_UPDATE } from './rules/no-mutate-callback-cach
 import { NO_NEGATED_GROUP } from './rules/no-negated-group/index.ts';
 import { NO_NEGATED_QUANTIFIER_CALLBACK } from './rules/no-negated-quantifier-callback/index.ts';
 import { NO_NON_BOOLEAN_LOGICAL } from './rules/no-non-boolean-logical/index.ts';
-import { NO_PARENTHESIZED_AWAIT_YIELD } from './rules/no-parenthesized-await-yield/index.ts';
 import { NO_PLAIN_TEMPLATE_LITERAL } from './rules/no-plain-template-literal/index.ts';
 import { NO_POSITIONAL_SCALARS } from './rules/no-positional-scalars/index.ts';
 import { NO_PREMATURE_DECLARATION } from './rules/no-premature-declaration/index.ts';
@@ -70,9 +70,10 @@ import { STEPDOWN_ORDER } from './rules/stepdown-order/index.ts';
 export default createPlugin();
 
 function createPlugin() {
-	const decisions = shareAnalysis(DecisionIndex);
-	const intersections = shareAnalysis(IntersectionIndex);
-	const paragraphs = shareAnalysis(ParagraphIndex);
+	const decisions = shareAnalysis(sourceCode => new DecisionIndex(sourceCode));
+	const intersections = shareAnalysis(sourceCode => new IntersectionIndex(sourceCode));
+	const paragraphs = shareAnalysis(sourceCode => new ParagraphIndex(sourceCode));
+	const operands = shareAnalysis(() => new WeakSet<ESTree.Node>());
 	return definePlugin({
 		meta: { name: 'slopstopper' },
 		rules: {
@@ -87,15 +88,15 @@ function createPlugin() {
 			'no-array-indexing': NO_ARRAY_INDEXING,
 			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
-			'no-empty-iteration-fallback': NO_EMPTY_ITERATION_FALLBACK,
+			'no-empty-iteration-fallback': operands(NO_EMPTY_ITERATION_FALLBACK),
+			'no-grouped-operands': operands(NO_GROUPED_OPERANDS),
 			'no-inferrable-return-type': NO_INFERRABLE_RETURN_TYPE,
 			'no-known-value-widening': NO_KNOWN_VALUE_WIDENING,
 			'no-multiple-optional-parameters': NO_MULTIPLE_OPTIONAL_PARAMETERS,
 			'no-mutate-callback-cache-update': NO_MUTATE_CALLBACK_CACHE_UPDATE,
 			'no-negated-group': NO_NEGATED_GROUP,
-			'no-parenthesized-await-yield': NO_PARENTHESIZED_AWAIT_YIELD,
 			'no-negated-quantifier-callback': NO_NEGATED_QUANTIFIER_CALLBACK,
-			'no-non-boolean-logical': NO_NON_BOOLEAN_LOGICAL,
+			'no-non-boolean-logical': operands(NO_NON_BOOLEAN_LOGICAL),
 			'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,
 			'no-positional-scalars': NO_POSITIONAL_SCALARS,
 			'no-premature-declaration': paragraphs(NO_PREMATURE_DECLARATION),
@@ -135,7 +136,7 @@ function createPlugin() {
 }
 
 /** Rules are created before traversal. Share analysis only during setup, even when a host reuses a SourceCode or AST. */
-function shareAnalysis<T>(Analysis: new (sourceCode: SourceCode) => T) {
+function shareAnalysis<T>(createAnalysis: (sourceCode: SourceCode) => T) {
 	const pending = new WeakMap<ESTree.Program, T>();
 	return (rule: {
 		meta: NonNullable<CreateRule['meta']>;
@@ -148,7 +149,7 @@ function shareAnalysis<T>(Analysis: new (sourceCode: SourceCode) => T) {
 				const { ast } = sourceCode;
 				let analysis = pending.get(ast);
 				if (typeof analysis === 'undefined') {
-					analysis = new Analysis(sourceCode);
+					analysis = createAnalysis(sourceCode);
 					pending.set(ast, analysis);
 				}
 

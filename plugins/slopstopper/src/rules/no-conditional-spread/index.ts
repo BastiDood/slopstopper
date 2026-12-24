@@ -230,9 +230,11 @@ function syntacticOmission(
 			if (!allocates) return null;
 
 			const condition = branchCondition(sourceCode, negation, argument, value);
+			const { type } = unwrap(argument.test);
 			// A placeholder that comes through a `const` or an assertion gets no suggestion. The rewrite would drop the assertion
 			// or leave the `const` unread.
-			return temporaryLiteral(condition, value, written && placeholder === branch);
+			const rewritable = written && placeholder === branch && type !== 'AssignmentExpression';
+			return temporaryLiteral(condition, value, rewritable);
 		}
 		case 'LogicalExpression': {
 			const { operator, left, right } = argument;
