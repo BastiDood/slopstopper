@@ -1,42 +1,49 @@
 # `slopstopper/no-ad-hoc-return-type`
 
-Keep the inferred result type immediately before the function or variable that produces it. When a caller needs a name for that result, it can reuse the alias even if the implementation changes. Let TypeScript infer ordinary call results.
+Keep types derived from a value in a contiguous block of named aliases immediately before the declaration that owns the value. Let TypeScript infer ordinary call results. Export a named type when a caller needs to refer to it.
 
-## Examples
+## Local Declarations
 
-The rule reports these uses even when the caller and function share a file.
-
-```ts
-const load = async () => ({ count: 1 });
-function render(summary: Awaited<ReturnType<typeof load>>) {
-	return summary.count;
-}
-type Summary = Awaited<ReturnType<typeof load>>;
-```
-
-Give the result a name immediately before the declaration. Comments and blank lines can separate the two.
+Put the alias block immediately before the declaration or its first overload. Comments, including documentation, and blank lines can appear within these blocks.
 
 ```ts
+export type LoadArgs = Parameters<typeof load>;
 export type Summary = Awaited<ReturnType<typeof load>>;
-export const load = async () => ({ count: 1 });
+export async function load(id: string) {
+	return { id, count: 1 };
+}
+
+export type Request = z.infer<typeof Request>;
+export const Request = z.object({ id: z.string() });
 ```
 
-In another module, import the named type. Deriving it from an imported function still triggers the rule, even next to the import.
+The rule follows `typeof` queries through type alias expressions, including `keyof`, indexed access, tuples, mapped types, conditionals, and utility wrappers. For `typeof api.read`, the owner is the binding for `api`. An alias querying several local bindings has no single placement requirement.
+
+Use those named aliases for inline callable extractions such as `Parameters<typeof load>[0]`. For `ReturnType<Read>`, put the result alias before the callable type alias or interface. A generic alias can use `ReturnType` with its own type parameter.
+
+## Imported Values and Platform APIs
+
+When deriving a type from a value in another module, import the type that module provides. If you own the module, declare and export the alias immediately before the value. The same guidance applies to qualified and renamed imports and queries such as `typeof import('./reports').load`.
 
 ```ts
 import type { Summary } from './reports';
 
-function render(summary: Summary) {
+export function render(summary: Summary) {
 	return summary.count;
 }
 ```
 
-## Scope
+If a third-party library or platform API provides no suitable named type, you may suppress the diagnostic on the alias line and explain why.
 
-The rule checks the built-in `ReturnType`. It ignores local and imported types with that name. The alias can wrap the result in single-argument types such as `Awaited` and `NonNullable`. Using `ReturnType` inside a property or parameter still counts as an inline use.
+```ts
+import { createClient } from 'example-client';
 
-For `typeof api.read`, the alias belongs immediately before the declaration of `api`. For a callable type, it belongs immediately before the type alias or interface. A generic alias can also refer to its own type parameter. Globals and imported targets have no local declaration to pair with the alias.
+// oxlint-disable-next-line slopstopper/no-ad-hoc-return-type -- The library exports no type for this factory result.
+type Client = ReturnType<typeof createClient>;
+```
+
+Use `eslint-disable-next-line` with the same rule ID and explanation in ESLint.
 
 ## No Autofix
 
-Choosing a result name, reusing an existing type, or exporting a new one requires knowledge of the module's public API.
+Moving an alias can change its scope or public API. Naming or exporting the type requires the author's judgment.

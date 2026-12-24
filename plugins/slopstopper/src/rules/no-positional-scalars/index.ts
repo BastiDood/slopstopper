@@ -12,10 +12,10 @@ import {
 	typeServicesOf,
 } from '#type-services.ts';
 
+type ScalarKind = (typeof SCALAR_KINDS)[number];
+
 /** Scalar kinds in reporting order: the boolean trap first. */
 const SCALAR_KINDS = ['boolean', 'string', 'number', 'bigint', 'symbol'] as const;
-
-type ScalarKind = (typeof SCALAR_KINDS)[number];
 
 /** How many positional parameters of one kind a signature may take before it is reported. */
 const DEFAULT_THRESHOLDS = { boolean: 2, string: 3, number: 3, bigint: 3, symbol: 3 };
