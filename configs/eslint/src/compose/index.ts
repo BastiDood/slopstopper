@@ -1,4 +1,4 @@
-import { RestrictionLists } from '@bastidood/oxlint-config/restrictions';
+import { type RestrictionLists, RestrictionScopes } from '@bastidood/oxlint-config/restrictions';
 import type { Linter } from 'eslint';
 import type { NewResolver } from 'eslint-plugin-import-x';
 
@@ -70,9 +70,8 @@ export interface Entry {
 }
 
 /**
- * Compose entry points into one ESLint flat configuration for `extends`. Restriction lists, file extension
- * lists, and `import-x` settings lists are concatenated instead of replaced, and every scoped configuration repeats the top-level restrictions
- * so that it cannot drop them.
+ * Compose entry points into one ESLint flat configuration for `extends`. Concatenate restriction lists,
+ * file extensions and `import-x` settings. Each scope inherits only the lists it extends.
  */
 // oxlint-disable-next-line slopstopper/no-inferrable-return-type -- `tsdown` cannot emit the inferred type, which references ESLint's unexported `RulesConfig` (TS2883).
 export function compose(...entries: Entry[]): Linter.Config[] {
@@ -83,7 +82,7 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 	const importParsers: Record<string, string[]> = {};
 	const importResolvers: ImportResolver[] = [];
 	let hasImportParsers = false;
-	const restrictions = new RestrictionLists();
+	const restrictions = new RestrictionScopes();
 	for (const {
 		configs: entryConfigs,
 		extraFileExtensions: entryExtensions,
@@ -92,6 +91,7 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 		importParsers: entryImportParsers,
 		importResolvers: entryImportResolvers,
 		restrictions: entryRestrictions,
+		scopedRestrictions,
 	} of entries) {
 		if (typeof entryConfigs !== 'undefined') appendConfigs(configs, entryConfigs);
 		if (typeof entryExtensions !== 'undefined') appendAll(extraFileExtensions, entryExtensions);
@@ -115,25 +115,20 @@ export function compose(...entries: Entry[]): Linter.Config[] {
 				hasImportParsers = true;
 			}
 		}
-		if (typeof entryRestrictions !== 'undefined') restrictions.append(entryRestrictions);
+		restrictions.append(entryRestrictions, scopedRestrictions);
 	}
 
 	configs.push({
 		name: '@bastidood/eslint-config/restrictions',
-		rules: restrictionRules(restrictions),
+		rules: restrictionRules(restrictions.global),
 	});
 
-	for (const { scopedRestrictions } of entries) {
-		if (typeof scopedRestrictions === 'undefined') continue;
-		for (const { files, restrictions: scoped } of scopedRestrictions) {
-			const lists = restrictions.copy();
-			lists.append(scoped);
-			configs.push({
-				name: '@bastidood/eslint-config/scoped-restrictions',
-				files,
-				rules: restrictionRules(lists),
-			});
-		}
+	for (const { files, lists } of restrictions.overrides()) {
+		configs.push({
+			name: '@bastidood/eslint-config/scoped-restrictions',
+			files,
+			rules: restrictionRules(lists),
+		});
 	}
 
 	if (extraFileExtensions.length > 0) {

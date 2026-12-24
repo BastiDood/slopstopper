@@ -35,6 +35,60 @@ const REACT = {
 describe('compose', () => {
 	const config = compose(PARENT_IMPORTS, REACT);
 
+	test('combines equal scopes and inherits broader suffixes without leaking into other files', () => {
+		const broad = { selector: 'WithStatement', message: 'broad' };
+		const first = { selector: 'DebuggerStatement', message: 'first' };
+		const second = { selector: 'ForInStatement', message: 'second' };
+		const { overrides } = compose(
+			PARENT_IMPORTS,
+			{
+				config: {},
+				scopedRestrictions: [
+					{ files: ['**/*.ts'], restrictions: { syntax: [broad] } },
+					{ files: ['**/*.test.ts'], restrictions: { syntax: [first] } },
+					{ files: ['**/*.mts'], restrictions: { syntax: [second] } },
+				],
+			},
+			{
+				config: {},
+				scopedRestrictions: [
+					{ files: ['**/*.test.ts'], restrictions: { syntax: [second] } },
+				],
+			},
+		);
+		const global = { selector: '[accessibility="private"]', message: 'no private' };
+		expect(overrides.map(({ rules }) => rules?.['eslint-js/no-restricted-syntax'])).toEqual([
+			['error', global, broad],
+			['error', global, broad, first, second],
+			['error', global, second],
+		]);
+	});
+
+	test('keeps distinct file lists separate and registers scoped syntax without global syntax', () => {
+		const syntax = [{ selector: 'DebuggerStatement', message: 'debugger' }];
+		const { jsPlugins, overrides } = compose({
+			config: {},
+			scopedRestrictions: [
+				{ files: ['a,b', 'c'], restrictions: { syntax } },
+				{
+					files: ['a', 'b,c'],
+					restrictions: { globals: [{ name: 'window', message: 'browser' }], syntax: [] },
+				},
+				{
+					files: ['a,b', 'c'],
+					restrictions: {
+						properties: [{ object: 'Math', property: 'random', message: 'random' }],
+					},
+				},
+			],
+		});
+		expect(jsPlugins).toEqual([{ name: 'eslint-js', specifier: 'oxlint-plugin-eslint' }]);
+		expect(overrides.map(({ rules }) => Object.keys(rules ?? {}))).toEqual([
+			['no-restricted-properties', 'eslint-js/no-restricted-syntax'],
+			['no-restricted-globals'],
+		]);
+	});
+
 	test('concatenates every restriction list across entries', () => {
 		expect(config.rules['no-restricted-imports']).toEqual([
 			'error',
@@ -60,7 +114,7 @@ describe('compose', () => {
 		]);
 	});
 
-	test('repeats the top-level restrictions in each scoped override', () => {
+	test('inherits the global list for the scoped rule without resetting unrelated rules', () => {
 		expect(config.overrides).toEqual([
 			{
 				files: ['**/*.tsx'],
@@ -79,10 +133,6 @@ describe('compose', () => {
 							patterns: [{ regex: String.raw`^\.\./`, message: 'no parent imports' }],
 						},
 					],
-					'no-restricted-globals': config.rules['no-restricted-globals'],
-					'no-restricted-properties': config.rules['no-restricted-properties'],
-					'eslint-js/no-restricted-syntax':
-						config.rules['eslint-js/no-restricted-syntax'],
 				},
 			},
 		]);

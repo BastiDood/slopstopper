@@ -24,6 +24,35 @@ export default defineConfig({
 
 Combine entry points with `compose`, not `extends`, so that `no-restricted-*` lists are concatenated instead of replaced. `CORE` turns on type-aware linting and fails on warnings.
 
+## Custom Restrictions
+
+Pass another entry to `compose` to keep the preset's restrictions. Setting the rule options directly can replace the inherited list.
+
+```ts
+const config = compose(CORE, {
+	config: {},
+	restrictions: {
+		syntax: [{ selector: 'ForInStatement', message: 'Iterate over own keys.' }],
+	},
+	scopedRestrictions: [
+		{
+			files: ['**/*.ts'],
+			restrictions: {
+				syntax: [{ selector: 'TSModuleDeclaration', message: 'Use module exports.' }],
+			},
+		},
+		{
+			files: ['**/*.test.ts'],
+			restrictions: {
+				syntax: [{ selector: 'ThisExpression', message: 'Use the test context argument.' }],
+			},
+		},
+	],
+});
+```
+
+Use `extends: [config]` in the configuration above. Equal file lists combine across entries. Put broad extension patterns before narrower ones. Here a test file inherits all three restrictions. For other overlapping globs, such as a directory and an unrelated filename pattern, give the intersection its own final scope with both sets of restrictions. Each host uses the last matching options for a rule.
+
 ## Entry Points
 
 | Entry point                                     | Contents                                                                                                                                                                                                                                        |

@@ -1,7 +1,8 @@
 import type { ExternalPluginEntry, OxlintConfig, OxlintOverride } from 'oxlint';
 
 import {
-	RestrictionLists,
+	type RestrictionLists,
+	RestrictionScopes,
 	type Restrictions,
 	type ScopedRestrictions,
 } from '#restrictions/index.ts';
@@ -35,9 +36,8 @@ export interface ComposedConfig extends OxlintConfig {
 const ESLINT_JS_PLUGIN = { name: 'eslint-js', specifier: 'oxlint-plugin-eslint' };
 
 /**
- * Compose entry points into one Oxlint configuration for `extends`. Restriction lists are concatenated
- * instead of replaced, and every scoped override repeats the top-level restrictions so that it cannot drop
- * them.
+ * Compose entry points into one Oxlint configuration for `extends`. Each scoped override inherits
+ * the global lists it extends and leaves unrelated rules untouched.
  */
 // oxlint-disable-next-line slopstopper/no-inferrable-return-type -- `tsdown` cannot emit the inferred type, which references Oxlint's unexported `OxlintOptions` (TS4058).
 export function compose(...entries: Entry[]): ComposedConfig {
@@ -50,7 +50,7 @@ export function compose(...entries: Entry[]): ComposedConfig {
 	const ignorePatterns: string[] = [];
 	const overrides: OxlintOverride[] = [];
 	const rules: Rules = {};
-	const restrictions = new RestrictionLists();
+	const restrictions = new RestrictionScopes();
 	for (const {
 		config: {
 			plugins: entryPlugins,
@@ -64,6 +64,7 @@ export function compose(...entries: Entry[]): ComposedConfig {
 			rules: entryRules,
 		},
 		restrictions: entryRestrictions,
+		scopedRestrictions,
 	} of entries) {
 		if (typeof entryPlugins !== 'undefined') {
 			for (const plugin of entryPlugins) plugins.add(plugin);
@@ -82,22 +83,15 @@ export function compose(...entries: Entry[]): ComposedConfig {
 		if (typeof entryOverrides !== 'undefined') {
 			for (const override of entryOverrides) overrides.push(override);
 		}
-		if (typeof entryRestrictions !== 'undefined') restrictions.append(entryRestrictions);
+		restrictions.append(entryRestrictions, scopedRestrictions);
 	}
 
-	let usesSyntax = writeRestrictionRules(rules, restrictions);
-	for (const { scopedRestrictions } of entries) {
-		if (typeof scopedRestrictions === 'undefined') continue;
-		for (const { files, restrictions: scoped } of scopedRestrictions) {
-			const lists = restrictions.copy();
-			lists.append(scoped);
-			const scopedRules: Rules = {};
-			usesSyntax = writeRestrictionRules(scopedRules, lists) || usesSyntax;
-			overrides.push({ files, rules: scopedRules });
-		}
+	writeRestrictionRules(rules, restrictions.global, jsPlugins);
+	for (const { files, lists } of restrictions.overrides()) {
+		const scopedRules: Rules = {};
+		writeRestrictionRules(scopedRules, lists, jsPlugins);
+		overrides.push({ files, rules: scopedRules });
 	}
-
-	if (usesSyntax) jsPlugins.set(ESLINT_JS_PLUGIN.name, ESLINT_JS_PLUGIN);
 
 	return {
 		plugins: [...plugins],
@@ -112,8 +106,11 @@ export function compose(...entries: Entry[]): ComposedConfig {
 	};
 }
 
-/** Write the non-empty restriction rules and report whether a syntax restriction needs the `eslint-js` plugin. */
-function writeRestrictionRules(rules: Rules, lists: RestrictionLists) {
+function writeRestrictionRules(
+	rules: Rules,
+	lists: RestrictionLists,
+	jsPlugins: Map<string, ExternalPluginEntry>,
+) {
 	const imports = lists.importsRule();
 	if (imports !== null) rules['no-restricted-imports'] = imports;
 
@@ -124,8 +121,9 @@ function writeRestrictionRules(rules: Rules, lists: RestrictionLists) {
 	if (properties !== null) rules['no-restricted-properties'] = properties;
 
 	const syntax = lists.syntaxRule();
-	if (syntax !== null) rules['eslint-js/no-restricted-syntax'] = syntax;
-	return syntax !== null;
+	if (syntax === null) return;
+	rules['eslint-js/no-restricted-syntax'] = syntax;
+	jsPlugins.set(ESLINT_JS_PLUGIN.name, ESLINT_JS_PLUGIN);
 }
 
 function pluginName(plugin: ExternalPluginEntry) {

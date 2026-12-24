@@ -26,6 +26,31 @@ for (const { plugins, rules } of compose(CORE, NODE, VITEST, TANSTACK_QUERY, TAN
 	}
 }
 
+test('a consumer can extend the syntax policy across matching scopes', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const config = compose(CORE, {
+		restrictions: { syntax: [{ selector: 'DebuggerStatement', message: 'global' }] },
+		scopedRestrictions: [
+			{
+				files: ['**/*.js'],
+				restrictions: { syntax: [{ selector: 'ThisExpression', message: 'broad' }] },
+			},
+			{
+				files: ['**/*.test.js'],
+				restrictions: { syntax: [{ selector: 'EmptyStatement', message: 'narrow' }] },
+			},
+		],
+	});
+	const scopes = config.filter(({ name }) => name?.endsWith('restrictions') === true);
+	const reports = linter.verify('debugger; this.x(); ; void 0;', scopes, 'probe.test.js');
+	expect(reports.map(({ message }) => message)).toEqual([
+		'global',
+		'broad',
+		'narrow',
+		expect.stringContaining('void 0'),
+	]);
+});
+
 test('ESLint accepts every generated rule that runs without type information', () => {
 	const linter = new Linter({ configType: 'flat' });
 	expect(() =>

@@ -26,6 +26,34 @@ List `CORE` first in `compose()` and include other presets that apply to the sam
 
 If you also lint Astro, add `ignores: ['**/*.astro/**']` to this block to exclude Astro's virtual scripts. Import `ASTRO` from `@bastidood/eslint-config-astro` and add a separate block with `files: ['**/*.astro', '**/*.astro/*.{js,ts}']` and `extends: compose(ASTRO)`.
 
+## Custom Restrictions
+
+Pass another entry to `compose` to keep the preset's restrictions. Setting the rule options directly can replace the inherited list.
+
+```ts
+const config = compose(CORE, {
+	restrictions: {
+		syntax: [{ selector: 'ForInStatement', message: 'Iterate over own keys.' }],
+	},
+	scopedRestrictions: [
+		{
+			files: ['**/*.ts'],
+			restrictions: {
+				syntax: [{ selector: 'TSModuleDeclaration', message: 'Use module exports.' }],
+			},
+		},
+		{
+			files: ['**/*.test.ts'],
+			restrictions: {
+				syntax: [{ selector: 'ThisExpression', message: 'Use the test context argument.' }],
+			},
+		},
+	],
+});
+```
+
+Use `extends: config` in the configuration above. Equal file lists combine across entries. Put broad extension patterns before narrower ones. Here a test file inherits all three restrictions. For other overlapping globs, such as a directory and an unrelated filename pattern, give the intersection its own final scope with both sets of restrictions. Each host uses the last matching options for a rule.
+
 ## Experimental Type Checking With tsrs
 
 For JavaScript and TypeScript projects, install `tsrs` alongside TypeScript 6.0. The parser still loads the TypeScript 6.0 API when it uses the native backend.

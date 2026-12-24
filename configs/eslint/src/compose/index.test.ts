@@ -122,12 +122,11 @@ describe('compose', () => {
 		expect(last?.name).toBe('@bastidood/eslint-config/restrictions');
 	});
 
-	test('repeats the top-level restrictions in each scoped configuration', () => {
+	test('does not reset unrelated lists when a scope adds globals', () => {
 		expect(scoped).toEqual({
 			name: '@bastidood/eslint-config/scoped-restrictions',
 			files: ['**/*.svelte'],
 			rules: {
-				...restrictions?.rules,
 				'no-restricted-globals': ['error', { name: '$effect', message: 'no $effect' }],
 			},
 		});

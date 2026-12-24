@@ -43,6 +43,63 @@ interface ImportOptions {
 	readonly patterns: RestrictedImportPattern[];
 }
 
+interface Scope {
+	readonly files: string[];
+	readonly additions: Restrictions[];
+}
+
+/** Collect entries in host order. Resolve inheritance only after all entries have contributed. */
+export class RestrictionScopes {
+	readonly global = new RestrictionLists();
+	readonly #scopes: Scope[] = [];
+
+	append(global: Restrictions | undefined, scoped: ScopedRestrictions[] | undefined) {
+		if (typeof global !== 'undefined') this.global.append(global);
+		if (typeof scoped === 'undefined') return;
+		for (const { files, restrictions } of scoped) {
+			const scope = this.#scopes.find(
+				({ files: patterns }) =>
+					patterns.length === files.length &&
+					patterns.every((pattern, index) => pattern === files.at(index)),
+			);
+			if (typeof scope === 'undefined') {
+				this.#scopes.push({ files, additions: [restrictions] });
+			} else {
+				scope.additions.push(restrictions);
+			}
+		}
+	}
+
+	*overrides() {
+		for (const target of this.#scopes) {
+			const lists = new RestrictionLists();
+			for (const scope of this.#scopes) {
+				if (scope === target) break;
+				if (!covers(scope.files, target.files)) continue;
+				for (const addition of scope.additions) lists.append(addition, this.global);
+			}
+
+			for (const addition of target.additions) lists.append(addition, this.global);
+			yield { files: target.files, lists };
+		}
+	}
+}
+
+const SUFFIX_GLOB_REGEX = /^\*\*\/\*\.[\w.-]+$/u;
+
+/** Only infer containment for identical patterns and literal extension suffixes such as *.ts and *.test.ts. */
+function covers(outer: string[], inner: string[]) {
+	return inner.every(pattern =>
+		outer.some(
+			candidate =>
+				candidate === pattern ||
+				(SUFFIX_GLOB_REGEX.test(candidate) &&
+					SUFFIX_GLOB_REGEX.test(pattern) &&
+					pattern.endsWith(candidate.slice(4))),
+		),
+	);
+}
+
 /**
  * Restriction lists accumulated across entry points for the list-valued `no-restricted-*` rules, which Oxlint and
  * ESLint replace instead of merge. Each list is stored as the final rule entry with its severity in front, so
@@ -54,14 +111,46 @@ export class RestrictionLists {
 	readonly #properties: ['error', ...RestrictedProperty[]] = ['error'];
 	readonly #syntax: ['error', ...RestrictedSyntax[]] = ['error'];
 
-	append({ importPaths, importPatterns, globals, properties, syntax }: Restrictions) {
-		if (typeof importPaths !== 'undefined') appendAll(this.#imports.paths, importPaths);
-		if (typeof importPatterns !== 'undefined') {
-			appendAll(this.#imports.patterns, importPatterns);
+	/** Inherit a global list once, on the first scoped contribution to that rule. */
+	append(
+		{ importPaths, importPatterns, globals, properties, syntax }: Restrictions,
+		base?: RestrictionLists,
+	) {
+		if (
+			(typeof importPaths !== 'undefined' && importPaths.length > 0) ||
+			(typeof importPatterns !== 'undefined' && importPatterns.length > 0)
+		) {
+			if (
+				typeof base !== 'undefined' &&
+				this.#imports.paths.length === 0 &&
+				this.#imports.patterns.length === 0
+			) {
+				appendAll(this.#imports.paths, base.#imports.paths);
+				appendAll(this.#imports.patterns, base.#imports.patterns);
+			}
+			if (typeof importPaths !== 'undefined') appendAll(this.#imports.paths, importPaths);
+			if (typeof importPatterns !== 'undefined') {
+				appendAll(this.#imports.patterns, importPatterns);
+			}
 		}
-		if (typeof globals !== 'undefined') appendAll(this.#globals, globals);
-		if (typeof properties !== 'undefined') appendAll(this.#properties, properties);
-		if (typeof syntax !== 'undefined') appendAll(this.#syntax, syntax);
+		if (typeof globals !== 'undefined' && globals.length > 0) {
+			if (this.#globals.length === 1 && typeof base !== 'undefined') {
+				appendAll(this.#globals, base.#globals.values().drop(1));
+			}
+			appendAll(this.#globals, globals);
+		}
+		if (typeof properties !== 'undefined' && properties.length > 0) {
+			if (this.#properties.length === 1 && typeof base !== 'undefined') {
+				appendAll(this.#properties, base.#properties.values().drop(1));
+			}
+			appendAll(this.#properties, properties);
+		}
+		if (typeof syntax !== 'undefined' && syntax.length > 0) {
+			if (this.#syntax.length === 1 && typeof base !== 'undefined') {
+				appendAll(this.#syntax, base.#syntax.values().drop(1));
+			}
+			appendAll(this.#syntax, syntax);
+		}
 	}
 
 	/** Copy these lists so that a scoped override can extend them without changing the top-level rules. */
