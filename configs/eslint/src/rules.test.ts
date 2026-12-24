@@ -51,6 +51,68 @@ test('a consumer can extend the syntax policy across matching scopes', () => {
 	]);
 });
 
+test('CORE rejects embedded assignments once and preserves standalone loop updates', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const code = `let x, y;
+x ??= [];
+({ x } = obj);
+for (x = 0, y = 2; x < y; x = y, y += 1) use(x);
+if ((x = read())) use(x);
+function f() { return x = 1; }
+y = x = 2;
+(x ??= []).push(y);
+const a = (x += 2);
+class C { field = x = 1; }
+for (; x = read(); x = (y += 1)) use(x);
+const fn = (v = 1) => (x = v);`;
+	const reports = linter.verify(code, [{ plugins: PLUGINS, rules: SYNTAX_RULES }]);
+	const embedded = reports.filter(({ ruleId }) => {
+		if (ruleId === null) return false;
+		switch (ruleId) {
+			case 'no-restricted-syntax':
+			case 'no-cond-assign':
+			case 'no-multi-assign':
+			case 'no-return-assign':
+				return true;
+			default:
+				return false;
+		}
+	});
+	expect(embedded.map(({ line }) => line)).toEqual([5, 6, 7, 8, 9, 10, 11, 11, 12]);
+});
+
+test('CORE reports each grouped await or yield once and permits ordinary call arguments', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const code = `const call = async thing => (await thing).method();
+const readOr = async thing => (await thing) ?? 0;
+const choose = async thing => (await thing) ? 1 : 0;
+async function run(thing) { const value = await thing; return value.method(); }
+function* read() { return (yield thing).method(); }
+async function pass(thing) { return consume(await thing); }`;
+	const reports = linter.verify(code, [{ plugins: PLUGINS, rules: SYNTAX_RULES }]);
+	const grouped = 'slopstopper/no-parenthesized-await-yield';
+	expect(
+		reports
+			.filter(({ ruleId }) => {
+				if (ruleId === null) return false;
+				switch (ruleId) {
+					case 'unicorn/no-await-expression-member':
+					case grouped:
+					case 'no-restricted-syntax':
+						return true;
+					default:
+						return false;
+				}
+			})
+			.map(({ line, ruleId }) => [line, ruleId]),
+	).toEqual([
+		[1, 'unicorn/no-await-expression-member'],
+		[2, grouped],
+		[3, grouped],
+		[5, grouped],
+	]);
+});
+
 test('ESLint accepts every generated rule that runs without type information', () => {
 	const linter = new Linter({ configType: 'flat' });
 	expect(() =>

@@ -26,7 +26,7 @@ Combine entry points with `compose`, not `extends`, so that `no-restricted-*` li
 
 ## Custom Restrictions
 
-Pass another entry to `compose` to keep the preset's restrictions. Setting the rule options directly can replace the inherited list.
+Pass another entry to `compose` to keep the preset's restrictions. Setting the rule options directly can replace the inherited list, including the check for embedded assignments.
 
 ```ts
 const config = compose(CORE, {
@@ -52,6 +52,8 @@ const config = compose(CORE, {
 ```
 
 Use `extends: [config]` in the configuration above. Equal file lists combine across entries. Put broad extension patterns before narrower ones. Here a test file inherits all three restrictions. For other overlapping globs, such as a directory and an unrelated filename pattern, give the intersection its own final scope with both sets of restrictions. Each host uses the last matching options for a rule.
+
+The assignment check permits standalone writes and direct initialization or updates in a classic `for` loop. Split `(pending ??= []).push(task)` into `pending ??= [];` and `pending.push(task);` in the same branch.
 
 ## Entry Points
 

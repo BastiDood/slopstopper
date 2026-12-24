@@ -30,6 +30,7 @@ import { NO_MUTATE_CALLBACK_CACHE_UPDATE } from './rules/no-mutate-callback-cach
 import { NO_NEGATED_GROUP } from './rules/no-negated-group/index.ts';
 import { NO_NEGATED_QUANTIFIER_CALLBACK } from './rules/no-negated-quantifier-callback/index.ts';
 import { NO_NON_BOOLEAN_LOGICAL } from './rules/no-non-boolean-logical/index.ts';
+import { NO_PARENTHESIZED_AWAIT_YIELD } from './rules/no-parenthesized-await-yield/index.ts';
 import { NO_PLAIN_TEMPLATE_LITERAL } from './rules/no-plain-template-literal/index.ts';
 import { NO_POSITIONAL_SCALARS } from './rules/no-positional-scalars/index.ts';
 import { NO_PREMATURE_DECLARATION } from './rules/no-premature-declaration/index.ts';
@@ -90,6 +91,7 @@ function createPlugin() {
 			'no-multiple-optional-parameters': NO_MULTIPLE_OPTIONAL_PARAMETERS,
 			'no-mutate-callback-cache-update': NO_MUTATE_CALLBACK_CACHE_UPDATE,
 			'no-negated-group': NO_NEGATED_GROUP,
+			'no-parenthesized-await-yield': NO_PARENTHESIZED_AWAIT_YIELD,
 			'no-negated-quantifier-callback': NO_NEGATED_QUANTIFIER_CALLBACK,
 			'no-non-boolean-logical': NO_NON_BOOLEAN_LOGICAL,
 			'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,

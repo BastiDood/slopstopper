@@ -121,7 +121,7 @@ export const CORE = {
 			'no-case-declarations': 'error',
 			'no-class-assign': 'off',
 			'no-compare-neg-zero': 'error',
-			'no-cond-assign': 'error',
+			'no-cond-assign': 'off',
 			'no-console': 'error',
 			'no-const-assign': 'off',
 			'no-constant-binary-expression': 'error',
@@ -170,7 +170,7 @@ export const CORE = {
 			'no-loss-of-precision': 'error',
 			'no-magic-numbers': 'off',
 			'no-misleading-character-class': 'error',
-			'no-multi-assign': 'error',
+			'no-multi-assign': 'off',
 			'no-multi-str': 'error',
 			'no-negated-condition': 'error',
 			'no-nested-ternary': 'error',
@@ -188,7 +188,7 @@ export const CORE = {
 			'no-prototype-builtins': 'error',
 			'no-regex-spaces': 'error',
 			'no-restricted-exports': 'off',
-			'no-return-assign': 'error',
+			'no-return-assign': 'off',
 			'no-script-url': 'error',
 			'no-self-assign': 'error',
 			'no-self-compare': 'error',
@@ -301,6 +301,7 @@ export const CORE = {
 			'slopstopper/no-known-value-widening': 'error',
 			'slopstopper/no-multiple-optional-parameters': 'error',
 			'slopstopper/no-negated-group': 'error',
+			'slopstopper/no-parenthesized-await-yield': 'error',
 			'slopstopper/no-negated-quantifier-callback': 'error',
 			'slopstopper/no-non-boolean-logical': 'error',
 			'slopstopper/no-plain-template-literal': 'error',
@@ -643,6 +644,13 @@ export const CORE = {
 			},
 		],
 		syntax: [
+			{
+				// A classic for loop discards its initializer and update, including comma-separated updates.
+				selector:
+					'AssignmentExpression:not(ExpressionStatement > AssignmentExpression):not(ForStatement > AssignmentExpression.init):not(ForStatement > AssignmentExpression.update):not(ForStatement > SequenceExpression.update > AssignmentExpression):not(ForStatement > SequenceExpression.init > AssignmentExpression)',
+				message:
+					'Put the assignment in a separate statement. Read the assigned value where needed. Keep conditional writes in the same branch.',
+			},
 			{
 				selector:
 					'UnaryExpression[operator="void"][argument.type="Literal"]:not(:matches(CallExpression, NewExpression) > UnaryExpression.arguments)',
