@@ -1,15 +1,19 @@
 import { defineRule, type ESTree, type Fix, type Scope, type SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
+import { LocalValues } from '#ast/array-values.ts';
 import { isBound } from '#ast/bindings.ts';
 import { holdsStatements } from '#ast/decisions.ts';
+import { hasNode } from '#ast/has-node.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { indentation } from '#ast/layout.ts';
 import { isCallee, outermostWrapper } from '#ast/members.ts';
 import { BINDABLE_NAME_REGEX, isReservedWord } from '#ast/names.ts';
 import { isLogicalAssignment } from '#ast/operators.ts';
+import { hasPreferredFind, standardFilterTarget } from '#ast/preferred-array-lookups.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { dropsComment } from '#ast/ranges.ts';
+import { type TypeServices, typeServicesOf } from '#type-services.ts';
 
 /** The refactor that a report asks for, named by its message. */
 type Refactor =
@@ -46,11 +50,29 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 			bindInArrowBody:
 				'Turn the arrow body into a block and bind the result of `{{call}}` there, so that its result is reused instead of recomputed.',
 		},
-		schema: [],
+		schema: [
+			{
+				type: 'object',
+				properties: {
+					preferFind: { type: 'boolean' },
+					preferArraySome: { type: 'boolean' },
+				},
+				additionalProperties: false,
+			},
+		],
 	},
 	create(context) {
 		const { sourceCode } = context;
 		const claims = new Map<Scope, Set<string>>();
+		const option = onlyElement(context.options);
+		const settings =
+			typeof option === 'object' && option !== null && !Array.isArray(option) ? option : {};
+		const preferFind = settings.preferFind === true;
+		const preferArraySome = settings.preferArraySome === true;
+		const services =
+			preferFind || preferArraySome
+				? (typeServicesOf(sourceCode) ?? new LocalValues(sourceCode))
+				: null;
 
 		return {
 			MemberExpression(node) {
@@ -59,6 +81,13 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 
 				const wrapper = outermostWrapper(node);
 				if (isCallee(wrapper) || isReceiver(wrapper)) return;
+				if (
+					services !== null &&
+					((preferFind && hasPreferredFind(node, services)) ||
+						(preferArraySome && hasPreferredSome(sourceCode, node, services)))
+				) {
+					return;
+				}
 
 				// The fix runs inside `report`, so the rewrites claim their names in report order.
 				context.report({
@@ -71,6 +100,59 @@ export const NO_TEMPORARY_ACCESS = defineRule({
 		};
 	},
 });
+
+/** The nonzero length comparison that both hosts' prefer-array-some rules cover. */
+function hasPreferredSome(
+	sourceCode: SourceCode,
+	node: ESTree.MemberExpression,
+	services: TypeServices | LocalValues,
+) {
+	const { parent, property, object } = node;
+	if (
+		node.optional ||
+		node.computed ||
+		property.type !== 'Identifier' ||
+		property.name !== 'length' ||
+		parent.type !== 'BinaryExpression' ||
+		parent.left !== node ||
+		parent.operator !== '>' ||
+		parent.right.type !== 'Literal' ||
+		sourceCode.getText(parent.right) !== '0' ||
+		object.type !== 'CallExpression' ||
+		hasNode(object.typeArguments)
+	) {
+		return false;
+	}
+
+	const [predicate, ...remaining] = object.arguments;
+	if (
+		typeof predicate === 'undefined' ||
+		remaining.length > 1 ||
+		remaining.some(argument => argument.type === 'SpreadElement') ||
+		!isSimplePredicate(predicate)
+	) {
+		return false;
+	}
+
+	const filter = standardFilterTarget(object, services);
+	return (
+		filter !== null &&
+		(filter.object.type !== 'Identifier' || !filter.object.name.startsWith('$'))
+	);
+}
+
+function isSimplePredicate(predicate: ESTree.Argument) {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Less direct predicate expressions retain the fallback.
+	switch (predicate.type) {
+		case 'Identifier':
+			return predicate.name !== 'undefined';
+		case 'ArrowFunctionExpression':
+		case 'FunctionExpression':
+			return true;
+		default:
+			return false;
+	}
+}
 
 /** Strips TypeScript assertions, but not optional chains. */
 function unwrapTypes(node: ESTree.Expression): ESTree.Expression {

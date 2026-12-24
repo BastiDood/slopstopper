@@ -180,7 +180,7 @@ function hasSelectorKeys(
 		if (name === null || name === '__proto__') return false;
 		if (selectors.has(name)) keys.set(name, unwrap(property.value));
 	}
-	return keys.size === selectors.size && [...keys.values()].every(key => isCaseComparand(key));
+	return keys.size === selectors.size && keys.values().every(key => isCaseComparand(key));
 }
 
 /** A static or constant computed data key. The literal prototype setter changes lookup semantics. */

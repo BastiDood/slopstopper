@@ -136,6 +136,52 @@ test('CORE fixes same-name awaited declarations once', () => {
 	expect(output).toContain('= await data;');
 }, 15_000);
 
+test(
+	'typed CORE gives specific lookup advice without a competing temporary or indexing report',
+	{ timeout: 15_000 },
+	() => {
+		const linter = new Linter({ cwd: import.meta.dirname });
+		const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+		const reports = linter.verify(
+			`export function first(xs: number[]) { return xs.filter(x => x > 0)[0]; }
+export function at(xs: number[]) { return xs.filter(x => x > 0).at(0); }
+export function positive(xs: number[]) { return xs.filter(x => x > 0).length > 0; }
+export function found(xs: number[]) { return xs.find(x => x > 0); }
+export function anyPositive(xs: number[]) { return xs.some(x => x > 0); }`,
+			config,
+			import.meta.filename,
+		);
+		expect(reports.map(({ line, ruleId }) => [line, ruleId])).toEqual([
+			[1, '@typescript-eslint/prefer-find'],
+			[2, '@typescript-eslint/prefer-find'],
+			[3, 'unicorn/prefer-array-some'],
+		]);
+	},
+);
+
+test(
+	'CORE enforces all four policies without rewriting an iterator collection into a lazy result',
+	{ timeout: 15_000 },
+	() => {
+		const linter = new Linter({ cwd: import.meta.dirname });
+		const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+		const code = `export function count(n?: number) { return (n ?? 0) > 0; }
+export function head(pair: readonly [string, number]) { return pair[0]; }
+export async function batch(first: Promise<string>, tasks: Promise<number>[]) { const [a, b] = await Promise.all([first, Promise.all(tasks)]); return { a, b }; }
+export function collect(items: number[]) { return Array.from(items.values()); }
+export function positives(items: number[]) { return [...items.values().filter(n => n > 0)]; }`;
+		const { output, messages } = linter.verifyAndFix(code, config, import.meta.filename);
+		expect(output).toBe(code);
+		expect(messages.map(({ line, ruleId }) => [line, ruleId])).toEqual([
+			[1, 'slopstopper/no-grouped-operands'],
+			[2, 'slopstopper/no-array-indexing'],
+			[3, 'slopstopper/prefer-flat-promise-all'],
+			[4, 'slopstopper/prefer-iterator-collection'],
+			[5, 'slopstopper/prefer-iterator-collection'],
+		]);
+	},
+);
+
 test('ESLint accepts every generated rule that runs without type information', () => {
 	const linter = new Linter({ configType: 'flat' });
 	expect(() =>

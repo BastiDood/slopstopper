@@ -16,8 +16,26 @@ TYPED_RULE_TESTER.run('no-array-indexing', eslintRule(NO_ARRAY_INDEXING), {
 		'function f(xs: ArrayLike<string>, dict: Record<number, string>) { return xs[0] ?? dict[0]; }',
 		'function f(xs: any, key: keyof string[], values: string[]) { return xs[0] ?? values[key]; }',
 		'function f(xs: number[], i: -2) { return xs.at(i); }',
+		{
+			code: 'declare function load(): readonly number[]; use(load().filter(x => x > 0)[0], load().filter(x => x > 0).at(0));',
+			options: [{ preferFind: true }],
+		},
+		{
+			code: 'declare const tools: { query: readonly [string, number] } | undefined; use(tools?.query[0]);',
+			options: [{ checkInlineTuples: true }],
+		},
 	],
 	invalid: [
+		{
+			code: 'declare const tools: { query: readonly [string, number] }; use(tools.query[0]);',
+			options: [{ checkInlineTuples: true }],
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'declare function load(): readonly number[]; use(load().filter(x => x > 0)[1], load().filter(x => x > 0).at(1));',
+			options: [{ preferFind: true }],
+			errors: [{ messageId: 'destructure' }, { messageId: 'destructure' }],
+		},
 		{
 			code: 'declare function pair(): readonly [string,number]; const name = pair().at(0);',
 			errors: [

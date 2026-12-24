@@ -1,5 +1,7 @@
 # `slopstopper/destructure-on-sight`
 
+When every property read takes the first slot of a known tuple, the suggestion can bind that slot directly, as in `{ query: [query], describe: [describe] }`. Calls that depend on a tuple receiver and writes keep the tuple itself.
+
 Reports a binding whose uses read static properties, as in `x.p`, or extract fields with a `const` pattern at the start of a function or loop body. Destructure these values where they are bound. The rule checks function parameters, `const` declarations, and `const` bindings in `for (const item of items)` and `for await (const item of items)` headers. It also checks early destructuring of names inside existing parameter and loop patterns.
 
 Any other use takes the value whole and exempts the binding: passing, returning, assigning, spreading, or comparing it, `in`, `instanceof`, and `typeof`, a method call `x.m()` that needs `this`, a member write, update, or `delete`, an optional read `x?.p`, which would throw when destructured from a nullish value, a computed read `x[k]`, and any use from a nested function, which would capture a snapshot instead of reading the property live.

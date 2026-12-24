@@ -272,6 +272,19 @@ export function isGlobal(sourceCode: SourceCode, expression: ESTree.Expression, 
 	return node.type === 'Identifier' && node.name === name && sourceCode.isGlobalReference(node);
 }
 
+/** Some Oxlint configurations leave standard constructors unresolved. Exclude every local declaration. */
+export function isBuiltinConstructor(
+	sourceCode: SourceCode,
+	expression: ESTree.Expression,
+	name: 'Array' | 'Map' | 'Set' | 'Promise',
+) {
+	const node = unwrap(expression);
+	if (node.type !== 'Identifier' || node.name !== name) return false;
+
+	const variable = findVariable(sourceCode.getScope(node), name);
+	return variable === null || (variable.scope.type === 'global' && variable.defs.length === 0);
+}
+
 /** Whether a name resolves in the scope chain of a scope, or names a global that code in the scope reads. */
 export function isBound(scope: Scope, name: string) {
 	return (

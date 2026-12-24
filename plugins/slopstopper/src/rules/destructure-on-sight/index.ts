@@ -10,6 +10,7 @@ import {
 } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
+import { LocalValues } from '#ast/array-values.ts';
 import { findVariable } from '#ast/bindings.ts';
 import { isCallee, isWriteTarget, outermostWrapper } from '#ast/members.ts';
 import { isReservedWord } from '#ast/names.ts';
@@ -228,7 +229,11 @@ function reportCandidate(context: Context, candidate: Candidate) {
 	const pattern = alias === null ? `{ ${names.join(', ')} }` : `{ length: ${alias} }`;
 	const rewrite =
 		projection === null
-			? { candidate, pattern, localOf: (name: string) => alias ?? name }
+			? (tupleProjection(sourceCode, candidate) ?? {
+					candidate,
+					pattern,
+					localOf: (name: string) => alias ?? name,
+				})
 			: projectionRewrite(sourceCode, candidate, projection);
 	const fixes =
 		binding === 'strictParameter' || rewrite === null
@@ -250,6 +255,41 @@ function reportCandidate(context: Context, candidate: Candidate) {
 						},
 					],
 	});
+}
+
+/** Project the first slot only when every read takes that slot from a known tuple property. */
+function tupleProjection(sourceCode: SourceCode, candidate: Candidate) {
+	const { reads, names } = candidate;
+	if (!reads.every(({ member }) => member.parent.type === 'MemberExpression')) return null;
+
+	const values = new LocalValues(sourceCode);
+	const projected: PropertyRead[] = [];
+	for (const read of reads) {
+		const { member } = read;
+		const slot = member.parent;
+		if (
+			slot.type !== 'MemberExpression' ||
+			slot.object !== member ||
+			slot.optional ||
+			!slot.computed ||
+			slot.property.type !== 'Literal' ||
+			slot.property.value !== 0 ||
+			!values.isTupleMember(member)
+		) {
+			return null;
+		}
+
+		const wrapper = outermostWrapper(slot);
+		if (isCallee(wrapper) || isWriteTarget(wrapper)) return null;
+		projected.push({ ...read, member: slot });
+	}
+
+	const fields = names.map(name => `${name}: [${name}]`);
+	return {
+		candidate: { ...candidate, reads: projected },
+		pattern: `{ ${fields.join(', ')} }`,
+		localOf: (name: string) => name,
+	} satisfies Rewrite;
 }
 
 /** Reports a group of parameters that each read only `property`, suggesting that each destructure it under its own name. */

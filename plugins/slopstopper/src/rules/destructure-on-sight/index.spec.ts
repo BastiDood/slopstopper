@@ -39,6 +39,34 @@ OXLINT_RULE_TESTER.run('destructure-on-sight', DESTRUCTURE_ON_SIGHT, {
 	],
 	invalid: [
 		{
+			code: 'function view(tools: {query: readonly [string, number], describe: readonly [string, number]}) { return [tools.query[0], tools.describe[0]]; }',
+			errors: [
+				{
+					messageId: 'destructure',
+					suggestions: [
+						{
+							messageId: 'destructureInto',
+							output: 'function view({ query: [query], describe: [describe] }: {query: readonly [string, number], describe: readonly [string, number]}) { return [query, describe]; }',
+						},
+					],
+				},
+			],
+		},
+		{
+			code: 'function f(obj: { pair: [() => void] }) { obj.pair[0](); }',
+			errors: [
+				{
+					messageId: 'destructure',
+					suggestions: [
+						{
+							messageId: 'destructureInto',
+							output: 'function f({ pair }: { pair: [() => void] }) { pair[0](); }',
+						},
+					],
+				},
+			],
+		},
+		{
 			code: 'const result = load()\nconst { id } = result;\n[id].forEach(use);',
 			errors: [{ messageId: 'destructureProjection', suggestions: [] }],
 		},

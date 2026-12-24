@@ -95,7 +95,7 @@ export function compose(...entries: Entry[]): ComposedConfig {
 
 	return {
 		plugins: [...plugins],
-		jsPlugins: [...jsPlugins.values()],
+		jsPlugins: jsPlugins.values().toArray(),
 		categories,
 		env,
 		globals,

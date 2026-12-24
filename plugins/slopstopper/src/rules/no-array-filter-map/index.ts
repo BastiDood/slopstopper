@@ -1,22 +1,13 @@
-import { defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import { defineRule, type ESTree } from '@oxlint/plugins';
 
-import { assertNotNull } from '#assert.ts';
+import { onlyElement } from '#arrays.ts';
+import { arrayKind, LocalValues } from '#ast/array-values.ts';
+import { BindingIndex, isExportedVariable, readsOf } from '#ast/bindings.ts';
+import { holdsStatements } from '#ast/decisions.ts';
 import { unwrap } from '#ast/discriminant.ts';
-import {
-	isKnownArrayExpression,
-	isStandardArrayMethod,
-	type MethodTarget,
-	methodName,
-	methodTarget,
-} from '#ast/known-arrays.ts';
+import { isStandardArrayMethod, type MethodTarget, methodTarget } from '#ast/known-arrays.ts';
 import { messageLabel } from '#ast/labels.ts';
 import { type TypeServices, typeServicesOf } from '#type-services.ts';
-
-/** Two adjacent passes over an array: the inner `filter` or `map` call and the outer call of the other method. */
-interface Passes {
-	inner: MethodTarget;
-	outer: MethodTarget;
-}
 
 /** Fusing array passes can change callback order, indices, and the array passed to each callback. */
 export const NO_ARRAY_FILTER_MAP = defineRule({
@@ -24,23 +15,36 @@ export const NO_ARRAY_FILTER_MAP = defineRule({
 		type: 'suggestion',
 		docs: {
 			description:
-				'Disallow adjacent array `.filter` and `.map` passes in favor of one pass over the array.',
+				'Disallow consecutive eager array `.filter` and `.map` passes in favor of one pass.',
 		},
 		messages: {
 			arrayFilterMap:
-				'Chaining `.{{first}}` and `.{{second}}` on `{{receiver}}` allocates an intermediate array. Use `.reduce` with an explicit `if` and push matching results into one accumulator.',
+				'Consecutive `.{{first}}` and `.{{second}}` passes on `{{receiver}}` allocate an intermediate array. Combine them in one pass if callback behavior permits.',
 		},
 		schema: [],
 	},
 	create(context) {
 		const { sourceCode } = context;
-		const services = typeServicesOf(sourceCode);
+		const bindings = new BindingIndex(sourceCode);
+		const services = typeServicesOf(sourceCode) ?? new LocalValues(sourceCode);
 		return {
 			CallExpression(node) {
-				const passes = passesOf(node);
-				if (passes === null || !isArrayReceiver(sourceCode, services, passes.inner)) return;
+				const outer = passOf(node);
+				if (outer === null) return;
 
-				const { inner, outer } = passes;
+				const receiver = unwrap(outer.object);
+				const initial =
+					receiver.type === 'Identifier'
+						? intermediate(bindings, receiver, node)
+						: receiver;
+				const inner = initial?.type === 'CallExpression' ? passOf(initial) : null;
+				if (
+					inner === null ||
+					!isArrayReceiver(services, inner) ||
+					!isArrayReceiver(services, outer)
+				) {
+					return;
+				}
 				context.report({
 					node,
 					messageId: 'arrayFilterMap',
@@ -55,42 +59,78 @@ export const NO_ARRAY_FILTER_MAP = defineRule({
 	},
 });
 
-/** The passes of a call `xs.filter(f).map(g)` or `xs.map(f).filter(g)`, or `null` for any other call. */
-function passesOf({ callee }: ESTree.CallExpression) {
-	const name = methodName(callee);
-	const partner = name === null ? null : partnerOf(name);
-	if (partner === null) return null;
-
-	const outer = assertNotNull(methodTarget(callee));
-	const innerCall = unwrap(outer.object);
-	return innerCall.type === 'CallExpression' && methodName(innerCall.callee) === partner
-		? ({ inner: assertNotNull(methodTarget(innerCall.callee)), outer } satisfies Passes)
-		: null;
+function passOf({ callee }: ESTree.CallExpression) {
+	const target = methodTarget(callee);
+	if (target === null) return null;
+	switch (target.name) {
+		case 'filter':
+		case 'map':
+			return target;
+		default:
+			return null;
+	}
 }
 
-/** The method that forms a reported pair with a method name: `filter` for `map`, `map` for `filter`, otherwise `null`. */
-function partnerOf(name: string) {
-	switch (name) {
-		case 'map':
-			return 'filter';
-		case 'filter':
-			return 'map';
+/** Follows a private const whose only reference is the receiver of a pass in the next statement. */
+function intermediate(
+	bindings: BindingIndex,
+	receiver: ESTree.IdentifierReference,
+	call: ESTree.CallExpression,
+) {
+	const variable = bindings.resolve(receiver);
+	if (variable === null || variable.scope.type === 'global' || isExportedVariable(variable)) {
+		return null;
+	}
+
+	const binding = onlyElement(variable.defs);
+	const definition = binding?.node;
+	if (definition?.type !== 'VariableDeclarator' || definition.init === null) return null;
+
+	const declaration = definition.parent;
+	const read = onlyElement(readsOf(variable));
+	if (
+		declaration.type !== 'VariableDeclaration' ||
+		declaration.kind !== 'const' ||
+		onlyElement(declaration.declarations) !== definition ||
+		definition.id.type !== 'Identifier' ||
+		!holdsStatements(declaration.parent) ||
+		read?.identifier !== receiver ||
+		read.from !== variable.scope
+	) {
+		return null;
+	}
+
+	let statement: ESTree.Node = call;
+	while (statement.parent !== null && statement.parent !== declaration.parent) {
+		statement = statement.parent;
+	}
+
+	if (statement.parent !== declaration.parent) return null;
+
+	const next = bindings.sourceCode.getTokenAfter(declaration);
+	if (next === null) return null;
+
+	const [nextStart] = next.range;
+	const [statementStart] = statement.range;
+	if (nextStart !== statementStart) return null;
+
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only directly evaluated statement expressions count.
+	switch (statement.type) {
+		case 'VariableDeclaration':
+		case 'ExpressionStatement':
+		case 'ReturnStatement':
+			return unwrap(definition.init);
 		default:
 			return null;
 	}
 }
 
 /**
- * Whether the receiver of the inner pass is an array: a known array by local evidence, or, with type information, a
- * receiver whose inner method is the standard one of `Array` or `ReadonlyArray`.
+ * Whether the receiver of the inner pass is an array. With type information, the method has to resolve to the standard
+ * array method.
  */
-function isArrayReceiver(
-	sourceCode: SourceCode,
-	services: TypeServices | null,
-	{ object, property }: MethodTarget,
-) {
-	return (
-		isKnownArrayExpression(sourceCode, object) ||
-		(services !== null && isStandardArrayMethod(services, property))
-	);
+function isArrayReceiver(services: TypeServices | LocalValues, { object, property }: MethodTarget) {
+	return services instanceof LocalValues
+		? arrayKind(services, object) !== null
+		: isStandardArrayMethod(services, property);
 }

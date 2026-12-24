@@ -5,6 +5,14 @@ import { NO_ARRAY_INDEXING } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 	valid: [
+		{
+			code: 'function read(Map) { const xs = new Map(); for (const entry of xs) use(entry[0]); }',
+			options: [{ checkInlineTuples: true }],
+		},
+		{
+			code: 'function read(xs: Map<string, string>) { for (const [key, value] of xs) use(value[0]); }',
+			options: [{ checkInlineTuples: true }],
+		},
 		'const xs=[1,2]; const first=xs[0]; let next; next=xs[1];',
 		'const xs=[1,2]; xs[0]=xs[1];',
 		'function read(xs: [number, string]) { const item = xs[0]; return item; }',
@@ -49,8 +57,44 @@ OXLINT_RULE_TESTER.run('no-array-indexing', NO_ARRAY_INDEXING, {
 		'const xs = [1]; xs[0] = 2; xs[0] += 1; ++xs[0]; delete xs[0];',
 		'const xs = [1]; [xs[0]] = ys; ({x: xs[0]} = obj); for (xs[0] of ys) {}',
 		'const xs = [fn]; xs[0](); xs[0]?.(); xs[0]`tag`;',
+		{
+			code: 'function f(xs: readonly number[]) { return [xs.filter(ok)[0], xs.filter(ok).at(0)]; }',
+			options: [{ preferFind: true }],
+		},
+		{
+			code: 'function f(pair: [() => void, number], maybe: [number] | undefined, key: number) { pair[0] = fn; pair[0](); use(maybe?.[0], pair?.at(0), pair[key], pair.at(-1)); }',
+			options: [{ checkInlineTuples: true }],
+		},
 	],
 	invalid: [
+		{
+			code: 'function read(xs: ReadonlyMap<string, number>) { for (const entry of xs) use(entry[0]); }',
+			options: [{ checkInlineTuples: true }],
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const aliases = new Map<string, number[]>(); for (const [key, uses] of aliases) use(uses[0]);',
+			errors: [read(0)],
+		},
+		{
+			code: 'function f(xs: readonly number[]) { return [xs.filter(ok)[0], xs.filter(ok).at(0)]; }',
+			errors: [read(0), read(0)],
+		},
+		{
+			code: 'function f(xs: readonly number[] | undefined) { return [xs?.filter(ok)[0], xs?.filter(ok).at(0), xs?.filter(ok)[1]]; }',
+			options: [{ preferFind: true }],
+			errors: [read(0), read(0), read(1)],
+		},
+		{
+			code: 'type Pair = readonly [string, number]; function name(tools: { query: Pair }) { return tools.query[0]; }',
+			options: [{ checkInlineTuples: true }],
+			errors: [{ messageId: 'inlineTuple', data: { index: '0' } }],
+		},
+		{
+			code: 'const pair = [1, 2] as const; const alias = pair; use(alias.at(1));',
+			options: [{ checkInlineTuples: true }],
+			errors: [{ messageId: 'inlineTuple', data: { index: '1' } }],
+		},
 		{ code: 'const xs=[1]; const first=xs[(0)];', errors: [read(0)] },
 		{
 			code: 'function read(xs: readonly [number, string]) { let item=xs.at(1); return item; }',

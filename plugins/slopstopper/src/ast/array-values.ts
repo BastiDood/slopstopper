@@ -1,7 +1,12 @@
 import type { ESTree, SourceCode, Variable } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { BindingIndex, firstConstInitializer, isNeverReassigned } from '#ast/bindings.ts';
+import {
+	BindingIndex,
+	firstConstInitializer,
+	isBuiltinConstructor,
+	isNeverReassigned,
+} from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { hasNode } from '#ast/has-node.ts';
 import {
@@ -10,7 +15,15 @@ import {
 	methodTarget,
 	arrayMethodResult,
 } from '#ast/known-arrays.ts';
-import { expandReference, type ResolvedType, within, written } from '#ast/type-aliases.ts';
+import { propertyName } from '#ast/property-keys.ts';
+import {
+	expandReference,
+	globalTypeName,
+	fullyExpanded,
+	type ResolvedType,
+	within,
+	written,
+} from '#ast/type-aliases.ts';
 import { typeAtLocation, type TypeServices, unionMembers } from '#type-services.ts';
 
 /** Once the fixed prefix of a variadic tuple has been consumed, its tail is an ordinary array. */
@@ -31,9 +44,13 @@ export class LocalValues {
 		this.#bindings = new BindingIndex(sourceCode);
 	}
 
-	constant(key: ESTree.IdentifierReference) {
-		const variable = this.#bindings.resolve(key);
-		return variable === null ? null : firstConstInitializer(variable);
+	/** A property whose locally written object type gives it a tuple contract. */
+	isTupleMember(node: ESTree.MemberExpression) {
+		const annotation = this.#memberAnnotation(node);
+		if (annotation === null) return false;
+
+		const shape = this.#annotation(annotation);
+		return shape !== null && typeof shape === 'object';
 	}
 
 	shape(node: ESTree.Expression | ESTree.ArrayPattern): Shape {
@@ -167,6 +184,16 @@ export class LocalValues {
 		if (identifier === null) return null;
 
 		const { parent } = identifier;
+
+		if (
+			node.type === 'VariableDeclarator' &&
+			node.parent.type === 'VariableDeclaration' &&
+			node.parent.parent.type === 'ForOfStatement' &&
+			node.parent.parent.left === node.parent
+		) {
+			return this.#mapEntry(node.parent.parent.right, identifier);
+		}
+
 		if (parent.type !== 'RestElement' || parent.parent.type === 'ObjectPattern') {
 			const annotation = identifier.typeAnnotation ?? null;
 			if (annotation !== null) return this.#annotation(written(annotation.typeAnnotation));
@@ -198,6 +225,100 @@ export class LocalValues {
 
 		const { restStart } = source;
 		return restStart === null ? FIXED : variadic(restStart - (pattern.elements.length - 1));
+	}
+
+	/** A map yields fixed key/value pairs. A destructured binding takes its own type argument. */
+	#mapEntry(source: ESTree.Expression, identifier: ESTree.BindingIdentifier): Shape {
+		const { sourceCode } = this.#bindings;
+		const annotation = this.#memberAnnotation(source);
+		let args: readonly ESTree.TSType[] | undefined;
+		if (annotation === null) {
+			const init = source.type === 'Identifier' ? this.constant(source) : source;
+			if (
+				init?.type !== 'NewExpression' ||
+				!isBuiltinConstructor(sourceCode, init.callee, 'Map')
+			) {
+				return null;
+			}
+			args = init.typeArguments?.params;
+		} else {
+			const { type } = fullyExpanded(sourceCode, annotation);
+			if (type.type !== 'TSTypeReference') return null;
+			switch (globalTypeName(sourceCode, type)) {
+				case null:
+					return null;
+				case 'Map':
+				case 'ReadonlyMap':
+					args = type.typeArguments?.params;
+					break;
+				default:
+					return null;
+			}
+		}
+
+		const { parent } = identifier;
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only direct map entries and their key or value bindings carry evidence.
+		switch (parent.type) {
+			case 'VariableDeclarator':
+				return FIXED;
+			case 'ArrayPattern': {
+				if (parent.parent.type !== 'VariableDeclarator') return null;
+
+				const elements: readonly (ESTree.Node | null)[] = parent.elements;
+				const position = elements.indexOf(identifier);
+				const argument = args?.[position];
+				return typeof argument === 'undefined' ? null : this.#annotation(written(argument));
+			}
+			default:
+				return null;
+		}
+	}
+
+	constant(key: ESTree.IdentifierReference) {
+		const variable = this.#bindings.resolve(key);
+		return variable === null ? null : firstConstInitializer(variable);
+	}
+
+	#memberAnnotation(node: ESTree.Expression): ResolvedType | null {
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only names and static property paths carry these annotations.
+		switch (node.type) {
+			case 'Identifier': {
+				const variable = this.#bindings.resolve(node);
+				if (variable === null || !isNeverReassigned(variable)) return null;
+
+				const identifier = onlyElement(variable.identifiers);
+				const annotation = identifier?.typeAnnotation ?? null;
+				return annotation === null ? null : written(annotation.typeAnnotation);
+			}
+			case 'MemberExpression':
+				return node.optional ? null : this.#propertyAnnotation(node);
+			default:
+				return null;
+		}
+	}
+
+	#propertyAnnotation({ object, property, computed }: ESTree.MemberExpression) {
+		const key = propertyName(property, computed);
+		if (key === null) return null;
+
+		const base = this.#memberAnnotation(object);
+		if (base === null) return null;
+
+		const resolved = fullyExpanded(this.#bindings.sourceCode, base);
+		const { type } = resolved;
+		if (type.type !== 'TSTypeLiteral') return null;
+		for (const member of type.members) {
+			if (
+				member.type !== 'TSPropertySignature' ||
+				propertyName(member.key, member.computed) !== key
+			) {
+				continue;
+			}
+
+			const annotation = member.typeAnnotation ?? null;
+			return annotation === null ? null : within(resolved, annotation.typeAnnotation);
+		}
+		return null;
 	}
 
 	#annotation(resolved: ResolvedType): Shape {

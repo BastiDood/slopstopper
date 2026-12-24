@@ -52,7 +52,9 @@ import { PREFER_CALLER_GUARD } from './rules/prefer-caller-guard/index.ts';
 import { PREFER_CLASS_OVER_FACTORY } from './rules/prefer-class-over-factory/index.ts';
 import { PREFER_DE_MORGAN } from './rules/prefer-de-morgan/index.ts';
 import { PREFER_EARLY_RETURN } from './rules/prefer-early-return/index.ts';
+import { PREFER_FLAT_PROMISE_ALL } from './rules/prefer-flat-promise-all/index.ts';
 import { PREFER_HOISTED_REGEX } from './rules/prefer-hoisted-regex/index.ts';
+import { PREFER_ITERATOR_COLLECTION } from './rules/prefer-iterator-collection/index.ts';
 import { PREFER_PREFIX_INCREMENT } from './rules/prefer-prefix-increment/index.ts';
 import { PREFER_QUERY_KEY_CONTEXT } from './rules/prefer-query-key-context/index.ts';
 import { PREFER_SHADOWING } from './rules/prefer-shadowing/index.ts';
@@ -118,7 +120,9 @@ function createPlugin() {
 			'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
 			'prefer-de-morgan': PREFER_DE_MORGAN,
 			'prefer-early-return': decisions(PREFER_EARLY_RETURN),
+			'prefer-flat-promise-all': PREFER_FLAT_PROMISE_ALL,
 			'prefer-hoisted-regex': PREFER_HOISTED_REGEX,
+			'prefer-iterator-collection': PREFER_ITERATOR_COLLECTION,
 			'prefer-prefix-increment': PREFER_PREFIX_INCREMENT,
 			'prefer-shadowing': PREFER_SHADOWING,
 			'prefer-query-key-context': PREFER_QUERY_KEY_CONTEXT,

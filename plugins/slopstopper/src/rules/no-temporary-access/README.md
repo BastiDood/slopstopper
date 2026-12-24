@@ -42,6 +42,11 @@ Everywhere else the rule reports without a fix, and the message names the refact
 
 The message shows the call text with whitespace runs collapsed, cut to 40 characters including three trailing periods when truncated.
 
+## Options
+
+- `preferFind` leaves direct `items.filter(fn)[0]` on proven arrays to the type-aware `prefer-find` rule. Enable it where that rule runs. This option defaults to `false`.
+- `preferArraySome` leaves `items.filter(fn).length > 0` on proven arrays to `unicorn/prefer-array-some`. Enable it where that rule runs. Numeric counts and `.length === 0` still receive the temporary-access diagnostic. This option defaults to `false`.
+
 ## Limitations
 
 - Only calls and `new` expressions count. A field read off `await f()` or off a parenthesized optional chain, as in `(a?.f()).x`, is not reported.

@@ -15,6 +15,13 @@ OXLINT_RULE_TESTER.run('no-array-filter-map', NO_ARRAY_FILTER_MAP, {
 		'const users = []; users[method](active).map(email);',
 		// A cycle of aliases proves nothing.
 		'const first = second; const second = first; first.filter(active).map(email);',
+		'const users = []; users.values().filter(active).filter(visible).toArray();',
+		'function collect(users: User[]) { const subset = users.filter(active); reuse(subset); return subset.filter(visible); }',
+		'function collect(users: User[]) { const subset = users.filter(active); checkpoint(); return subset.filter(visible); }',
+		'function collect(users: User[]) { const subset = users.filter(active); return () => subset.filter(visible); }',
+		'const users = []; export const subset = users.filter(active); subset.filter(visible);',
+		'function collect(users: User[]) { let subset = users.filter(active); return subset.filter(visible); }',
+		'function collect(users: User[]) { const subset = users.filter(active); return users.filter(visible); }',
 	],
 	invalid: [
 		{
@@ -43,12 +50,36 @@ OXLINT_RULE_TESTER.run('no-array-filter-map', NO_ARRAY_FILTER_MAP, {
 			code: 'const users = []; users.filter(active).map(email).filter(Boolean);',
 			errors: [...mapFilter('users.filter(active)'), ...filterMap('users')],
 		},
+		{
+			code: 'const users = []; users.map(email).map(normalize);',
+			errors: [
+				{
+					messageId: 'arrayFilterMap',
+					data: { receiver: 'users', first: 'map', second: 'map' },
+				},
+			],
+		},
+		{
+			code: 'function collect(users: User[]) { const subset = users.filter(active); return subset.filter(visible); }',
+			errors: [
+				{
+					messageId: 'arrayFilterMap',
+					data: { receiver: 'users', first: 'filter', second: 'filter' },
+				},
+			],
+		},
 	],
 });
 
 UNTYPED_RULE_TESTER.run('no-array-filter-map', eslintRule(NO_ARRAY_FILTER_MAP), {
 	valid: [],
-	invalid: [{ code: '[].filter(active).map(email);', errors: filterMap('[]') }],
+	invalid: [
+		{ code: '[].filter(active).map(email);', errors: filterMap('[]') },
+		{
+			code: 'function collect(users: User[]) { const subset = users.filter(active); return render(subset.map(email)); }',
+			errors: filterMap('users'),
+		},
+	],
 });
 
 function filterMap(receiver: string) {

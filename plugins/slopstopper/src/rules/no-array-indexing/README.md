@@ -30,20 +30,25 @@ A length check alone accepts a hole. Checking only the first value accepts extra
 | `items[i]`, `items[i + 1]`, `items.at(i)` | Keep the computed lookup.                                                                                                                        |
 | `items[-1]`                               | Use `items.at(-1)` to get the last element.                                                                                                      |
 | `items[items.length - 1]`                 | Use `items.at(-1)`. CORE delegates this case to `unicorn/prefer-at`.                                                                             |
-| `pair[0]` on a known tuple                | Use `const [name] = pair` when binding the value. Inline reads such as `return pair[0]` are allowed.                                             |
+| `pair[0]` on a known tuple                | Use `const [name] = pair` when binding the value. CORE also requires destructuring before an inline read.                                        |
 
 A literal index or a local `const` initialized directly with one counts as fixed. A computed expression stays exempt even when TypeScript infers a literal type. Negative bracket keys name properties. Use `.at(-1)` to count from the end, and remember that passing a failed `findIndex` result to `.at()` also selects the last element.
 
-For tuples, destructure fixed forward reads in unannotated declarations and plain assignments. Optional reads, typed bindings and inline tuple reads stay unchanged. Tuple patterns do not require a rest element.
+CORE checks fixed forward tuple reads in expressions, declarations and plain assignments. Tuple patterns do not require a rest element.
 
 The rule skips writes, updates, deletion, and direct calls or tagged templates through an element. Extracting a function before calling it can change its `this` value. A read used to reach another property still counts, as in `items[0].name = name`.
 
 ## Scope and Suggestions
 
-Oxlint and untyped ESLint use local evidence such as array literals, array annotations, local type aliases, rest parameters, array factories, standard array copies, `Object.keys`, and `split` on a known string. They recognize tuple annotations and `as const` array literals. They can miss imported types and arbitrary call results.
+Oxlint and untyped ESLint use local evidence such as array literals, array annotations, local type aliases, rest parameters, array factories, standard array copies, `Object.keys`, and `split` on a known string. For direct `for...of` loops over locally identifiable `Map` and `ReadonlyMap` values, they recognize entry tuples and array or tuple types declared for keys and values. They recognize tuple annotations and `as const` array literals. They can miss imported types and arbitrary call results.
 
 With type information, ESLint checks the receiver at the read, including constrained generics and nullable arrays. A union of tuples follows the tuple policy. A union containing both arrays and tuples follows the array policy. Strings, typed arrays, numeric dictionaries, and unions with unrelated receivers are outside this rule.
 
 Use `prefer-destructuring` alongside this rule, as CORE does. The native rule handles direct numeric bracket reads in unannotated declarations and plain assignments, including tuples. This rule covers other fixed reads such as `return items[0]`, `items['0']` and `items.at(0)`. `destructure-on-sight` checks where a binding belongs and can still move a pattern to a parameter or loop header.
 
 A simple unannotated `const` declaration reading literal position zero or one can receive an editor suggestion. The suggestion changes only the binding. `require-array-rest` then asks how to handle the remainder. There is no autofix. Destructuring follows the iterator and can visit earlier elements, while an indexed read can skip them. Suppress the diagnostic if the access must preserve these semantics.
+
+## Options
+
+- `checkInlineTuples` also reports fixed forward tuple reads inside expressions, including tuple properties of locally annotated records. Optional chains keep their short-circuit behavior. CORE enables this option. The standalone rule defaults to `false`.
+- `preferFind` leaves direct `items.filter(fn)[0]` and `items.filter(fn).at(0)` on proven arrays to the type-aware `prefer-find` rule. Enable it where that rule runs. This option defaults to `false`.

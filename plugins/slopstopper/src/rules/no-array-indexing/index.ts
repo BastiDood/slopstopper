@@ -6,7 +6,8 @@ import { unwrap } from '#ast/discriminant.ts';
 import { hasNode } from '#ast/has-node.ts';
 import { methodName, methodTarget } from '#ast/known-arrays.ts';
 import { negatedNumber } from '#ast/literals.ts';
-import { isCallee, isWriteTarget, outermostWrapper } from '#ast/members.ts';
+import { hasOptionalLink, isCallee, isWriteTarget, outermostWrapper } from '#ast/members.ts';
+import { hasPreferredFind } from '#ast/preferred-array-lookups.ts';
 import { literalKey } from '#ast/property-keys.ts';
 import { dropsComment } from '#ast/ranges.ts';
 import { typeServicesOf } from '#type-services.ts';
@@ -22,16 +23,31 @@ export const NO_ARRAY_INDEXING = defineRule({
 			destructure:
 				'Destructure the array at position {{index}}. Check required values with `typeof` and validate the rest length when the count matters.',
 			tuple: 'Destructure tuple position {{index}} directly into the binding.',
+			inlineTuple: 'Destructure tuple position {{index}} before using the value.',
 			negative:
 				'Negative bracket keys read named properties. Use .at({{index}}) to count from the end.',
 			bind: 'Destructure this position. Suppress the diagnostic if iteration changes the result or has side effects.',
 		},
-		schema: [],
+		schema: [
+			{
+				type: 'object',
+				properties: {
+					checkInlineTuples: { type: 'boolean' },
+					preferFind: { type: 'boolean' },
+				},
+				additionalProperties: false,
+			},
+		],
 	},
 	create(context) {
 		const { sourceCode } = context;
 		const locals = new LocalValues(sourceCode);
 		const services = typeServicesOf(sourceCode) ?? locals;
+		const option = onlyElement(context.options);
+		const settings =
+			typeof option === 'object' && option !== null && !Array.isArray(option) ? option : {};
+		const checkInlineTuples = settings.checkInlineTuples === true;
+		const preferFind = settings.preferFind === true;
 
 		return {
 			MemberExpression(node) {
@@ -78,9 +94,9 @@ export const NO_ARRAY_INDEXING = defineRule({
 			}
 
 			const kind = arrayKind(services, object);
-			if (kind === null) return;
+			if (kind === null && !checkInlineTuples) return;
 			if (index < 0) {
-				if (node.type === 'MemberExpression') {
+				if (kind !== null && node.type === 'MemberExpression') {
 					context.report({ node, messageId: 'negative', data: { index: String(index) } });
 				}
 				return;
@@ -95,8 +111,25 @@ export const NO_ARRAY_INDEXING = defineRule({
 			) {
 				return;
 			}
+			if (preferFind && index === 0 && hasPreferredFind(node, services)) return;
 
-			if (kind === 'tuple' && !direct) return;
+			if (kind === null || (kind === 'tuple' && !direct)) {
+				if (
+					checkInlineTuples &&
+					!hasOptionalLink(node) &&
+					(kind === 'tuple' ||
+						(services instanceof LocalValues &&
+							object.type === 'MemberExpression' &&
+							services.isTupleMember(object)))
+				) {
+					context.report({
+						node,
+						messageId: 'inlineTuple',
+						data: { index: String(index) },
+					});
+				}
+				return;
+			}
 
 			const fix =
 				key.type === 'Literal' ? binding(sourceCode, { node, object, index }) : null;
