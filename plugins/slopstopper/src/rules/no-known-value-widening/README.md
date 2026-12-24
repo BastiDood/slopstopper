@@ -16,7 +16,9 @@ The explicit type discards it when it is one of these, seen through global `Read
 
 A same-file alias names a contract. So it discards the type only when it resolves to `unknown`, `object`, or such a dictionary.
 
-The rule checks variable and class property annotations, assignments to an annotated variable, return types, and type assertions. An empty object literal may start a dictionary.
+When the target is `unknown`, a typed parameter or stable local binding also supplies evidence of a known type. With TypeScript type information, the rule can also check inferred call results. It checks same-interface generic instantiations when a known argument becomes `unknown` and that parameter directly types a readable property.
+
+The rule checks variable and class property annotations, assignments to an annotated variable, return types, and type assertions. An empty object literal may start a dictionary. Top-level `unknown` returns belong to `no-unknown-returns`.
 
 It also reports a value with a known type, or a binding or call with an informative type, that a call passes to the `unknown` parameter of a same-file type guard. The guard only re-checks it.
 
@@ -27,8 +29,15 @@ Incorrect:
 ```ts
 const commands: Record<string, Command> = { start: startCommand };
 const config = { retries: 3 } as object;
-function create(): unknown {
-	return { id: 1 };
+function store(value: string) {
+	const opaque: unknown = value;
+	return [opaque];
+}
+interface Result<T> {
+	data: T;
+}
+function forward<T>(result: Result<T>): Result<unknown> {
+	return result;
 }
 
 function isString(value: unknown): value is string {
@@ -58,20 +67,19 @@ const update: Update = { title };
 if (typeof summary !== 'undefined') update.summary = summary;
 ```
 
-A variable annotation gets two pieces of advice:
+A variable annotation for a known object or dictionary can be replaced with a `satisfies` check. A named interface can describe the intended type when later code assigns additional members.
 
-- `satisfies` keeps the exact type of the value.
-- A named interface keeps the annotation for code that assigns more members later, as the rewrite of `no-conditional-spread` does.
+For a target that erases information to `unknown`, the message asks the author to preserve the known type or validate untrusted data where it enters.
 
 ## Suggestion
 
-An `as` assertion gets a suggestion that replaces `as` with `satisfies`, which keeps the runtime value and checks it against the type.
+An `as` assertion involving an object or dictionary type gets a suggestion that replaces `as` with `satisfies`, which keeps the runtime value and checks it against the type.
 
 The suggestion is no autofix, because later code may rely on the asserted type, such as adding keys to a dictionary. An angle-bracket assertion and every other report have no rewrite.
 
 ## Limitations
 
 - Aliases, interfaces, and functions declared in other files are not resolved.
-- A value that only type information knows, such as a call result, is not reported, except as an argument of a type guard.
+- For widening to `unknown`, type information can establish inferred source types. Other widening checks use same-file syntax.
 - A destructuring declaration is not reported.
 - A type assertion on an empty literal, `[]`, `{}`, or `null`, is left to `no-untyped-empty-initializer`, because `satisfies` would keep its empty type.

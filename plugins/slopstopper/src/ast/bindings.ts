@@ -49,6 +49,27 @@ export function followConstReads(sourceCode: SourceCode, expression: ESTree.Expr
 	return use;
 }
 
+/** The written type of a named variable or parameter, including rest parameters. */
+export function bindingAnnotation({ type, name }: Definition) {
+	switch (type) {
+		case 'Variable':
+		case 'Parameter':
+			return identifierAnnotation(name);
+		case 'CatchClause':
+		case 'ClassName':
+		case 'FunctionName':
+		case 'ImportBinding':
+		case 'ImplicitGlobalVariable':
+			return null;
+	}
+}
+
+/** The written type of an identifier, including an annotation on its rest element. */
+export function identifierAnnotation({ typeAnnotation, parent }: ESTree.BindingIdentifier) {
+	const own = typeAnnotation ?? null;
+	return parent.type === 'RestElement' ? (parent.typeAnnotation ?? own) : own;
+}
+
 /** Whether a definition binds a local name. Imports are live bindings that the exporting module can change. */
 function isLocalBinding(type: DefinitionType) {
 	switch (type) {

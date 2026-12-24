@@ -11,7 +11,16 @@ import { AssertionError, assertDefined } from '#assert.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
 import { dropsComment, isWithin } from '#ast/ranges.ts';
+import { returnsUnknown } from '#ast/return-types.ts';
+import { fullyExpanded, written } from '#ast/type-aliases.ts';
 import { typeAtLocation, type TypeServices, typeServicesOf } from '#type-services.ts';
+
+import {
+	hasLiteralContract,
+	hasUniformPrimitiveResult,
+	isMixedPromiseResult,
+	usesContextualResult,
+} from './results.ts';
 
 interface Frame {
 	node: ESTree.Function | ESTree.ArrowFunctionExpression;
@@ -20,8 +29,7 @@ interface Frame {
 	 * type annotation, which leaves nothing to report.
 	 */
 	methodKey: string | null;
-	returns: number;
-	valueReturns: number;
+	returns: (ESTree.Expression | null)[];
 	recursive: boolean;
 }
 
@@ -29,7 +37,8 @@ interface Frame {
  * Flags candidates for inference by counting value returns. The rule leaves consistency checks to `tsc`.
  * The rule skips these cases:
  * - `never` on a function whose own body has no `return`, so `tsc` verifies that the function cannot complete.
- * - A function with two or more value-returning `return` statements, where the annotation constrains the union.
+ * - A function with several value returns unless they visibly return the same broad primitive.
+ * - A mixed synchronous and promise result that needs an annotation to preserve both completion modes.
  * - A recursive function (by its own name, its variable name, or `this.<method>` through any known key, see `keyOf`),
  *   which `tsc` cannot infer.
  * - A type predicate or `asserts` signature, which `no-type-predicates` reports instead.
@@ -41,7 +50,7 @@ export const NO_INFERRABLE_RETURN_TYPE = defineRule({
 		type: 'suggestion',
 		docs: {
 			description:
-				'Flag potentially redundant return types on functions with at most one value return.',
+				'Flag potentially redundant return types when the body makes the result clear.',
 		},
 		hasSuggestions: true,
 		messages: {
@@ -60,14 +69,12 @@ export const NO_INFERRABLE_RETURN_TYPE = defineRule({
 			FunctionDeclaration: node => enter(frames, services, node),
 			FunctionExpression: node => enter(frames, services, node),
 			ArrowFunctionExpression: node => enter(frames, services, node),
-			'FunctionDeclaration:exit': () => exit(context, frames),
-			'FunctionExpression:exit': () => exit(context, frames),
-			'ArrowFunctionExpression:exit': () => exit(context, frames),
-			ReturnStatement(node) {
+			'FunctionDeclaration:exit': () => exit(context, services, frames),
+			'FunctionExpression:exit': () => exit(context, services, frames),
+			'ArrowFunctionExpression:exit': () => exit(context, services, frames),
+			ReturnStatement({ argument }) {
 				const frame = frames.at(-1);
-				if (typeof frame === 'undefined') return;
-				++frame.returns;
-				if (node.argument !== null) ++frame.valueReturns;
+				if (typeof frame !== 'undefined') frame.returns.push(argument);
 			},
 			MemberExpression({ object, property, computed }) {
 				if (object.type !== 'ThisExpression' || frames.length === 0) return;
@@ -84,24 +91,23 @@ function enter(
 	services: TypeServices | null,
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
 ) {
-	const implicitReturns = node.body?.type === 'BlockStatement' ? 0 : 1;
+	const { body } = node;
 	frames.push({
 		node,
 		methodKey:
 			node.returnType === null || typeof node.returnType === 'undefined'
 				? null
 				: methodKeyOf(services, node),
-		returns: implicitReturns,
-		valueReturns: implicitReturns,
+		returns: body === null || body.type === 'BlockStatement' ? [] : [body],
 		recursive: false,
 	});
 }
 
 /** Closes the innermost frame and offers removal only when the edit preserves comments. */
-function exit(context: Context, frames: Frame[]) {
+function exit(context: Context, services: TypeServices | null, frames: Frame[]) {
 	const { sourceCode } = context;
 	const frame = assertDefined(frames.pop());
-	const returnType = inferrableReturnType(sourceCode, frame);
+	const returnType = inferrableReturnType(sourceCode, services, frame);
 	if (returnType === null) return;
 
 	const before = sourceCode.getTokenBefore(returnType);
@@ -126,6 +132,72 @@ function exit(context: Context, frames: Frame[]) {
 					},
 				],
 	});
+}
+
+/** The annotation to review for removal, if any. Otherwise returns `null`. */
+function inferrableReturnType(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	{ node, returns, recursive }: Frame,
+) {
+	const { returnType, body } = node;
+	if (body === null || returnType === null || typeof returnType === 'undefined') return null;
+	if (
+		recursive ||
+		isSelfReferencing(sourceCode, node, body) ||
+		hasOverloads(sourceCode, services, node)
+	) {
+		return null;
+	}
+
+	const result = written(returnType.typeAnnotation);
+	const { type: expanded } = fullyExpanded(sourceCode, result);
+	if (expanded.type === 'TSTypePredicate') return null;
+	if (hasLiteralContract(sourceCode, result)) return null;
+	if (expanded.type === 'TSNeverKeyword' && returns.length === 0) return null;
+	if (
+		returnsUnknown(sourceCode, result) ||
+		(!node.async && isMixedPromiseResult(sourceCode, result))
+	) {
+		return null;
+	}
+
+	const values = returns.filter(value => value !== null);
+	if (values.some(value => usesContextualResult(value))) return null;
+
+	return values.length > 1 && !hasUniformPrimitiveResult(sourceCode, node, result, returns)
+		? null
+		: returnType;
+}
+
+/** Whether a declaration or method is the implementation of a written overload. */
+function hasOverloads(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+) {
+	if (node.type === 'FunctionDeclaration' && node.id !== null) {
+		return (
+			bindingOf(sourceCode, node, node.id)?.defs.some(
+				({ node }) => node.type === 'TSDeclareFunction',
+			) === true
+		);
+	}
+
+	const { parent } = node;
+	if (parent.type !== 'MethodDefinition' || parent.parent.type !== 'ClassBody') return false;
+
+	const key = methodKeyOf(services, node);
+	return (
+		key !== null &&
+		parent.parent.body.some(
+			member =>
+				member.type === 'MethodDefinition' &&
+				member.value.type === 'TSEmptyBodyFunctionExpression' &&
+				member.static === parent.static &&
+				keyOf(services, member.key, member.computed) === key,
+		)
+	);
 }
 
 /** The key under which a function is reachable as `this.<key>`, when it is a class or object member. */
@@ -180,30 +252,6 @@ function markRecursiveMethods(frames: readonly Frame[], key: string) {
 		if (frame.methodKey === key) frame.recursive = true;
 		if (frame.node.type !== 'ArrowFunctionExpression') return;
 	}
-}
-
-/** The annotation to review for removal, if any. Otherwise returns `null`. */
-function inferrableReturnType(
-	sourceCode: SourceCode,
-	{ node, returns, valueReturns, recursive }: Frame,
-) {
-	const { returnType, body } = node;
-	if (body === null || returnType === null || typeof returnType === 'undefined') return null;
-
-	const annotation = returnType.typeAnnotation;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a few of the several dozen type node types matter, so `default` covers the rest.
-	switch (annotation.type) {
-		case 'TSTypePredicate':
-			return null;
-		case 'TSNeverKeyword':
-			if (returns === 0) return null;
-			break;
-		default:
-			break;
-	}
-	return valueReturns > 1 || recursive || isSelfReferencing(sourceCode, node, body)
-		? null
-		: returnType;
 }
 
 /** Whether the body references the function through its own name or the variable it initializes. */

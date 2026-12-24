@@ -32,6 +32,8 @@ export function wideningTarget(sourceCode: SourceCode, type: ESTree.TSType): Wid
 			return type.members.length > 0 ? 'anonymous object' : null;
 		case 'TSMappedType':
 			return 'open dictionary';
+		case 'TSUnionType':
+			return includesUnknown(sourceCode, written(type)) ? 'unknown' : null;
 		case 'TSTypeReference':
 			return referenceTarget(sourceCode, type);
 		default:
@@ -53,7 +55,15 @@ function referenceTarget(sourceCode: SourceCode, type: ESTree.TSTypeReference) {
 	if (alias === null) return null;
 
 	const target = aliasTarget(sourceCode, alias);
-	return alias.substitutions.size === 0 || target === 'open dictionary' ? target : null;
+	switch (target) {
+		case 'unknown':
+		case 'open dictionary':
+			return target;
+		case 'object':
+		case 'anonymous object':
+		case null:
+			return alias.substitutions.size === 0 ? target : null;
+	}
 }
 
 /**
@@ -69,6 +79,8 @@ function aliasTarget(sourceCode: SourceCode, alias: ResolvedType): WideningTarge
 			return 'unknown';
 		case 'TSObjectKeyword':
 			return 'object';
+		case 'TSUnionType':
+			return includesUnknown(sourceCode, resolved) ? 'unknown' : null;
 		case 'TSTypeLiteral':
 			return hasIndexSignature(type) ? 'open dictionary' : null;
 		case 'TSMappedType':
@@ -83,6 +95,21 @@ function aliasTarget(sourceCode: SourceCode, alias: ResolvedType): WideningTarge
 		}
 		default:
 			return null;
+	}
+}
+
+/** A top-level unknown member absorbs the other members once the aliases are expanded. */
+function includesUnknown(sourceCode: SourceCode, target: ResolvedType): boolean {
+	const resolved = fullyExpanded(sourceCode, target);
+	const { type } = resolved;
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a union can absorb a member.
+	switch (type.type) {
+		case 'TSUnknownKeyword':
+			return true;
+		case 'TSUnionType':
+			return type.types.some(member => includesUnknown(sourceCode, within(resolved, member)));
+		default:
+			return false;
 	}
 }
 

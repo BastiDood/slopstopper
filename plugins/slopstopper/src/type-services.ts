@@ -7,6 +7,11 @@ interface Node {
 	readonly kind: number;
 }
 
+/** An opaque handle to a TypeScript signature. */
+interface Signature {
+	readonly declaration?: Node;
+}
+
 /** TypeScript's representation of a bigint literal's value. */
 interface PseudoBigInt {
 	readonly negative: boolean;
@@ -63,6 +68,9 @@ export interface Type {
 /** The members of TypeScript's `TypeChecker` that the rules call, all public in the TypeScript API. */
 export interface TypeChecker {
 	readonly getTypeAtLocation: (node: Node) => Type;
+	readonly getSignatureFromDeclaration: (node: Node) => Signature | undefined;
+	readonly getReturnTypeOfSignature: (signature: Signature) => Type;
+	readonly getAwaitedType: (type: Type) => Type | undefined;
 	readonly isArrayType: (type: Type) => boolean;
 	readonly isTupleType: (type: Type) => boolean;
 	readonly getBaseConstraintOfType: (type: Type) => Type | undefined;
@@ -179,6 +187,18 @@ export function isDefaultLibraryMember(
 export function typeAtLocation({ nodeMap, checker }: TypeServices, node: ESTree.Node) {
 	const tsNode = nodeMap.get(node);
 	return typeof tsNode === 'undefined' ? null : checker.getTypeAtLocation(tsNode);
+}
+
+/** The return type of a runtime function's own signature. */
+export function returnTypeOf(
+	{ nodeMap, checker }: TypeServices,
+	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+) {
+	const tsNode = nodeMap.get(node);
+	if (typeof tsNode === 'undefined') return null;
+
+	const signature = checker.getSignatureFromDeclaration(tsNode);
+	return typeof signature === 'undefined' ? null : checker.getReturnTypeOfSignature(signature);
 }
 
 /** The symbol that an ESTree node names, or `null` when the node has no TypeScript counterpart or names no symbol. */

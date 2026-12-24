@@ -1,39 +1,42 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
-import { onlyElement } from '#arrays.ts';
+import {
+	bindingAnnotation,
+	constInitializer,
+	resolvedVariable,
+	unwrittenDefinition,
+} from '#ast/bindings.ts';
+import { isKnownBeforeErasure } from '#ast/known-values.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import type { Signature } from '#ast/parameters.ts';
-import {
-	fullyExpanded,
-	globalTypeName,
-	type ResolvedType,
-	within,
-	written,
-} from '#ast/type-aliases.ts';
+import { isWithin } from '#ast/ranges.ts';
+import { returnsUnknown } from '#ast/return-types.ts';
+import { fullyExpanded, written } from '#ast/type-aliases.ts';
+import { returnTypeOf, type TypeServices, typeServicesOf } from '#type-services.ts';
 
 /**
- * Reports an explicit return type that resolves to `unknown`: `unknown` itself, a union that holds it, a global
- * `Promise` or `PromiseLike` of such a type, or a reference to a same-file alias that resolves to one of these. The
- * caller then has to check a value that the function could have checked once.
+ * Reports a return type that hands unknown to callers, including through a promise.
  */
 export const NO_UNKNOWN_RETURNS = defineRule({
 	meta: {
 		type: 'problem',
 		docs: {
-			description:
-				'Disallow explicit return types that resolve to `unknown` or `Promise<unknown>`.',
+			description: 'Disallow return types that resolve to `unknown` or `Promise<unknown>`.',
 		},
 		messages: {
 			unknownReturn:
-				'The return type `{{type}}` of {{function}} hands `unknown` to every caller. Validate the value inside {{function}} and declare the validated type as its return type.',
+				'The return type `{{type}}` of {{function}} hands `unknown` to every caller. Keep the known result type or validate untrusted data inside {{function}}.',
+			inferredUnknown:
+				'The inferred return type of {{function}} hands `unknown` to every caller. Validate the value inside {{function}}.',
 		},
 		schema: [],
 	},
 	create(context) {
+		const services = typeServicesOf(context.sourceCode);
 		return {
-			ArrowFunctionExpression: node => checkReturnType(context, node),
-			FunctionDeclaration: node => checkReturnType(context, node),
-			FunctionExpression: node => checkReturnType(context, node),
+			ArrowFunctionExpression: node => checkFunction(context, services, node),
+			FunctionDeclaration: node => checkFunction(context, services, node),
+			FunctionExpression: node => checkFunction(context, services, node),
 			TSDeclareFunction: node => checkReturnType(context, node),
 			TSEmptyBodyFunctionExpression: node => checkReturnType(context, node),
 			TSCallSignatureDeclaration: node => checkReturnType(context, node),
@@ -44,6 +47,29 @@ export const NO_UNKNOWN_RETURNS = defineRule({
 		};
 	},
 });
+
+function checkFunction(
+	context: Context,
+	services: TypeServices | null,
+	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+) {
+	if (node.returnType !== null && typeof node.returnType !== 'undefined') {
+		checkReturnType(context, node);
+		return;
+	}
+	if (node.body === null || node.generator) return;
+
+	if (services !== null && !inferredUnknown(services, node)) return;
+
+	const origin = returnedUnknownOrigin(context.sourceCode, services, node, node.body);
+	if (origin === 'erasure' || (services === null && origin === null)) return;
+
+	context.report({
+		node: node.id ?? node,
+		messageId: 'inferredUnknown',
+		data: { function: functionLabel(node) },
+	});
+}
 
 /** Reports the return type of a signature when it resolves to `unknown`. */
 function checkReturnType(context: Context, signature: Signature) {
@@ -64,37 +90,64 @@ function checkReturnType(context: Context, signature: Signature) {
 	});
 }
 
-/**
- * Whether a return type is `unknown`, a union that holds `unknown`, or a global `Promise` or `PromiseLike` of such a
- * type, after expanding aliases and type parameters.
- */
-function returnsUnknown(sourceCode: SourceCode, returnType: ResolvedType): boolean {
-	const resolved = fullyExpanded(sourceCode, returnType);
-	const { type } = resolved;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only `unknown`, unions, and promise references can resolve to `unknown`, so `default` covers the rest.
-	switch (type.type) {
-		case 'TSUnknownKeyword':
-			return true;
-		case 'TSUnionType':
-			return type.types.some(member => returnsUnknown(sourceCode, within(resolved, member)));
-		case 'TSTypeReference': {
-			const value = promisedType(sourceCode, type);
-			return value !== null && returnsUnknown(sourceCode, within(resolved, value));
-		}
-		default:
-			return false;
-	}
+function inferredUnknown(
+	services: TypeServices,
+	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+) {
+	const type = returnTypeOf(services, node);
+	if (type === null || type.isTypeParameter()) return false;
+
+	const { checker } = services;
+	return checker.getAwaitedType(type) === checker.getUnknownType();
 }
 
-/** The type argument of a reference to the global `Promise` or `PromiseLike`, or `null` for any other reference. */
-function promisedType(sourceCode: SourceCode, reference: ESTree.TSTypeReference) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only the two promise types matter, so `default` covers `null` and every other name.
-	switch (globalTypeName(sourceCode, reference)) {
-		case 'Promise':
-		case 'PromiseLike':
-			return onlyElement(reference.typeArguments?.params ?? []);
+/**
+ * Without type information, only a straight-line body proves that a binding returned directly has not been narrowed.
+ * An earlier effect, guard or branch would require control-flow analysis.
+ */
+function returnedUnknownOrigin(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	owner: ESTree.Function | ESTree.ArrowFunctionExpression,
+	body: ESTree.BlockStatement | ESTree.Expression,
+) {
+	if (body.type !== 'BlockStatement') return unknownOrigin(sourceCode, services, owner, body);
 
-		default:
-			return null;
+	const { body: statements } = body;
+	const last = statements.at(-1);
+	if (last?.type !== 'ReturnStatement' || last.argument === null) return null;
+
+	const straightLine = statements
+		.slice(0, -1)
+		.every(statement => statement.type === 'VariableDeclaration' && statement.kind === 'const');
+	return straightLine ? unknownOrigin(sourceCode, services, owner, last.argument) : null;
+}
+
+/** An annotated raw binding or a known value whose local annotation already reports the loss. */
+function unknownOrigin(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	owner: ESTree.Function | ESTree.ArrowFunctionExpression,
+	node: ESTree.Expression,
+	visited = new Set<ESTree.Node>(),
+): 'raw' | 'erasure' | null {
+	if (node.type !== 'Identifier' || visited.has(node)) return null;
+	visited.add(node);
+
+	const variable = resolvedVariable(sourceCode, node);
+	if (variable === null) return null;
+
+	const definition = unwrittenDefinition(variable);
+	if (definition === null || !isWithin(definition.name.range, owner.range)) return null;
+
+	const init = constInitializer(definition);
+	const annotation = bindingAnnotation(definition);
+	if (annotation === null) {
+		return init === null ? null : unknownOrigin(sourceCode, services, owner, init, visited);
 	}
+
+	const { type } = fullyExpanded(sourceCode, written(annotation.typeAnnotation));
+	if (type.type !== 'TSUnknownKeyword') return null;
+
+	return init !== null && isKnownBeforeErasure(sourceCode, services, init) ? 'erasure' : 'raw';
 }

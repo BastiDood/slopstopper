@@ -18,9 +18,25 @@ OXLINT_RULE_TESTER.run('no-unknown-returns', NO_UNKNOWN_RETURNS, {
 		'type Value = unknown; function outer() { type Value = User; function load(): Value { return user; } }',
 		// A local `Promise` is no global promise.
 		'interface Promise<T> { value: T } function load(): Promise<unknown> { return promise; }',
+		'function check(value: unknown) { if (typeof value !== "string") throw Error(); return value; }',
+		'function make(value: unknown) { if (typeof value === "string") return () => value; }',
+		'function generic<T extends unknown>(value: T) { return value; }',
+		'function store(value: string) { const stored: unknown = value; return stored; }',
 	],
 	invalid: [
 		{ code: 'const load = (): unknown => input;', errors: on('unknown', '`load`') },
+		{
+			code: 'export function records(value: unknown) { return value; }',
+			errors: [{ messageId: 'inferredUnknown', data: { function: '`records`' } }],
+		},
+		{
+			code: 'type Input = unknown; const read = (input: Input) => { const value = input; return value; };',
+			errors: [{ messageId: 'inferredUnknown', data: { function: '`read`' } }],
+		},
+		{
+			code: 'function read(load: () => string) { const value: unknown = load(); return value; }',
+			errors: [{ messageId: 'inferredUnknown', data: { function: '`read`' } }],
+		},
 		{ code: 'type Loader = () => unknown;', errors: on('unknown', 'this function') },
 		{ code: 'interface Loader { load(): unknown }', errors: on('unknown', '`load`') },
 		{ code: 'declare function load(): unknown;', errors: on('unknown', '`load`') },
@@ -59,6 +75,10 @@ OXLINT_RULE_TESTER.run('no-unknown-returns', NO_UNKNOWN_RETURNS, {
 UNTYPED_RULE_TESTER.run('no-unknown-returns', eslintRule(NO_UNKNOWN_RETURNS), {
 	valid: [],
 	invalid: [
+		{
+			code: 'const read = (input: unknown) => input;',
+			errors: [{ messageId: 'inferredUnknown', data: { function: '`read`' } }],
+		},
 		{
 			code: 'function load(): Promise<unknown> { return promise; }',
 			errors: on('Promise<unknown>', '`load`'),

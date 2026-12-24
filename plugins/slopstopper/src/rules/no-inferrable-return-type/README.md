@@ -1,13 +1,17 @@
 # `slopstopper/no-inferrable-return-type`
 
-Flags explicit return types for review when a function has at most one value return. An expression-bodied arrow counts as one. This is a syntax heuristic. It cannot prove that removing the annotation preserves the inferred type or the emitted declaration.
+Flags explicit return types for review when a function has at most one value return, or when every branch visibly returns the same primitive kind. A primitive literal or a binding with a matching primitive annotation supplies that evidence. Async functions can return those same primitives through `Promise`. An expression-bodied arrow counts as one value return.
 
 The rule allows these annotations:
 
 - `never` on a function whose own body has no `return`, so `tsc` verifies that the function cannot complete.
-- A function with two or more value-returning `return` statements, where the annotation constrains the union.
+- A function with several value returns when the rule cannot prove they all return the same primitive. A bare return or a possible fallthrough also keeps the annotation in this case.
+- A non-async function with a written union of promise and synchronous results. The annotation preserves the distinction between the two completion modes when used with `promise-function-async`.
+- An explicit literal result or a returned object, array, or callback that could use the annotation for contextual typing.
+- A function or class method that implements overload signatures.
 - A recursive function, by its own name, the variable it initializes, or `this.<method>` through any static key (`m`, `'m'`, `['m']`, `#m`), which `tsc` cannot infer.
 - A type predicate or `asserts` signature, which `no-type-predicates` reports instead.
+- An explicit result that hands callers `unknown`, which `no-unknown-returns` reports.
 
 ## Examples
 
@@ -40,6 +44,10 @@ function pick(x: boolean): number | string {
 	if (x) return 1;
 	return 'a';
 }
+function load(empty: boolean, finish: () => Promise<void>): Promise<void> | undefined {
+	if (empty) return;
+	return finish();
+}
 function fact(n: number): number {
 	return n <= 1 ? 1 : n * fact(n - 1);
 }
@@ -57,7 +65,7 @@ export async function readReport(): Promise<ReportDocument> {
 }
 ```
 
-A `satisfies` check alone does not ensure the emitted declaration uses that name. When callers rely on a factory's literal fields or concrete methods, keep the factory result inferred and consider naming only the nested value that needs a stable contract. Check the emitted declarations and consumer types before accepting a suggestion.
+Check the emitted declarations and consumer types before accepting a suggestion. For example, a function annotated as `number` that returns `1`, `2`, or `3` on different paths can infer `1 | 2 | 3`. Keep the annotation if the public API promises a broad `number` result.
 
 ## Autofix
 
@@ -70,6 +78,6 @@ With typescript-eslint type information, the rule resolves dynamic computed keys
 ## Limitations
 
 - Without type information, a method with a dynamic computed key (such as `[KEY]`) is not matched against `this.<method>` calls, so its annotation is reported even when it recurses.
-- A bare `return` does not count as a value-returning branch. Returns inside nested functions do not count toward the outer function.
+- Returns inside nested functions do not count toward the outer function.
 - Only `this` inside the method itself or arrow functions within it counts for recursion. A nested `function` rebinds `this`.
 - Overload signatures and `declare` functions have no body and are not checked.

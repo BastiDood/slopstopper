@@ -1,6 +1,5 @@
 import {
 	type Context,
-	type Definition,
 	defineRule,
 	type ESTree,
 	type SourceCode,
@@ -9,15 +8,25 @@ import {
 
 import { onlyElement } from '#arrays.ts';
 import { AssertionError } from '#assert.ts';
-import { firstConstInitializer, onlyDefinition, unvisitedVariable } from '#ast/bindings.ts';
+import {
+	bindingAnnotation,
+	firstConstInitializer,
+	identifierAnnotation,
+	onlyDefinition,
+	unvisitedVariable,
+} from '#ast/bindings.ts';
 import { isUnsafeValue } from '#ast/dictionary-types.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { enclosingFunction } from '#ast/functions.ts';
+import { isKnownBeforeErasure, isKnownValue, writtenValueType } from '#ast/known-values.ts';
 import { functionLabel, keyName, messageLabel } from '#ast/labels.ts';
 import { isEmptyLiteral, isEmptyObject, isNullLiteral } from '#ast/literals.ts';
 import { outermostWrapper } from '#ast/members.ts';
+import { returnsUnknown } from '#ast/return-types.ts';
 import { written } from '#ast/type-aliases.ts';
+import { type TypeServices, typeServicesOf } from '#type-services.ts';
 
+import { erasesGenericMember } from './generic-erasure.ts';
 import { wideningTarget } from './widening-targets.ts';
 
 /** A value that flows into an annotated destination, and the destination that the message names (see `subjectLabel`). */
@@ -41,12 +50,6 @@ interface NarrowedParameter {
 	binding: ESTree.BindingIdentifier;
 }
 
-/** A node that may carry a type annotation of its own, such as the identifier that a definition binds. */
-interface AnnotatedNode {
-	typeAnnotation?: ESTree.TSTypeAnnotation | null;
-	parent: ESTree.Node;
-}
-
 /**
  * Reports a value whose type the code already knows, such as an object literal or a `const` bound to one, that flows
  * into an explicit type that discards it (see `wideningTarget`): a variable, property, or return type annotation, an
@@ -68,6 +71,10 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				'The annotation `{{type}}` on {{subject}} discards the known type of the assigned `{{value}}`. Declare {{subject}} where it gets this value, without the annotation, or annotate it with a named interface.',
 			returnValue:
 				'The return type `{{type}}` of {{subject}} discards the known type of `{{value}}`. Remove the return type so that TypeScript infers it, or declare a named interface for it.',
+			erasedType:
+				'The annotation `{{type}}` on {{subject}} erases type information from `{{value}}`. Preserve the known type or validate untrusted data where it enters.',
+			erasedAssertion:
+				'The assertion to `{{type}}` erases type information from `{{value}}`. Remove it to preserve the known type.',
 			assertion:
 				'The assertion to `{{type}}` discards the known type of `{{value}}`. Write `satisfies {{type}}` instead, which checks the value and keeps its type.',
 			replaceWithSatisfies:
@@ -79,6 +86,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 	},
 	create(context) {
 		const { sourceCode } = context;
+		const services = typeServicesOf(sourceCode);
 		/** The names that functions with a type predicate go by, so that only calls of these names can call a guard. */
 		const guardNames = new Set<string>();
 		/** The calls whose callee is a name, which wait until `guardNames` holds every guard of the file. */
@@ -94,14 +102,14 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				) {
 					return;
 				}
-				checkAnnotated(context, id.typeAnnotation, {
+				checkAnnotated(context, services, id.typeAnnotation, {
 					messageId: 'annotation',
 					value: init,
 					subject: id,
 				});
 			},
-			PropertyDefinition: node => checkProperty(context, node),
-			AccessorProperty: node => checkProperty(context, node),
+			PropertyDefinition: node => checkProperty(context, services, node),
+			AccessorProperty: node => checkProperty(context, services, node),
 			AssignmentExpression({ operator, left, right }) {
 				if (operator !== '=' || left.type !== 'Identifier') return;
 
@@ -117,7 +125,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				) {
 					return;
 				}
-				checkAnnotated(context, declarator.id.typeAnnotation, {
+				checkAnnotated(context, services, declarator.id.typeAnnotation, {
 					messageId: 'assignment',
 					value: right,
 					subject: declarator.id,
@@ -129,7 +137,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 
 				const owner = enclosingFunction(node);
 				if (typeof owner?.returnType === 'undefined' || owner.returnType === null) return;
-				checkAnnotated(context, owner.returnType, {
+				checkAnnotated(context, services, owner.returnType, {
 					messageId: 'returnValue',
 					value: argument,
 					subject: owner,
@@ -144,14 +152,14 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				) {
 					return;
 				}
-				checkAnnotated(context, returnType, {
+				checkAnnotated(context, services, returnType, {
 					messageId: 'returnValue',
 					value: body,
 					subject: node,
 				});
 			},
-			TSAsExpression: node => checkAssertion(context, node),
-			TSTypeAssertion: node => checkAssertion(context, node),
+			TSAsExpression: node => checkAssertion(context, services, node),
+			TSTypeAssertion: node => checkAssertion(context, services, node),
 			TSTypePredicate(node) {
 				addGuardNames(guardNames, node);
 			},
@@ -177,23 +185,39 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 
 function checkProperty(
 	context: Context,
+	services: TypeServices | null,
 	node: ESTree.PropertyDefinition | ESTree.AccessorProperty,
 ) {
 	const { value, typeAnnotation } = node;
 	if (value === null || typeAnnotation === null || typeof typeAnnotation === 'undefined') return;
-	checkAnnotated(context, typeAnnotation, { messageId: 'annotation', value, subject: node });
+	checkAnnotated(context, services, typeAnnotation, {
+		messageId: 'annotation',
+		value,
+		subject: node,
+	});
 }
 
 /** Reports a flow into an annotated destination when the annotation discards the known type of the value. */
-function checkAnnotated(context: Context, annotation: ESTree.TSTypeAnnotation, flow: Flow) {
+function checkAnnotated(
+	context: Context,
+	services: TypeServices | null,
+	annotation: ESTree.TSTypeAnnotation,
+	flow: Flow,
+) {
 	const { sourceCode } = context;
 	const { messageId, value, subject } = flow;
 	const { typeAnnotation: target } = annotation;
-	if (!widensKnownValue(sourceCode, target, value)) return;
+	if (messageId === 'returnValue' && returnsUnknown(sourceCode, written(target))) return;
 
+	const widening = widensKnownValue(sourceCode, services, target, value);
+	if (widening === null) return;
+
+	const diagnostic =
+		widening === 'erasure'
+			? { node: target, messageId: 'erasedType' }
+			: { node: value, messageId };
 	context.report({
-		node: value,
-		messageId,
+		...diagnostic,
 		data: {
 			type: messageLabel(sourceCode.getText(target)),
 			value: messageLabel(sourceCode.getText(value)),
@@ -223,23 +247,28 @@ function subjectLabel(sourceCode: SourceCode, subject: Subject) {
  * `satisfies`. Only the outermost of chained assertions counts, so that `x as unknown as T` reports at most once. An
  * empty literal is left to `no-untyped-empty-initializer`, because `satisfies` would keep its empty type.
  */
-function checkAssertion(context: Context, node: ESTree.TSAsExpression | ESTree.TSTypeAssertion) {
+function checkAssertion(
+	context: Context,
+	services: TypeServices | null,
+	node: ESTree.TSAsExpression | ESTree.TSTypeAssertion,
+) {
 	const { sourceCode } = context;
 	const { expression, typeAnnotation, parent } = node;
 	const value = unwrap(expression);
-	if (
-		isAssertion(parent) ||
-		isEmptyLiteral(value) ||
-		isNullLiteral(value) ||
-		!widensKnownValue(sourceCode, typeAnnotation, expression)
-	) {
-		return;
-	}
+	if (isAssertion(parent) || isEmptyLiteral(value) || isNullLiteral(value)) return;
+
+	const widening = widensKnownValue(sourceCode, services, typeAnnotation, expression);
+	if (widening === null) return;
 
 	const data = {
 		type: messageLabel(sourceCode.getText(typeAnnotation)),
 		value: messageLabel(sourceCode.getText(expression)),
 	};
+
+	if (widening === 'erasure') {
+		context.report({ node: typeAnnotation, messageId: 'erasedAssertion', data });
+		return;
+	}
 
 	if (node.type === 'TSTypeAssertion') {
 		context.report({ node, messageId: 'assertion', data });
@@ -278,17 +307,28 @@ function isAssertion({ type }: ESTree.Node) {
 	}
 }
 
-/**
- * Whether an explicit target type discards the known type of a value: the value has a known type (see
- * `hasKnownType`), the target widens it (see `wideningTarget`), and the value is no empty object literal that starts an
- * open dictionary. The value goes first, because most values, such as calls, fail without resolving a name.
- */
-function widensKnownValue(sourceCode: SourceCode, target: ESTree.TSType, value: ESTree.Expression) {
+/** The kind of widening proved by the target and its source value, if any. */
+function widensKnownValue(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	target: ESTree.TSType,
+	value: ESTree.Expression,
+) {
 	const node = unwrap(value);
-	if (!hasKnownType(sourceCode, [], node)) return false;
-
 	const widening = wideningTarget(sourceCode, target);
-	return widening === 'open dictionary' ? !isEmptyObject(node) : widening !== null;
+	if (widening === 'unknown') {
+		return isKnownBeforeErasure(sourceCode, services, value) ? 'erasure' : null;
+	}
+	if (widening !== null) {
+		if (widening === 'open dictionary' && isEmptyObject(node)) return null;
+		return hasKnownType(sourceCode, [], node) ? widening : null;
+	}
+	if (target.type !== 'TSTypeReference') return null;
+
+	const annotation = writtenValueType(sourceCode, value);
+	return annotation !== null && erasesGenericMember(sourceCode, annotation, target)
+		? 'erasure'
+		: null;
 }
 
 /**
@@ -514,53 +554,4 @@ function functionOf(node: ESTree.Node) {
 		default:
 			return null;
 	}
-}
-
-/**
- * Whether an expression spells out its own type: an object, array, function, or class literal, a `new` expression, a
- * literal, a template literal, or a unary expression. Expects a node without wrappers (see `unwrap`).
- */
-function isKnownValue(node: ESTree.Expression) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only literals and constructions spell out their type, so `default` covers the rest.
-	switch (node.type) {
-		case 'ObjectExpression':
-		case 'ArrayExpression':
-		case 'ArrowFunctionExpression':
-		case 'FunctionExpression':
-		case 'ClassExpression':
-		case 'NewExpression':
-		case 'Literal':
-		case 'TemplateLiteral':
-		case 'UnaryExpression':
-			return true;
-		default:
-			return false;
-	}
-}
-
-/**
- * The annotation of the identifier that a variable or parameter definition binds (see `identifierAnnotation`), or
- * `null` when it has none or the definition is of another kind.
- */
-function bindingAnnotation({ type, name }: Definition) {
-	switch (type) {
-		case 'Variable':
-		case 'Parameter':
-			return identifierAnnotation(name);
-		case 'CatchClause':
-		case 'ClassName':
-		case 'FunctionName':
-		case 'ImportBinding':
-		case 'ImplicitGlobalVariable':
-			return null;
-	}
-}
-
-/**
- * The annotation of an identifier that binds a name: that of the rest element around it, or its own, or `null` when it
- * has none. A destructured identifier has none of its own.
- */
-function identifierAnnotation({ typeAnnotation, parent }: AnnotatedNode) {
-	const own = typeAnnotation ?? null;
-	return parent.type === 'RestElement' ? (parent.typeAnnotation ?? own) : own;
 }

@@ -38,11 +38,19 @@ OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 		`${GUARD} declare function readInput(): unknown; isString(readInput());`,
 		// A callee that a parameter binds is no same-file function, even inside a function with an informative return type.
 		`${GUARD} function run(read: () => unknown): string { const input = read(); isString(input); return ''; }`,
+		'function read(value: unknown) { const copy: unknown = value; return copy; }',
+		'function read(value: unknown) { const local = value; const copy: unknown = local; return copy; }',
+		'const raw: unknown = read(); const copy: unknown = raw;',
+		// Top-level unknown results belong to no-unknown-returns.
+		'function create(): unknown { return {}; }',
+		// A phantom slot has no readable type to erase.
+		'interface Tag<T> { value: string } function read(value: Tag<number>): Tag<unknown> { return value; }',
+		'interface Input<T> { data: T } interface Output<T> { data: T } function read(value: Input<number>): Output<unknown> { return value; }',
 	],
 	invalid: [
 		{
 			code: 'const value: unknown = 1;',
-			errors: [annotation({ type: 'unknown', subject: '`value`', value: '1' })],
+			errors: [erasedType({ type: 'unknown', subject: '`value`', value: '1' })],
 		},
 		{
 			code: 'const value: object = [];',
@@ -50,16 +58,35 @@ OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 		},
 		{
 			code: 'let value: unknown; value = {};',
+			errors: [erasedType({ type: 'unknown', subject: '`value`', value: '{}' })],
+		},
+		{
+			code: 'function read(value: string) { const copy = value; const output: unknown = copy; return output; }',
+			errors: [erasedType({ type: 'unknown', subject: '`output`', value: 'copy' })],
+		},
+		{
+			code: 'function read(value: string) { return class { data: unknown = value; }; }',
+			errors: [erasedType({ type: 'unknown', subject: '`data`', value: 'value' })],
+		},
+		{
+			code: 'const value = 1 as unknown;',
 			errors: [
 				{
-					messageId: 'assignment',
-					data: { type: 'unknown', subject: '`value`', value: '{}' },
+					messageId: 'erasedAssertion',
+					data: { type: 'unknown', value: '1' },
+					suggestions: [],
 				},
 			],
 		},
 		{
-			code: 'function create(): unknown { return {}; }',
-			errors: [returnValue({ type: 'unknown', subject: '`create`', value: '{}' })],
+			code: 'interface Result<T> { data: T } function read<T>(value: Result<T>) { const copy: Result<unknown> = value; return copy; }',
+			errors: [erasedType({ type: 'Result<unknown>', subject: '`copy`', value: 'value' })],
+		},
+		{
+			code: 'interface Result<K, V> { key: K; data: V } function read(value: Result<string, number>): Result<string, unknown> { return value; }',
+			errors: [
+				erasedType({ type: 'Result<string, unknown>', subject: '`read`', value: 'value' }),
+			],
 		},
 		{
 			code: 'const create = (): object => [];',
@@ -188,7 +215,7 @@ UNTYPED_RULE_TESTER.run('no-known-value-widening', eslintRule(NO_KNOWN_VALUE_WID
 		// A non-generic alias widens when it resolves to `unknown`.
 		{
 			code: 'type Anything = unknown; const count: Anything = 1;',
-			errors: [annotation({ type: 'Anything', subject: '`count`', value: '1' })],
+			errors: [erasedType({ type: 'Anything', subject: '`count`', value: '1' })],
 		},
 		{
 			code: `${PRELUDE} const commands: Record<string, Command> = ${VALUE};`,
@@ -205,6 +232,10 @@ UNTYPED_RULE_TESTER.run('no-known-value-widening', eslintRule(NO_KNOWN_VALUE_WID
 
 function annotation({ type, subject, value }: FlowData) {
 	return { messageId: 'annotation', data: { type, subject, value } };
+}
+
+function erasedType({ type, subject, value }: FlowData) {
+	return { messageId: 'erasedType', data: { type, subject, value } };
 }
 
 function returnValue({ type, subject, value }: FlowData) {
