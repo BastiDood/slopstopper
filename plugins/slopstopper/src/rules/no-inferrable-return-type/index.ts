@@ -1,26 +1,19 @@
-import {
-	type Context,
-	defineRule,
-	type ESTree,
-	type Range,
-	type SourceCode,
-	type Variable,
-} from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree, Range, SourceCode, Variable } from '@oxlint/plugins';
 
 import { AssertionError, assertDefined } from '#assert.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
 import { dropsComment, isWithin } from '#ast/ranges.ts';
-import { returnsUnknown } from '#ast/return-types.ts';
-import { fullyExpanded, written } from '#ast/type-aliases.ts';
+import { ReturnContracts } from '#ast/return-types.ts';
 import { typeAtLocation, type TypeServices, typeServicesOf } from '#type-services.ts';
 
-import {
-	hasLiteralContract,
-	hasUniformPrimitiveResult,
-	isMixedPromiseResult,
-	usesContextualResult,
-} from './results.ts';
+import { hasUniformPrimitiveResult, usesContextualResult } from './results.ts';
+
+interface FileAnalysis {
+	services: TypeServices | null;
+	contracts: ReturnContracts;
+	overloads: WeakMap<ESTree.ClassBody, Set<string>>;
+}
 
 interface Frame {
 	node: ESTree.Function | ESTree.ArrowFunctionExpression;
@@ -45,7 +38,7 @@ interface Frame {
  *
  * The rule offers a suggestion, not an autofix, because removing the annotation can change the inferred public type.
  */
-export const NO_INFERRABLE_RETURN_TYPE = defineRule({
+export const NO_INFERRABLE_RETURN_TYPE = {
 	meta: {
 		type: 'suggestion',
 		docs: {
@@ -60,18 +53,23 @@ export const NO_INFERRABLE_RETURN_TYPE = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, contracts = new ReturnContracts(context.sourceCode)) {
 		const { sourceCode } = context;
 		const services = typeServicesOf(sourceCode);
 		const frames: Frame[] = [];
+		const file = {
+			services,
+			contracts,
+			overloads: new WeakMap<ESTree.ClassBody, Set<string>>(),
+		};
 
 		return {
 			FunctionDeclaration: node => enter(frames, services, node),
 			FunctionExpression: node => enter(frames, services, node),
 			ArrowFunctionExpression: node => enter(frames, services, node),
-			'FunctionDeclaration:exit': () => exit(context, services, frames),
-			'FunctionExpression:exit': () => exit(context, services, frames),
-			'ArrowFunctionExpression:exit': () => exit(context, services, frames),
+			'FunctionDeclaration:exit': () => exit(context, frames, file),
+			'FunctionExpression:exit': () => exit(context, frames, file),
+			'ArrowFunctionExpression:exit': () => exit(context, frames, file),
 			ReturnStatement({ argument }) {
 				const frame = frames.at(-1);
 				if (typeof frame !== 'undefined') frame.returns.push(argument);
@@ -84,7 +82,7 @@ export const NO_INFERRABLE_RETURN_TYPE = defineRule({
 			},
 		};
 	},
-});
+} satisfies CreateRule;
 
 function enter(
 	frames: Frame[],
@@ -104,10 +102,10 @@ function enter(
 }
 
 /** Closes the innermost frame and offers removal only when the edit preserves comments. */
-function exit(context: Context, services: TypeServices | null, frames: Frame[]) {
+function exit(context: Context, frames: Frame[], file: FileAnalysis) {
 	const { sourceCode } = context;
 	const frame = assertDefined(frames.pop());
-	const returnType = inferrableReturnType(sourceCode, services, frame);
+	const returnType = inferrableReturnType(sourceCode, frame, file);
 	if (returnType === null) return;
 
 	const before = sourceCode.getTokenBefore(returnType);
@@ -137,35 +135,41 @@ function exit(context: Context, services: TypeServices | null, frames: Frame[]) 
 /** The annotation to review for removal, if any. Otherwise returns `null`. */
 function inferrableReturnType(
 	sourceCode: SourceCode,
-	services: TypeServices | null,
-	{ node, returns, recursive }: Frame,
+	{ node, returns, recursive, methodKey }: Frame,
+	file: FileAnalysis,
 ) {
 	const { returnType, body } = node;
 	if (body === null || returnType === null || typeof returnType === 'undefined') return null;
 	if (
 		recursive ||
 		isSelfReferencing(sourceCode, node, body) ||
-		hasOverloads(sourceCode, services, node)
+		hasOverloads(sourceCode, file, node, methodKey)
 	) {
 		return null;
 	}
 
-	const result = written(returnType.typeAnnotation);
-	const { type: expanded } = fullyExpanded(sourceCode, result);
-	if (expanded.type === 'TSTypePredicate') return null;
-	if (hasLiteralContract(sourceCode, result)) return null;
-	if (expanded.type === 'TSNeverKeyword' && returns.length === 0) return null;
-	if (
-		returnsUnknown(sourceCode, result) ||
-		(!node.async && isMixedPromiseResult(sourceCode, result))
-	) {
-		return null;
+	const { result, literal, unknown, promise, synchronous, widened } = file.contracts.get(
+		returnType.typeAnnotation,
+	);
+	if (widened || unknown || literal || (!node.async && promise && synchronous)) return null;
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other types are reviewed from the returned expressions.
+	switch (result.type.type) {
+		case 'TSTypePredicate':
+			return null;
+		case 'TSNeverKeyword':
+			if (returns.length === 0) return null;
+			break;
+		default:
+			break;
 	}
 
-	const values = returns.filter(value => value !== null);
-	if (values.some(value => usesContextualResult(value))) return null;
-
-	return values.length > 1 && !hasUniformPrimitiveResult(sourceCode, node, result, returns)
+	let count = 0;
+	for (const value of returns) {
+		if (value === null) continue;
+		if (usesContextualResult(value)) return null;
+		++count;
+	}
+	return count > 1 && !hasUniformPrimitiveResult(sourceCode, node, result, returns)
 		? null
 		: returnType;
 }
@@ -173,8 +177,9 @@ function inferrableReturnType(
 /** Whether a declaration or method is the implementation of a written overload. */
 function hasOverloads(
 	sourceCode: SourceCode,
-	services: TypeServices | null,
+	{ services, overloads }: FileAnalysis,
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
+	key: string | null,
 ) {
 	if (node.type === 'FunctionDeclaration' && node.id !== null) {
 		return (
@@ -187,17 +192,30 @@ function hasOverloads(
 	const { parent } = node;
 	if (parent.type !== 'MethodDefinition' || parent.parent.type !== 'ClassBody') return false;
 
-	const key = methodKeyOf(services, node);
-	return (
-		key !== null &&
-		parent.parent.body.some(
-			member =>
-				member.type === 'MethodDefinition' &&
-				member.value.type === 'TSEmptyBodyFunctionExpression' &&
-				member.static === parent.static &&
-				keyOf(services, member.key, member.computed) === key,
-		)
-	);
+	if (key === null) return false;
+
+	const body = parent.parent;
+	let keys = overloads.get(body);
+	if (typeof keys === 'undefined') {
+		keys = new Set<string>();
+		for (const member of body.body) {
+			if (
+				member.type !== 'MethodDefinition' ||
+				member.value.type !== 'TSEmptyBodyFunctionExpression'
+			) {
+				continue;
+			}
+
+			const name = keyOf(services, member.key, member.computed);
+			if (name !== null) keys.add(overloadKey(member, name));
+		}
+		overloads.set(body, keys);
+	}
+	return keys.has(overloadKey(parent, key));
+}
+
+function overloadKey({ static: isStatic }: ESTree.MethodDefinition, name: string) {
+	return isStatic ? `static:${name}` : `instance:${name}`;
 }
 
 /** The key under which a function is reachable as `this.<key>`, when it is a class or object member. */

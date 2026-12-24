@@ -3,39 +3,7 @@ import type { ESTree, SourceCode } from '@oxlint/plugins';
 import { bindingAnnotation, onlyDefinition } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { promisedType } from '#ast/return-types.ts';
-import { fullyExpanded, type ResolvedType, within, written } from '#ast/type-aliases.ts';
-
-/** A mixed promise contract preserves its synchronous result when the caller can use it immediately. */
-export function isMixedPromiseResult(sourceCode: SourceCode, result: ResolvedType) {
-	const resolved = fullyExpanded(sourceCode, result);
-	const members = resultMembers(sourceCode, resolved);
-	return (
-		members.some(member => promisedType(sourceCode, member) !== null) &&
-		members.some(
-			member =>
-				promisedType(sourceCode, member) === null && member.type.type !== 'TSNeverKeyword',
-		)
-	);
-}
-
-/** A literal result explicitly constrains which values the function can return. */
-export function hasLiteralContract(sourceCode: SourceCode, result: ResolvedType): boolean {
-	return resultMembers(sourceCode, fullyExpanded(sourceCode, result)).some(member => {
-		if (member.type.type === 'TSLiteralType') return true;
-
-		const value = promisedType(sourceCode, member);
-		return value !== null && hasLiteralContract(sourceCode, value);
-	});
-}
-
-function resultMembers(sourceCode: SourceCode, resolved: ResolvedType): ResolvedType[] {
-	const { type } = resolved;
-	return type.type === 'TSUnionType'
-		? type.types.flatMap(member =>
-				resultMembers(sourceCode, fullyExpanded(sourceCode, within(resolved, member))),
-			)
-		: [resolved];
-}
+import { fullyExpanded, type ResolvedType, written } from '#ast/type-aliases.ts';
 
 /** Whether a return expression can use its annotation to type an object, collection, or callback. */
 export function usesContextualResult(value: ESTree.Expression): boolean {
@@ -65,8 +33,7 @@ export function hasUniformPrimitiveResult(
 ) {
 	if (body?.type !== 'BlockStatement' || !endsAbruptly(body.body.at(-1))) return false;
 
-	const resolved = fullyExpanded(sourceCode, result);
-	const expected = async ? promisedType(sourceCode, resolved) : resolved;
+	const expected = async ? promisedType(sourceCode, result) : result;
 	if (expected === null) return false;
 
 	const primitive = primitiveOfType(sourceCode, expected);

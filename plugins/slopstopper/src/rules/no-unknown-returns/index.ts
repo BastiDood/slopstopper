@@ -1,4 +1,4 @@
-import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree, SourceCode } from '@oxlint/plugins';
 
 import {
 	bindingAnnotation,
@@ -10,14 +10,14 @@ import { isKnownBeforeErasure } from '#ast/known-values.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import type { Signature } from '#ast/parameters.ts';
 import { isWithin } from '#ast/ranges.ts';
-import { returnsUnknown } from '#ast/return-types.ts';
+import { ReturnContracts } from '#ast/return-types.ts';
 import { fullyExpanded, written } from '#ast/type-aliases.ts';
 import { returnTypeOf, type TypeServices, typeServicesOf } from '#type-services.ts';
 
 /**
  * Reports a return type that hands unknown to callers, including through a promise.
  */
-export const NO_UNKNOWN_RETURNS = defineRule({
+export const NO_UNKNOWN_RETURNS = {
 	meta: {
 		type: 'problem',
 		docs: {
@@ -31,30 +31,31 @@ export const NO_UNKNOWN_RETURNS = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, contracts = new ReturnContracts(context.sourceCode)) {
 		const services = typeServicesOf(context.sourceCode);
 		return {
-			ArrowFunctionExpression: node => checkFunction(context, services, node),
-			FunctionDeclaration: node => checkFunction(context, services, node),
-			FunctionExpression: node => checkFunction(context, services, node),
-			TSDeclareFunction: node => checkReturnType(context, node),
-			TSEmptyBodyFunctionExpression: node => checkReturnType(context, node),
-			TSCallSignatureDeclaration: node => checkReturnType(context, node),
-			TSConstructSignatureDeclaration: node => checkReturnType(context, node),
-			TSConstructorType: node => checkReturnType(context, node),
-			TSFunctionType: node => checkReturnType(context, node),
-			TSMethodSignature: node => checkReturnType(context, node),
+			ArrowFunctionExpression: node => checkFunction(context, services, contracts, node),
+			FunctionDeclaration: node => checkFunction(context, services, contracts, node),
+			FunctionExpression: node => checkFunction(context, services, contracts, node),
+			TSDeclareFunction: node => checkReturnType(context, contracts, node),
+			TSEmptyBodyFunctionExpression: node => checkReturnType(context, contracts, node),
+			TSCallSignatureDeclaration: node => checkReturnType(context, contracts, node),
+			TSConstructSignatureDeclaration: node => checkReturnType(context, contracts, node),
+			TSConstructorType: node => checkReturnType(context, contracts, node),
+			TSFunctionType: node => checkReturnType(context, contracts, node),
+			TSMethodSignature: node => checkReturnType(context, contracts, node),
 		};
 	},
-});
+} satisfies CreateRule;
 
 function checkFunction(
 	context: Context,
 	services: TypeServices | null,
+	contracts: ReturnContracts,
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
 ) {
 	if (node.returnType !== null && typeof node.returnType !== 'undefined') {
-		checkReturnType(context, node);
+		checkReturnType(context, contracts, node);
 		return;
 	}
 	if (node.body === null || node.generator) return;
@@ -72,13 +73,14 @@ function checkFunction(
 }
 
 /** Reports the return type of a signature when it resolves to `unknown`. */
-function checkReturnType(context: Context, signature: Signature) {
+function checkReturnType(context: Context, contracts: ReturnContracts, signature: Signature) {
 	const { sourceCode } = context;
 	const { returnType } = signature;
 	if (returnType === null || typeof returnType === 'undefined') return;
 
 	const { typeAnnotation } = returnType;
-	if (!returnsUnknown(sourceCode, written(typeAnnotation))) return;
+	const { unknown } = contracts.get(typeAnnotation);
+	if (!unknown) return;
 
 	context.report({
 		node: typeAnnotation,
@@ -111,16 +113,19 @@ function returnedUnknownOrigin(
 	owner: ESTree.Function | ESTree.ArrowFunctionExpression,
 	body: ESTree.BlockStatement | ESTree.Expression,
 ) {
-	if (body.type !== 'BlockStatement') return unknownOrigin(sourceCode, services, owner, body);
+	if (body.type !== 'BlockStatement') {
+		return body.type === 'Identifier' ? unknownOrigin(sourceCode, services, owner, body) : null;
+	}
 
 	const { body: statements } = body;
 	const last = statements.at(-1);
 	if (last?.type !== 'ReturnStatement' || last.argument === null) return null;
-
-	const straightLine = statements
-		.slice(0, -1)
-		.every(statement => statement.type === 'VariableDeclaration' && statement.kind === 'const');
-	return straightLine ? unknownOrigin(sourceCode, services, owner, last.argument) : null;
+	if (last.argument.type !== 'Identifier') return null;
+	for (const statement of statements) {
+		if (statement === last) break;
+		if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') return null;
+	}
+	return unknownOrigin(sourceCode, services, owner, last.argument);
 }
 
 /** An annotated raw binding or a known value whose local annotation already reports the loss. */

@@ -3,6 +3,7 @@ import type { ESTree, SourceCode } from '@oxlint/plugins';
 import {
 	fullyExpanded,
 	globalTypeName,
+	someUnionMember,
 	type ResolvedType,
 	transparentArgument,
 	typeDeclaration,
@@ -46,7 +47,11 @@ function unsafeValue(sourceCode: SourceCode, resolved: ResolvedType): UnsafeValu
 		case 'TSTypeLiteral':
 			return isEmptyObjectType(type.members) ? 'unsafe' : null;
 		case 'TSUnionType':
-			return type.types.some(member => isUnsafeValue(sourceCode, within(resolved, member)))
+			return someUnionMember(
+				sourceCode,
+				resolved,
+				member => unsafeValue(sourceCode, member) !== null,
+			)
 				? 'unsafe'
 				: null;
 		case 'TSIntersectionType': {

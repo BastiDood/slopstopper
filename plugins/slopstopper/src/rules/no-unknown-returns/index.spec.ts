@@ -24,6 +24,10 @@ OXLINT_RULE_TESTER.run('no-unknown-returns', NO_UNKNOWN_RETURNS, {
 		'function store(value: string) { const stored: unknown = value; return stored; }',
 	],
 	invalid: [
+		{
+			code: 'type Wrapped<T> = Promise<T>; declare function load(): Wrapped<string> | Wrapped<unknown>;',
+			errors: on('Wrapped<string> | Wrapped<unknown>', '`load`'),
+		},
 		{ code: 'const load = (): unknown => input;', errors: on('unknown', '`load`') },
 		{
 			code: 'export function records(value: unknown) { return value; }',

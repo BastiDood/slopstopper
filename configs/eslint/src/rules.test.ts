@@ -155,6 +155,17 @@ export type Both<A> = Readonly<keyof A> & Readonly<keyof A>;`,
 	]);
 }, 15_000);
 
+test('CORE reports generic return erasure once', () => {
+	const linter = new Linter({ cwd: import.meta.dirname });
+	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];
+	const reports = linter.verify(
+		'interface Result<T> { data: T } export function forward<T>(result: Result<T>): Result<unknown> { return result; }',
+		config,
+		import.meta.filename,
+	);
+	expect(reports.map(({ ruleId }) => ruleId)).toEqual(['slopstopper/no-known-value-widening']);
+}, 15_000);
+
 test('CORE fixes same-name awaited declarations once', () => {
 	const linter = new Linter({ cwd: import.meta.dirname });
 	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];

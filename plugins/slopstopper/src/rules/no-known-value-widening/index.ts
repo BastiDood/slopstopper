@@ -1,10 +1,4 @@
-import {
-	type Context,
-	defineRule,
-	type ESTree,
-	type SourceCode,
-	type Variable,
-} from '@oxlint/plugins';
+import type { Context, CreateRule, ESTree, SourceCode, Variable } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
 import { AssertionError } from '#assert.ts';
@@ -17,23 +11,30 @@ import {
 } from '#ast/bindings.ts';
 import { isUnsafeValue } from '#ast/dictionary-types.ts';
 import { unwrap } from '#ast/discriminant.ts';
-import { enclosingFunction } from '#ast/functions.ts';
+import { enclosingFunction, functionOf } from '#ast/functions.ts';
 import { isKnownBeforeErasure, isKnownValue, writtenValueType } from '#ast/known-values.ts';
 import { functionLabel, keyName, messageLabel } from '#ast/labels.ts';
 import { isEmptyLiteral, isEmptyObject, isNullLiteral } from '#ast/literals.ts';
 import { outermostWrapper } from '#ast/members.ts';
-import { returnsUnknown } from '#ast/return-types.ts';
+import { ReturnContracts } from '#ast/return-types.ts';
 import { written } from '#ast/type-aliases.ts';
 import { type TypeServices, typeServicesOf } from '#type-services.ts';
 
 import { erasesGenericMember } from './generic-erasure.ts';
-import { wideningTarget } from './widening-targets.ts';
+import { wideningTarget, type WideningTarget } from './widening-targets.ts';
 
 /** A value that flows into an annotated destination, and the destination that the message names (see `subjectLabel`). */
 interface Flow {
-	messageId: 'annotation' | 'assignment' | 'returnValue';
 	value: ESTree.Expression;
 	subject: Subject;
+}
+
+interface BindingFlow extends Flow {
+	messageId: 'annotation' | 'assignment';
+}
+interface ReturnFlow extends Flow {
+	messageId: 'returnValue';
+	classification: WideningTarget | null;
 }
 
 /** A destination of a flow: an annotated binding, a class property, or a function with a return type. */
@@ -56,7 +57,7 @@ interface NarrowedParameter {
  * assignment to an annotated variable, or a type assertion. An empty object literal may start an open dictionary. Also
  * reports such a value passed to the `unknown` parameter of a same-file type guard, which only re-checks it.
  */
-export const NO_KNOWN_VALUE_WIDENING = defineRule({
+export const NO_KNOWN_VALUE_WIDENING = {
 	meta: {
 		type: 'suggestion',
 		hasSuggestions: true,
@@ -84,13 +85,14 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 		},
 		schema: [],
 	},
-	create(context) {
+	create(context, contracts = new ReturnContracts(context.sourceCode)) {
 		const { sourceCode } = context;
 		const services = typeServicesOf(sourceCode);
 		/** The names that functions with a type predicate go by, so that only calls of these names can call a guard. */
 		const guardNames = new Set<string>();
 		/** The calls whose callee is a name, which wait until `guardNames` holds every guard of the file. */
 		const namedCalls: ESTree.CallExpression[] = [];
+		const targets = new WeakMap<ESTree.TSType, WideningTarget | null>();
 
 		return {
 			VariableDeclarator({ id, init }) {
@@ -137,11 +139,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 
 				const owner = enclosingFunction(node);
 				if (typeof owner?.returnType === 'undefined' || owner.returnType === null) return;
-				checkAnnotated(context, services, owner.returnType, {
-					messageId: 'returnValue',
-					value: argument,
-					subject: owner,
-				});
+				checkReturn(owner.returnType, owner, argument);
 			},
 			ArrowFunctionExpression(node) {
 				const { body, returnType } = node;
@@ -152,11 +150,7 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				) {
 					return;
 				}
-				checkAnnotated(context, services, returnType, {
-					messageId: 'returnValue',
-					value: body,
-					subject: node,
-				});
+				checkReturn(returnType, node, body);
 			},
 			TSAsExpression: node => checkAssertion(context, services, node),
 			TSTypeAssertion: node => checkAssertion(context, services, node),
@@ -180,8 +174,35 @@ export const NO_KNOWN_VALUE_WIDENING = defineRule({
 				}
 			},
 		};
+
+		function checkReturn(
+			annotation: ESTree.TSTypeAnnotation,
+			subject: Subject,
+			value: ESTree.Expression,
+		) {
+			const { typeAnnotation: target } = annotation;
+			const contract = contracts.get(target);
+			// Returns of `unknown` have their own diagnostic. A remaining union cannot erase a generic interface.
+			if (contract.unknown || contract.result.type.type === 'TSUnionType') return;
+
+			let classification = targets.get(target);
+			if (typeof classification === 'undefined') {
+				classification = wideningTarget(sourceCode, target);
+				targets.set(target, classification);
+			}
+			if (
+				checkAnnotated(context, services, annotation, {
+					messageId: 'returnValue',
+					subject,
+					value,
+					classification,
+				})
+			) {
+				contract.widened = true;
+			}
+		}
 	},
-});
+} satisfies CreateRule;
 
 function checkProperty(
 	context: Context,
@@ -202,15 +223,16 @@ function checkAnnotated(
 	context: Context,
 	services: TypeServices | null,
 	annotation: ESTree.TSTypeAnnotation,
-	flow: Flow,
+	flow: BindingFlow | ReturnFlow,
 ) {
 	const { sourceCode } = context;
 	const { messageId, value, subject } = flow;
 	const { typeAnnotation: target } = annotation;
-	if (messageId === 'returnValue' && returnsUnknown(sourceCode, written(target))) return;
 
-	const widening = widensKnownValue(sourceCode, services, target, value);
-	if (widening === null) return;
+	const classification =
+		flow.messageId === 'returnValue' ? flow.classification : wideningTarget(sourceCode, target);
+	const widening = widensKnownValue(sourceCode, services, target, value, classification);
+	if (widening === null) return false;
 
 	const diagnostic =
 		widening === 'erasure'
@@ -224,6 +246,7 @@ function checkAnnotated(
 			subject: subjectLabel(sourceCode, subject),
 		},
 	});
+	return true;
 }
 
 /** How a message names the destination of a flow: a binding or property by its name, a function by `functionLabel`. */
@@ -313,9 +336,10 @@ function widensKnownValue(
 	services: TypeServices | null,
 	target: ESTree.TSType,
 	value: ESTree.Expression,
+	widening = wideningTarget(sourceCode, target),
 ) {
 	const node = unwrap(value);
-	const widening = wideningTarget(sourceCode, target);
+
 	if (widening === 'unknown') {
 		return isKnownBeforeErasure(sourceCode, services, value) ? 'erasure' : null;
 	}
@@ -528,7 +552,7 @@ function calledFunction(sourceCode: SourceCode, callee: ESTree.Expression) {
 	const { type, node: declaration } = definition;
 	switch (type) {
 		case 'FunctionName':
-			return functionOf(declaration);
+			return declaration.type === 'TSDeclareFunction' ? declaration : functionOf(declaration);
 		case 'Variable':
 			return declaration.type === 'VariableDeclarator' && declaration.init !== null
 				? functionOf(unwrap(declaration.init))
@@ -538,20 +562,6 @@ function calledFunction(sourceCode: SourceCode, callee: ESTree.Expression) {
 		case 'ClassName':
 		case 'ImportBinding':
 		case 'ImplicitGlobalVariable':
-			return null;
-	}
-}
-
-/** The node as a function with parameters, or `null` for any other node. */
-function functionOf(node: ESTree.Node) {
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only functions have parameters and a return type, so `default` covers the rest.
-	switch (node.type) {
-		case 'ArrowFunctionExpression':
-		case 'FunctionExpression':
-		case 'FunctionDeclaration':
-		case 'TSDeclareFunction':
-			return node;
-		default:
 			return null;
 	}
 }

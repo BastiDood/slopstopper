@@ -34,6 +34,94 @@ export function written(type: ESTree.TSType) {
 	} satisfies ResolvedType;
 }
 
+/** Only top-level `unknown` absorbs a union. `Promise<unknown>` remains a promise. */
+export function includesUnknown(sourceCode: SourceCode, target: ResolvedType) {
+	return someUnionMember(sourceCode, target, ({ type }) => type.type === 'TSUnknownKeyword');
+}
+
+/** Walk a union as a graph. Non-generic aliases share a body, while generic uses may bind different arguments. */
+export function someUnionMember(
+	sourceCode: SourceCode,
+	root: ResolvedType,
+	matches: (member: ResolvedType) => boolean,
+) {
+	const visited = new TypeVisits(sourceCode);
+
+	return visit(root);
+
+	function visit(input: ResolvedType): boolean {
+		const resolved = fullyExpanded(sourceCode, input);
+		const { type, substitutions } = resolved;
+		if (type.type !== 'TSUnionType') return matches(resolved);
+		if (visited.hasSeen(type, substitutions)) return false;
+		for (const child of type.types) {
+			if (visit(within(resolved, child))) return true;
+		}
+
+		return false;
+	}
+}
+
+/** Remember the last arguments for each shared node. A different instantiation must be checked again. */
+export class TypeVisits {
+	readonly #sourceCode: SourceCode;
+	readonly #seen = new Map<ESTree.TSType, Substitutions>();
+	readonly #origins = new Map<ResolvedType, ResolvedType>();
+
+	constructor(sourceCode: SourceCode) {
+		this.#sourceCode = sourceCode;
+	}
+
+	hasSeen(type: ESTree.TSType, substitutions: Substitutions) {
+		const previous = this.#seen.get(type);
+		if (previous === substitutions) return true;
+		if (typeof previous !== 'undefined' && this.#sameArguments(previous, substitutions)) {
+			return true;
+		}
+
+		this.#seen.set(type, substitutions);
+		return false;
+	}
+
+	#sameArguments(previous: Substitutions, current: Substitutions) {
+		if (previous.size !== current.size) return false;
+
+		for (const [parameter, value] of current) {
+			const earlier = previous.get(parameter);
+			if (typeof earlier === 'undefined' || this.#origin(earlier) !== this.#origin(value)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/** Follow forwarded type parameters only. The same argument node can have different enclosing substitutions. */
+	#origin(argument: ResolvedType): ResolvedType {
+		const { type, substitutions } = argument;
+		if (
+			substitutions.size === 0 ||
+			type.type !== 'TSTypeReference' ||
+			type.typeName.type !== 'Identifier'
+		) {
+			return argument;
+		}
+
+		const cached = this.#origins.get(argument);
+		if (typeof cached !== 'undefined') return cached;
+
+		const declaration = typeDeclaration(this.#sourceCode, type.typeName);
+		if (declaration?.type !== 'TSTypeParameter') return argument;
+
+		const next = substitutions.get(declaration);
+		if (typeof next === 'undefined') return argument;
+
+		const origin = this.#origin(next);
+		this.#origins.set(argument, origin);
+		return origin;
+	}
+}
+
 /** The type that a resolved type expands to once no alias or type parameter is left to expand (see `expand`). */
 export function fullyExpanded(sourceCode: SourceCode, resolved: ResolvedType) {
 	let current = resolved;

@@ -5,12 +5,22 @@ import { NO_UNKNOWN_TYPE_ALIASES } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-unknown-type-aliases', NO_UNKNOWN_TYPE_ALIASES, {
 	valid: [
+		'type Leaf<T> = T | null; type Pair<T> = Leaf<T> | Leaf<T>; type Both<T> = Pair<T> | Leaf<T>; type A = Both<number>;',
+		'type Payload = Promise<unknown>;',
 		'type Alias = string; type UserId = Alias;',
 		'type Payload = string | number;',
 		// Cyclic aliases end without resolving.
 		'type A = B; type B = A;',
 	],
 	invalid: [
+		{
+			code: 'type Leaf<T> = T | undefined; type Wrap<T> = Leaf<T>; type Payload = Wrap<string> | Wrap<unknown>;',
+			errors: on('Payload'),
+		},
+		{
+			code: 'type Maybe<T> = T | null; type Payload = Maybe<number> | Maybe<unknown>;',
+			errors: on('Payload'),
+		},
 		{ code: 'type Payload = string | unknown;', errors: on('Payload') },
 		{
 			code: 'type UnknownValue = unknown; type Alias = UnknownValue;',

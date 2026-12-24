@@ -16,6 +16,8 @@ const GUARD = 'function isString(value: unknown): value is string { return true;
 
 OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 	valid: [
+		'type Result = string | number; function pick(x: Result, useFirst: boolean): Result { if(useFirst) return x; return x; }',
+		'const value: Promise<unknown> = Promise.resolve(1);',
 		// An empty object literal may start an open dictionary.
 		`${PRELUDE} const commands: Record<string, Command> = {};`,
 		`${PRELUDE} type Index<T> = Record<string, T>; const commands: Index<Command> = {};`,
@@ -48,6 +50,10 @@ OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 		'interface Input<T> { data: T } interface Output<T> { data: T } function read(value: Input<number>): Output<unknown> { return value; }',
 	],
 	invalid: [
+		{
+			code: 'type Maybe<T> = T | number; const value: Maybe<unknown> = 1;',
+			errors: [erasedType({ type: 'Maybe<unknown>', subject: '`value`', value: '1' })],
+		},
 		{
 			code: 'const value: unknown = 1;',
 			errors: [erasedType({ type: 'unknown', subject: '`value`', value: '1' })],
@@ -184,6 +190,10 @@ OXLINT_RULE_TESTER.run('no-known-value-widening', NO_KNOWN_VALUE_WIDENING, {
 					value: VALUE,
 				}),
 			],
+		},
+		{
+			code: "declare function isString(value: unknown): value is string; isString('known');",
+			errors: [guardArgument("'known'", '`isString`')],
 		},
 		{
 			code: `${GUARD} const known = 'known'; isString(known);`,

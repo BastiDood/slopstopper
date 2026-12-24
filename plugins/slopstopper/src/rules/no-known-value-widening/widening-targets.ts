@@ -4,6 +4,8 @@ import {
 	expand,
 	fullyExpanded,
 	globalTypeName,
+	includesUnknown,
+	someUnionMember,
 	type ResolvedType,
 	transparentArgument,
 	within,
@@ -11,7 +13,7 @@ import {
 } from '#ast/type-aliases.ts';
 
 /** How an explicit target type widens a value: to `unknown`, to `object`, to an anonymous object type, or to an open dictionary. */
-type WideningTarget = 'unknown' | 'object' | 'anonymous object' | 'open dictionary';
+export type WideningTarget = 'unknown' | 'object' | 'anonymous object' | 'open dictionary';
 
 /**
  * How an explicit target type discards the known type of a value, or `null` when it keeps it: `unknown`, `object`, an
@@ -98,21 +100,6 @@ function aliasTarget(sourceCode: SourceCode, alias: ResolvedType): WideningTarge
 	}
 }
 
-/** A top-level unknown member absorbs the other members once the aliases are expanded. */
-function includesUnknown(sourceCode: SourceCode, target: ResolvedType): boolean {
-	const resolved = fullyExpanded(sourceCode, target);
-	const { type } = resolved;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only a union can absorb a member.
-	switch (type.type) {
-		case 'TSUnknownKeyword':
-			return true;
-		case 'TSUnionType':
-			return type.types.some(member => includesUnknown(sourceCode, within(resolved, member)));
-		default:
-			return false;
-	}
-}
-
 function hasIndexSignature({ members }: ESTree.TSTypeLiteral) {
 	return members.some(({ type }) => type === 'TSIndexSignature');
 }
@@ -134,20 +121,19 @@ function recordTarget(
  * Whether a key type admits keys that no value spells out in advance: `string`, `number`, `symbol`, the global
  * `PropertyKey`, or a union that holds one, after expanding aliases.
  */
-function isBroadKey(sourceCode: SourceCode, key: ResolvedType): boolean {
-	const resolved = fullyExpanded(sourceCode, key);
-	const { type } = resolved;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these types can be broad keys, so `default` covers the rest.
-	switch (type.type) {
-		case 'TSStringKeyword':
-		case 'TSNumberKeyword':
-		case 'TSSymbolKeyword':
-			return true;
-		case 'TSUnionType':
-			return type.types.some(member => isBroadKey(sourceCode, within(resolved, member)));
-		case 'TSTypeReference':
-			return globalTypeName(sourceCode, type) === 'PropertyKey';
-		default:
-			return false;
-	}
+function isBroadKey(sourceCode: SourceCode, key: ResolvedType) {
+	return someUnionMember(sourceCode, key, ({ type }) => {
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these types can be broad keys, so `default` covers the rest.
+		switch (type.type) {
+			case 'TSStringKeyword':
+			case 'TSNumberKeyword':
+			case 'TSSymbolKeyword':
+				return true;
+
+			case 'TSTypeReference':
+				return globalTypeName(sourceCode, type) === 'PropertyKey';
+			default:
+				return false;
+		}
+	});
 }

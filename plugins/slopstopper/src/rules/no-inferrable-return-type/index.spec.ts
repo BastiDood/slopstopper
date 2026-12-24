@@ -4,6 +4,8 @@ import { NO_INFERRABLE_RETURN_TYPE } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-inferrable-return-type', NO_INFERRABLE_RETURN_TYPE, {
 	valid: [
+		'type Leaf = Promise<"ok">; type Next = Promise<Leaf> | Leaf; function load(): Next { return read(); }',
+		'type Maybe<T> = T | undefined; function load(): Maybe<number> | Maybe<"none"> { return 1; }',
 		// `never` without any `return`.
 		'function fail(): never { throw new Error(); }',
 		// Two or more value-returning `return` statements.
@@ -35,6 +37,10 @@ OXLINT_RULE_TESTER.run('no-inferrable-return-type', NO_INFERRABLE_RETURN_TYPE, {
 		'function isString(x: unknown): x is string { return typeof x === "string"; }',
 	],
 	invalid: [
+		invalid(
+			'class A { static f(): number; static f(): number { return 1; } f(): number { return 2; } }',
+			'class A { static f(): number; static f(): number { return 1; } f() { return 2; } }',
+		),
 		// Public declarations can justify a local suppression. Exporting alone does not exempt them.
 		invalid(
 			'export async function readReport(): Promise<ReportDocument> { return schema.parse(await read()); }',

@@ -10,6 +10,7 @@ import {
 import { DecisionIndex } from '#ast/decisions.ts';
 import { IntersectionIndex } from '#ast/extendable.ts';
 import { ParagraphIndex } from '#ast/paragraphs.ts';
+import { ReturnContracts } from '#ast/return-types.ts';
 
 import { DESTRUCTURE_ON_SIGHT } from './rules/destructure-on-sight/index.ts';
 import { GROUP_RELATED_STATEMENTS } from './rules/group-related-statements/index.ts';
@@ -75,7 +76,9 @@ function createPlugin() {
 	const decisions = shareAnalysis(sourceCode => new DecisionIndex(sourceCode));
 	const intersections = shareAnalysis(sourceCode => new IntersectionIndex(sourceCode));
 	const paragraphs = shareAnalysis(sourceCode => new ParagraphIndex(sourceCode));
+	const contracts = shareAnalysis(sourceCode => new ReturnContracts(sourceCode));
 	const operands = shareAnalysis(() => new WeakSet<ESTree.Node>());
+
 	return definePlugin({
 		meta: { name: 'slopstopper' },
 		rules: {
@@ -92,8 +95,8 @@ function createPlugin() {
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
 			'no-empty-iteration-fallback': operands(NO_EMPTY_ITERATION_FALLBACK),
 			'no-grouped-operands': operands(NO_GROUPED_OPERANDS),
-			'no-inferrable-return-type': NO_INFERRABLE_RETURN_TYPE,
-			'no-known-value-widening': NO_KNOWN_VALUE_WIDENING,
+			'no-inferrable-return-type': contracts(NO_INFERRABLE_RETURN_TYPE),
+			'no-known-value-widening': contracts(NO_KNOWN_VALUE_WIDENING),
 			'no-multiple-optional-parameters': NO_MULTIPLE_OPTIONAL_PARAMETERS,
 			'no-mutate-callback-cache-update': NO_MUTATE_CALLBACK_CACHE_UPDATE,
 			'no-negated-group': NO_NEGATED_GROUP,
@@ -111,7 +114,7 @@ function createPlugin() {
 			'no-standalone-mutate-async': NO_STANDALONE_MUTATE_ASYNC,
 			'no-temporary-access': NO_TEMPORARY_ACCESS,
 			'no-type-predicates': NO_TYPE_PREDICATES,
-			'no-unknown-returns': NO_UNKNOWN_RETURNS,
+			'no-unknown-returns': contracts(NO_UNKNOWN_RETURNS),
 			'no-unknown-type-aliases': NO_UNKNOWN_TYPE_ALIASES,
 			'no-unsafe-dictionary-type': NO_UNSAFE_DICTIONARY_TYPE,
 			'no-untyped-empty-initializer': NO_UNTYPED_EMPTY_INITIALIZER,
