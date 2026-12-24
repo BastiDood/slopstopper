@@ -37,7 +37,9 @@ import { NO_PREMATURE_DECLARATION } from './rules/no-premature-declaration/index
 import { NO_PRIVATE_MODIFIER } from './rules/no-private-modifier/index.ts';
 import { NO_REDUCE_ACCUMULATOR_COPY } from './rules/no-reduce-accumulator-copy/index.ts';
 import { NO_RENDER_SCOPED_TABLE_SCHEMA } from './rules/no-render-scoped-table-schema/index.ts';
+import { NO_REPEATED_CALLS } from './rules/no-repeated-calls/index.ts';
 import { NO_REPEATED_CHECKS } from './rules/no-repeated-checks/index.ts';
+import { NO_REPEATED_TYPE_EXPRESSIONS } from './rules/no-repeated-type-expressions/index.ts';
 import { NO_STANDALONE_MUTATE_ASYNC } from './rules/no-standalone-mutate-async/index.ts';
 import { NO_TEMPORARY_ACCESS } from './rules/no-temporary-access/index.ts';
 import { NO_TYPE_PREDICATES } from './rules/no-type-predicates/index.ts';
@@ -99,7 +101,9 @@ function createPlugin() {
 			'no-premature-declaration': paragraphs(NO_PREMATURE_DECLARATION),
 			'no-private-modifier': NO_PRIVATE_MODIFIER,
 			'no-reduce-accumulator-copy': NO_REDUCE_ACCUMULATOR_COPY,
+			'no-repeated-calls': NO_REPEATED_CALLS,
 			'no-repeated-checks': decisions(NO_REPEATED_CHECKS),
+			'no-repeated-type-expressions': NO_REPEATED_TYPE_EXPRESSIONS,
 			'no-render-scoped-table-schema': NO_RENDER_SCOPED_TABLE_SCHEMA,
 			'no-standalone-mutate-async': NO_STANDALONE_MUTATE_ASYNC,
 			'no-temporary-access': NO_TEMPORARY_ACCESS,

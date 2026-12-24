@@ -1,5 +1,6 @@
 import type { ESTree } from '@oxlint/plugins';
 
+import { onlyElement } from '#arrays.ts';
 import { outermostWrapper } from '#ast/members.ts';
 
 /** Whether a node is a function that can have a block body: a function declaration, a function expression, or an arrow function. */
@@ -64,4 +65,10 @@ export function functionOf(node: ESTree.Node) {
 		default:
 			return null;
 	}
+}
+
+/** The value that a block body returns when its only statement is a `return` with an argument, otherwise `null`. */
+export function returnedValue({ body }: ESTree.FunctionBody) {
+	const statement = onlyElement(body);
+	return statement?.type === 'ReturnStatement' ? statement.argument : null;
 }

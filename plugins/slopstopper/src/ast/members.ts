@@ -8,6 +8,8 @@ export function hasOptionalLink(node: ESTree.Expression | ESTree.Super): boolean
 			return node.optional || hasOptionalLink(node.callee);
 		case 'MemberExpression':
 			return node.optional || hasOptionalLink(node.object);
+		case 'TSNonNullExpression':
+			return hasOptionalLink(node.expression);
 		default:
 			return false;
 	}

@@ -214,14 +214,14 @@ export function referenceKey(target: ESTree.Expression): string | null {
 }
 
 /**
- * The static key of a member expression's property: `#name` for a private name, and the quoted `propertyName`
+ * The static key of a member expression's property: `#name` for a private name, and a length-prefixed `propertyName`
  * otherwise. Returns `null` when the property is computed from a non-literal key.
  */
 function memberKey({ property, computed }: ESTree.MemberExpression) {
 	if (property.type === 'PrivateIdentifier') return `#${property.name}`;
 
 	const name = propertyName(unwrap(property), computed);
-	return name === null ? null : JSON.stringify(name);
+	return name === null ? null : `${name.length}:${name}`;
 }
 
 /** Strips wrappers that do not change which value an expression reads: optional chains and TypeScript assertions. */

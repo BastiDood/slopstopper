@@ -1,8 +1,7 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 
-import { onlyElement } from '#arrays.ts';
-import { assertNotNull } from '#assert.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { returnedValue } from '#ast/functions.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { tableOptionsObject } from '#ast/tanstack-table.ts';
 
@@ -93,19 +92,12 @@ function heldObject(value: ESTree.Expression): ESTree.ObjectExpression | null {
 		case 'ObjectExpression':
 			return node;
 		case 'FunctionExpression': {
-			const returned = returnedValue(node);
+			const returned = node.body === null ? null : returnedValue(node.body);
 			return returned === null ? null : heldObject(returned);
 		}
 		default:
 			return null;
 	}
-}
-
-/** The value that a function returns when its body is one `return` statement with a value, otherwise `null`. */
-function returnedValue({ body }: ESTree.Function) {
-	const { body: statements } = assertNotNull(body);
-	const statement = onlyElement(statements);
-	return statement?.type === 'ReturnStatement' ? statement.argument : null;
 }
 
 /**

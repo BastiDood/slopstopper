@@ -5,6 +5,13 @@ import { NO_REPEATED_CHECKS } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-repeated-checks', NO_REPEATED_CHECKS, {
 	valid: [
+		"consume(state['a][b']?.x, state.a.b?.y);",
+		"if ('a' === 'bstring:c') run(); if ('astring:b' === 'c') next();",
+		'function f() { if (a === null) return; var a = read(); if (a === null) return; }',
+		'function f(a) { if (a === null) return; function reset() { a = null; } reset(); if (a === null) return; }',
+		"function f(a) { if (typeof a === 'undefined') return; a = read(); if (typeof a === 'undefined') return; }",
+		"function f(a) { if (typeof a.x === 'undefined') return; change(a); if (typeof a.x === 'undefined') return; }",
+		"function f(a) { if (typeof a === 'undefined') return; consume(a); if (a === null) return; }",
 		'function f(x, undefined) { x?.a; if (x === undefined) run(); }',
 		'x?.a; if (x === /abc/) run();',
 		'ready && x?.a(); !ready && x?.b();',
@@ -34,6 +41,10 @@ OXLINT_RULE_TESTER.run('no-repeated-checks', NO_REPEATED_CHECKS, {
 		'let name, email; if (typeof user !== "undefined") { name = user.name; email = user.email; }',
 	],
 	invalid: [
+		{
+			code: "function f(a: string | undefined) { if (typeof a === 'undefined') return; consume(a); if (typeof a === 'undefined') return; consume(a); }",
+			errors: [{ messageId: 'guarded' }],
+		},
 		{ code: 'x?.a; if ("undefined" === typeof x) run();', errors: [{ messageId: 'repeated' }] },
 		{ code: 'x?.a; if (void 0 === x) run();', errors: [{ messageId: 'repeated' }] },
 		{

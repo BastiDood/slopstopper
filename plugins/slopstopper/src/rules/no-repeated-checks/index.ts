@@ -1,6 +1,12 @@
 import type { CreateRule, ESTree, SourceCode } from '@oxlint/plugins';
 
-import { DecisionIndex, holdsStatements, statementListVisitor } from '#ast/decisions.ts';
+import { unwrittenDefinition } from '#ast/bindings.ts';
+import {
+	alwaysExits,
+	DecisionIndex,
+	holdsStatements,
+	statementListVisitor,
+} from '#ast/decisions.ts';
 import { operandKey, referenceKey, unwrap } from '#ast/discriminant.ts';
 import { absenceComparison } from '#ast/literals.ts';
 import { leadingOperand } from '#ast/logical-operands.ts';
@@ -24,6 +30,8 @@ export const NO_REPEATED_CHECKS = {
 		hasSuggestions: true,
 		docs: { description: 'Group adjacent work that checks the same condition.' },
 		messages: {
+			guarded:
+				'An earlier guard already exits when this value is missing. Remove the repeated test.',
 			group: 'Group these statements in one `if`.',
 			repeated:
 				'Check `{{condition}}` once. Group the work in one `if`. Keep separate reads if the value can change.',
@@ -64,7 +72,40 @@ export const NO_REPEATED_CHECKS = {
 					});
 				}
 			},
-			...statementListVisitor(statements => tracker.index(statements)),
+			...statementListVisitor(statements => {
+				let previous: ESTree.Node | undefined;
+				let guarded: Set<string> | undefined;
+				for (const statement of statements) {
+					if (typeof previous !== 'undefined') tracker.after(previous, statement);
+					previous = statement;
+					if (statement.type !== 'IfStatement' || statement.alternate !== null) continue;
+
+					const { test } = statement;
+					if (test.type !== 'BinaryExpression' || test.operator !== '===') continue;
+
+					const check =
+						absenceComparison(sourceCode, test.left, test.right) ??
+						absenceComparison(sourceCode, test.right, test.left);
+					if (check?.target.type !== 'Identifier') continue;
+
+					const key = `${check.kind}:${check.target.name}`;
+					if (guarded?.has(key) === true) {
+						tracker.ignore(test);
+						context.report({ node: test, messageId: 'guarded' });
+					} else if (alwaysExits(statement.consequent)) {
+						const variable = decisions.bindings.resolve(check.target);
+						if (variable === null) continue;
+
+						const definition = unwrittenDefinition(variable);
+						// A hoisted var can still receive its initializer after this guard.
+						if (definition === null || definition.name.range[0] > test.range[0]) {
+							continue;
+						}
+						guarded ??= new Set<string>();
+						guarded.add(key);
+					}
+				}
+			}),
 			IfStatement(node) {
 				if (holdsStatements(node.parent) && decisions.claimsTest(node)) {
 					tracker.ignore(node.test);
@@ -113,12 +154,8 @@ class CheckTracker {
 		this.#services = typeServicesOf(sourceCode);
 	}
 
-	index(statements: readonly ESTree.Node[]) {
-		let before: ESTree.Node | undefined;
-		for (const statement of statements) {
-			if (typeof before !== 'undefined') this.#previous.set(statement, before);
-			before = statement;
-		}
+	after(previous: ESTree.Node, statement: ESTree.Node) {
+		this.#previous.set(statement, previous);
 	}
 
 	ignore(test: ESTree.Expression) {
@@ -126,6 +163,8 @@ class CheckTracker {
 	}
 
 	test(site: ESTree.IfStatement | ESTree.ConditionalExpression) {
+		if (this.#owned.has(site.test)) return;
+
 		const condition = conditionOf(this.#sourceCode, this.#writes, site.test);
 		if (condition !== null) this.#record(site, condition);
 	}
@@ -258,8 +297,12 @@ function conditionOf(
 	const b = operandKey(right);
 	if (a === null || b === null) return null;
 
-	const operands = [version(left, a, writes), version(right, b, writes)].sort();
-	return { node, key: JSON.stringify([strict, operands]), sentinel: 'both' };
+	const first = version(left, a, writes);
+	const second = version(right, b, writes);
+	// Prefix the first operand with its length so literal text cannot shift the boundary.
+	const pair =
+		first < second ? `${first.length}:${first}${second}` : `${second.length}:${second}${first}`;
+	return { node, key: `${strict ? '===' : '=='}${pair}`, sentinel: 'both' };
 }
 
 function referenceCondition(
@@ -283,7 +326,7 @@ function version(expression: ESTree.Expression, key: string, writes: ReadonlyMap
 		const prefix = referenceKey(node);
 		if (prefix !== null) change = Math.max(change, writes.get(prefix) ?? 0);
 	}
-	return change === 0 ? key : JSON.stringify([key, change]);
+	return change === 0 ? key : `@${change}:${key}`;
 }
 
 /** Keep tests in the enclosing sequence, and give each conditional arm and delayed body its own sequence. */

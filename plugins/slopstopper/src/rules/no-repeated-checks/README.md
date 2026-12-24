@@ -1,5 +1,7 @@
 # `slopstopper/no-repeated-checks`
 
+A terminating guard for `null` or `undefined` also rules out that same value later in the same statement list. The rule reports the repeated test even across intervening work when the local binding has no writes. It skips mutable properties, live imports and reassigned variables.
+
 Reports the second check of the same condition in adjacent statements or within one expression, as in `render(user?.name, user?.email)`. Group the work under one `if`. A run of three or more checks gets one report. Comments and blank lines keep the run together. An unrelated statement ends it.
 
 Optional reads and calls, `??` fallbacks and explicit absence tests can all check the same identifier or static member path. A single `user?.address?.city` checks two different values, `user` and `user.address`.

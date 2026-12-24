@@ -78,11 +78,13 @@ interface Group<Implementation> extends Extent {
 	readonly unit: { readonly key: string; readonly implementation: Implementation } | null;
 }
 
+type HelperVertices = ReadonlyMap<string, Vertex>;
+
 /** The vertices of a class body by the member that each one owns, and its methods by name. */
 interface ClassVertices {
 	readonly members: ReadonlyMap<ESTree.Node, Vertex>;
-	readonly instanceHelpers: ReadonlyMap<string, Vertex>;
-	readonly staticHelpers: ReadonlyMap<string, Vertex>;
+	readonly instanceHelpers: HelperVertices;
+	readonly staticHelpers: HelperVertices;
 }
 
 /** The progress of Tarjan's algorithm: the vertices on its stack, and the next discovery index. */

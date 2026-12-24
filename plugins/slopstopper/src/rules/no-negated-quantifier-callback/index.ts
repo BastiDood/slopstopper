@@ -1,6 +1,7 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
+import { returnedValue } from '#ast/functions.ts';
 import { hasOptionalLink } from '#ast/members.ts';
 import { negate, type NegatedFormOf, provenFormsOf } from '#ast/negation.ts';
 import { dropsComment } from '#ast/ranges.ts';
@@ -130,12 +131,6 @@ function negatedResult({
 
 	const result = body.type === 'BlockStatement' ? returnedValue(body) : body;
 	return result?.type === 'UnaryExpression' && result.operator === '!' ? result : null;
-}
-
-/** The value that a block body returns when its only statement is a `return` with an argument, otherwise `null`. */
-function returnedValue({ body }: ESTree.FunctionBody) {
-	const statement = onlyElement(body);
-	return statement?.type === 'ReturnStatement' ? statement.argument : null;
 }
 
 /**
