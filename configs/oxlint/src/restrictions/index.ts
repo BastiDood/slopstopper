@@ -72,14 +72,14 @@ export class RestrictionScopes {
 
 	*overrides() {
 		for (const target of this.#scopes) {
-			const lists = new RestrictionLists();
+			const lists = new RestrictionLists(this.global);
 			for (const scope of this.#scopes) {
 				if (scope === target) break;
 				if (!covers(scope.files, target.files)) continue;
-				for (const addition of scope.additions) lists.append(addition, this.global);
+				for (const addition of scope.additions) lists.append(addition);
 			}
 
-			for (const addition of target.additions) lists.append(addition, this.global);
+			for (const addition of target.additions) lists.append(addition);
 			yield { files: target.files, lists };
 		}
 	}
@@ -106,15 +106,20 @@ function covers(outer: string[], inner: string[]) {
  * emitting a rule never copies the list.
  */
 export class RestrictionLists {
+	readonly #base: RestrictionLists | undefined;
 	readonly #imports: ImportOptions = { paths: [], patterns: [] };
-	readonly #globals: ['error', ...RestrictedGlobal[]] = ['error'];
-	readonly #properties: ['error', ...RestrictedProperty[]] = ['error'];
-	readonly #syntax: ['error', ...RestrictedSyntax[]] = ['error'];
+	readonly #globals: RestrictionRule<RestrictedGlobal> = ['error'];
+	readonly #properties: RestrictionRule<RestrictedProperty> = ['error'];
+	readonly #syntax: RestrictionRule<RestrictedSyntax> = ['error'];
+
+	constructor(base?: RestrictionLists) {
+		this.#base = base;
+	}
 
 	/** Inherit a global list once, on the first scoped contribution to that rule. */
 	append(
 		{ importPaths, importPatterns, globals, properties, syntax }: Restrictions,
-		base?: RestrictionLists,
+		base = this.#base,
 	) {
 		if (
 			(typeof importPaths !== 'undefined' && importPaths.length > 0) ||
@@ -134,22 +139,13 @@ export class RestrictionLists {
 			}
 		}
 		if (typeof globals !== 'undefined' && globals.length > 0) {
-			if (this.#globals.length === 1 && typeof base !== 'undefined') {
-				appendAll(this.#globals, base.#globals.values().drop(1));
-			}
-			appendAll(this.#globals, globals);
+			appendScoped(this.#globals, globals, base?.globalsRule());
 		}
 		if (typeof properties !== 'undefined' && properties.length > 0) {
-			if (this.#properties.length === 1 && typeof base !== 'undefined') {
-				appendAll(this.#properties, base.#properties.values().drop(1));
-			}
-			appendAll(this.#properties, properties);
+			appendScoped(this.#properties, properties, base?.propertiesRule());
 		}
 		if (typeof syntax !== 'undefined' && syntax.length > 0) {
-			if (this.#syntax.length === 1 && typeof base !== 'undefined') {
-				appendAll(this.#syntax, base.#syntax.values().drop(1));
-			}
-			appendAll(this.#syntax, syntax);
+			appendScoped(this.#syntax, syntax, base?.syntaxRule());
 		}
 	}
 
@@ -182,6 +178,19 @@ export class RestrictionLists {
 	syntaxRule() {
 		return this.#syntax.length === 1 ? null : this.#syntax;
 	}
+}
+
+type RestrictionRule<T> = ['error', ...T[]];
+
+function appendScoped<T>(
+	target: RestrictionRule<T>,
+	items: readonly T[],
+	base: RestrictionRule<T> | null | undefined,
+) {
+	if (target.length === 1 && base !== null && typeof base !== 'undefined') {
+		appendAll(target, base.values().drop(1));
+	}
+	appendAll(target, items);
 }
 
 function appendAll<T>(target: T[], items: Iterable<T>) {

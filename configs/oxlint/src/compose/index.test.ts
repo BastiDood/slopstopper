@@ -35,6 +35,42 @@ const REACT = {
 describe('compose', () => {
 	const config = compose(PARENT_IMPORTS, REACT);
 
+	test('inherits each global restriction once across repeated scoped contributions', () => {
+		const files = ['**/*.ts'];
+		const { overrides } = compose(PARENT_IMPORTS, {
+			config: {},
+			scopedRestrictions: [
+				{ files, restrictions: REACT.restrictions },
+				{ files, restrictions: REACT.restrictions },
+			],
+		});
+		const [scope] = overrides;
+		const { importPatterns, globals, properties, syntax } = PARENT_IMPORTS.restrictions;
+		const {
+			importPaths,
+			globals: moreGlobals,
+			properties: moreProperties,
+			syntax: moreSyntax,
+		} = REACT.restrictions;
+		expect(scope?.rules).toEqual({
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: importPatterns,
+					paths: [...importPaths, ...importPaths],
+				},
+			],
+			'no-restricted-globals': ['error', ...globals, ...moreGlobals, ...moreGlobals],
+			'no-restricted-properties': [
+				'error',
+				...properties,
+				...moreProperties,
+				...moreProperties,
+			],
+			'eslint-js/no-restricted-syntax': ['error', ...syntax, ...moreSyntax, ...moreSyntax],
+		});
+	});
+
 	test('combines equal scopes and inherits broader suffixes without leaking into other files', () => {
 		const broad = { selector: 'WithStatement', message: 'broad' };
 		const first = { selector: 'DebuggerStatement', message: 'first' };
