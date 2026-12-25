@@ -327,6 +327,7 @@ export const CORE = {
 			'slopstopper/prefer-hoisted-regex': 'error',
 			'slopstopper/prefer-iterator-collection': 'error',
 			'slopstopper/prefer-prefix-increment': 'error',
+			'slopstopper/prefer-scalar-constants': 'error',
 			'slopstopper/prefer-shadowing': 'error',
 			'slopstopper/prefer-switch': 'error',
 			'slopstopper/prefer-switch-lookup': 'error',

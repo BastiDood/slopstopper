@@ -58,6 +58,7 @@ import { PREFER_HOISTED_REGEX } from './rules/prefer-hoisted-regex/index.ts';
 import { PREFER_ITERATOR_COLLECTION } from './rules/prefer-iterator-collection/index.ts';
 import { PREFER_PREFIX_INCREMENT } from './rules/prefer-prefix-increment/index.ts';
 import { PREFER_QUERY_KEY_CONTEXT } from './rules/prefer-query-key-context/index.ts';
+import { PREFER_SCALAR_CONSTANTS } from './rules/prefer-scalar-constants/index.ts';
 import { PREFER_SHADOWING } from './rules/prefer-shadowing/index.ts';
 import { PREFER_SWITCH_LOOKUP } from './rules/prefer-switch-lookup/index.ts';
 import { PREFER_SWITCH } from './rules/prefer-switch/index.ts';
@@ -128,6 +129,7 @@ function createPlugin() {
 			'prefer-hoisted-regex': PREFER_HOISTED_REGEX,
 			'prefer-iterator-collection': PREFER_ITERATOR_COLLECTION,
 			'prefer-prefix-increment': PREFER_PREFIX_INCREMENT,
+			'prefer-scalar-constants': PREFER_SCALAR_CONSTANTS,
 			'prefer-shadowing': PREFER_SHADOWING,
 			'prefer-query-key-context': PREFER_QUERY_KEY_CONTEXT,
 			'prefer-switch': decisions(PREFER_SWITCH),
