@@ -39,6 +39,7 @@ export const SVELTE: SvelteEntry = {
 				'prefer-const': 'off',
 				'svelte/prefer-const': 'error',
 				'slopstopper/no-assembled-class-names': 'error',
+				'slopstopper/prefer-class-conditions': 'error',
 			},
 		},
 	],

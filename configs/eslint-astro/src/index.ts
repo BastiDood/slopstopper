@@ -25,6 +25,7 @@ export const ASTRO: AstroEntry = {
 			plugins: { slopstopper: PLUGIN },
 			rules: {
 				'slopstopper/no-assembled-class-names': 'error',
+				'slopstopper/prefer-class-conditions': 'error',
 			},
 			languageOptions: {
 				parserOptions: {

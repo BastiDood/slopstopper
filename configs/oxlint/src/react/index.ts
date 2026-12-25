@@ -101,6 +101,7 @@ export const REACT = {
 			'react/void-dom-elements-no-children': 'error',
 			'react/void-use-memo': 'error',
 			'slopstopper/no-assembled-class-names': 'error',
+			'slopstopper/prefer-class-conditions': 'error',
 		},
 	},
 	restrictions: {

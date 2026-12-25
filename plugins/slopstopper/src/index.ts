@@ -51,6 +51,7 @@ import { NO_UNSAFE_DICTIONARY_TYPE } from './rules/no-unsafe-dictionary-type/ind
 import { NO_UNTYPED_EMPTY_INITIALIZER } from './rules/no-untyped-empty-initializer/index.ts';
 import { NO_USELESS_ALIAS } from './rules/no-useless-alias/index.ts';
 import { PREFER_CALLER_GUARD } from './rules/prefer-caller-guard/index.ts';
+import { PREFER_CLASS_CONDITIONS } from './rules/prefer-class-conditions/index.ts';
 import { PREFER_CLASS_OVER_FACTORY } from './rules/prefer-class-over-factory/index.ts';
 import { PREFER_DE_MORGAN } from './rules/prefer-de-morgan/index.ts';
 import { PREFER_DISCRIMINATED_UNION } from './rules/prefer-discriminated-union/index.ts';
@@ -125,6 +126,7 @@ function createPlugin() {
 			'no-untyped-empty-initializer': NO_UNTYPED_EMPTY_INITIALIZER,
 			'no-useless-alias': NO_USELESS_ALIAS,
 			'prefer-caller-guard': PREFER_CALLER_GUARD,
+			'prefer-class-conditions': PREFER_CLASS_CONDITIONS,
 			'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
 			'prefer-de-morgan': PREFER_DE_MORGAN,
 			'prefer-discriminated-union': PREFER_DISCRIMINATED_UNION,
