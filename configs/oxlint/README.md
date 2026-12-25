@@ -69,7 +69,9 @@ The assignment check permits standalone writes and direct initialization or upda
 | `@bastidood/oxlint-config/tanstack/query`       | Enables the slopstopper TanStack Query rules: `prefer-query-key-context`, `no-defaulted-query-key`, `no-standalone-mutate-async`, and `no-mutate-callback-cache-update`                                                                         |
 | `@bastidood/oxlint-config/tanstack/table`       | Enables the slopstopper TanStack Table rules: `prefer-table-atoms`, `require-table-state-pairs`, `no-render-scoped-table-schema`, and `require-exclusive-indeterminate`; bans `stockFeatures` and reading column templates outside `FlexRender` |
 | `@bastidood/oxlint-config/next`                 | Next.js rules                                                                                                                                                                                                                                   |
+| `@bastidood/oxlint-config/valibot`              | Enables the slopstopper Valibot rule `prefer-discriminated-union`                                                                                                                                                                               |
 | `@bastidood/oxlint-config/vitest`               | Vitest rules                                                                                                                                                                                                                                    |
+| `@bastidood/oxlint-config/zod`                  | Enables the slopstopper Zod rule `prefer-discriminated-union`                                                                                                                                                                                   |
 
 ## Limitations
 

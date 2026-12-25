@@ -24,7 +24,9 @@
 		"./tanstack/query": "./src/tanstack/query.ts",
 		"./tanstack/table": "./src/tanstack/table.ts",
 		"./next": "./src/next.ts",
+		"./valibot": "./src/valibot.ts",
 		"./vitest": "./src/vitest.ts",
+		"./zod": "./src/zod.ts",
 		"./node": "./src/node.ts"
 	},
 	"files": [
@@ -43,7 +45,9 @@
 			"./tanstack/query": "./dist/tanstack/query.mjs",
 			"./tanstack/table": "./dist/tanstack/table.mjs",
 			"./next": "./dist/next.mjs",
+			"./valibot": "./dist/valibot.mjs",
 			"./vitest": "./dist/vitest.mjs",
+			"./zod": "./dist/zod.mjs",
 			"./node": "./dist/node.mjs"
 		}
 	},

@@ -52,6 +52,7 @@ import { NO_USELESS_ALIAS } from './rules/no-useless-alias/index.ts';
 import { PREFER_CALLER_GUARD } from './rules/prefer-caller-guard/index.ts';
 import { PREFER_CLASS_OVER_FACTORY } from './rules/prefer-class-over-factory/index.ts';
 import { PREFER_DE_MORGAN } from './rules/prefer-de-morgan/index.ts';
+import { PREFER_DISCRIMINATED_UNION } from './rules/prefer-discriminated-union/index.ts';
 import { PREFER_EARLY_RETURN } from './rules/prefer-early-return/index.ts';
 import { PREFER_FLAT_PROMISE_ALL } from './rules/prefer-flat-promise-all/index.ts';
 import { PREFER_HOISTED_REGEX } from './rules/prefer-hoisted-regex/index.ts';
@@ -124,6 +125,7 @@ function createPlugin() {
 			'prefer-caller-guard': PREFER_CALLER_GUARD,
 			'prefer-class-over-factory': PREFER_CLASS_OVER_FACTORY,
 			'prefer-de-morgan': PREFER_DE_MORGAN,
+			'prefer-discriminated-union': PREFER_DISCRIMINATED_UNION,
 			'prefer-early-return': decisions(PREFER_EARLY_RETURN),
 			'prefer-flat-promise-all': PREFER_FLAT_PROMISE_ALL,
 			'prefer-hoisted-regex': PREFER_HOISTED_REGEX,

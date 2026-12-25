@@ -6,14 +6,24 @@ import { CORE } from './core.ts';
 import { NODE } from './node.ts';
 import { TANSTACK_QUERY } from './tanstack/query.ts';
 import { TANSTACK_TABLE } from './tanstack/table.ts';
+import { VALIBOT } from './valibot.ts';
 import { VITEST } from './vitest.ts';
+import { ZOD } from './zod.ts';
 
 const TYPESCRIPT_PREFIX = '@typescript-eslint/';
 const PLUGINS: Record<string, ESLint.Plugin> = {};
 const SYNTAX_RULES: Linter.RulesRecord = {};
 const TYPE_AWARE_RULE_NAMES: string[] = [];
 
-for (const { plugins, rules } of compose(CORE, NODE, VITEST, TANSTACK_QUERY, TANSTACK_TABLE)) {
+for (const { plugins, rules } of compose(
+	CORE,
+	NODE,
+	VITEST,
+	TANSTACK_QUERY,
+	TANSTACK_TABLE,
+	VALIBOT,
+	ZOD,
+)) {
 	Object.assign(PLUGINS, plugins);
 	if (typeof rules === 'undefined') continue;
 	for (const name in rules) {
