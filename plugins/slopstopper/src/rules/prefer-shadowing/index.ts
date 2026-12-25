@@ -2,8 +2,6 @@ import {
 	type Context,
 	defineRule,
 	type ESTree,
-	type Fix,
-	type Range,
 	type Scope,
 	type SourceCode,
 	type Variable,
@@ -15,7 +13,8 @@ import { unwrap } from '#ast/discriminant.ts';
 import { outermostUse } from '#ast/members.ts';
 import { BINDABLE_NAME_REGEX, isReservedWord } from '#ast/names.ts';
 import { propertyName } from '#ast/property-keys.ts';
-import { dropsComment, isWithin } from '#ast/ranges.ts';
+import { isWithin } from '#ast/ranges.ts';
+import { renameFixes } from '#ast/rename.ts';
 
 const SUFFIX_REGEX = /(?:_?\d+|_+|Inner|Local)$/u;
 const PREFIX_REGEX = /^(?:inner|local|shadow)(?=[A-Z])/u;
@@ -205,64 +204,14 @@ function conflicts(scope: Scope, target: string) {
 	);
 }
 
-function planEdit(
-	sourceCode: SourceCode,
-	{ variable: { name, references, scope }, id, start, automatic, target }: Candidate,
-) {
-	const token = sourceCode.getFirstToken(id);
-	if (token === null) return null;
+function planEdit(sourceCode: SourceCode, { variable, id, start, automatic, target }: Candidate) {
+	const fixes = renameFixes(sourceCode, variable, { id, start, target });
+	if (fixes === null) return null;
 
-	const range: Range = [start, token.range[1]];
-	if (dropsComment(sourceCode, { range, kept: [] })) return null;
-
-	// The scope manager does not include references in JSDoc tags.
-	for (const comment of sourceCode.getCommentsInside(scope.block)) {
-		if (
-			comment.type === 'Block' &&
-			comment.value.startsWith('*') &&
-			comment.value.includes('@') &&
-			(comment.value.includes(name) || comment.value.includes(target))
-		) {
-			return null;
-		}
-	}
-
-	const fixes: Fix[] = [{ range, text: target }];
-	const seen = new Set<number>([id.range[0]]);
-	let suggest = !automatic || hasAnonymousDefault(id);
-	for (const { identifier } of references) {
-		const { range, parent } = identifier;
-		if (seen.has(range[0])) continue;
-		seen.add(range[0]);
-		if (
-			sourceCode.getText(identifier) !== name ||
-			parent.type.startsWith('Svelte') ||
-			(parent.type.startsWith('JSX') && parent.type !== 'JSXExpressionContainer')
-		) {
-			return null;
-		}
-
-		const owner =
-			parent.type === 'AssignmentPattern' && parent.left === identifier
-				? parent.parent
-				: parent;
-		const shorthand =
-			owner.type === 'Property' &&
-			owner.shorthand &&
-			(owner.value === identifier || owner.value === parent);
-		if (shorthand && name === '__proto__') return null;
-		if (
-			parent.type === 'ForOfStatement' &&
-			parent.left === identifier &&
-			target === 'async' &&
-			!parent.await
-		) {
-			return null;
-		}
-		if (hasAnonymousDefault(outermostUse(identifier))) suggest = true;
-		fixes.push({ range, text: shorthand ? `${name}: ${target}` : target });
-	}
-
+	const suggest =
+		!automatic ||
+		hasAnonymousDefault(id) ||
+		variable.references.some(({ identifier }) => hasAnonymousDefault(outermostUse(identifier)));
 	return { suggest, fix: () => fixes };
 }
 
