@@ -19,7 +19,8 @@ export interface RestrictedGlobal {
 }
 
 export interface RestrictedProperty {
-	readonly object: string;
+	/** The object that holds the property. Omit it to restrict the property on every object. */
+	readonly object?: string;
 	readonly property: string;
 	readonly message: string;
 }
