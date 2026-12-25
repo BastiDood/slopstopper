@@ -1,28 +1,28 @@
-import type { ESTree, SourceCode } from '@oxlint/plugins';
+import type { ESTree } from '@oxlint/plugins';
 
 import { onlyElement } from '#arrays.ts';
-import { resolvedVariable } from '#ast/bindings.ts';
+import type { BindingIndex } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 
 const ZOD_PACKAGE_REGEX = /^zod(?:\/|$)/u;
 
 /** A function of a schema library that a callee names, or `null` when the callee names anything else. */
-export function schemaFunction(sourceCode: SourceCode, callee: ESTree.Expression) {
+export function schemaFunction(bindings: BindingIndex, callee: ESTree.Expression) {
 	const node = unwrap(callee);
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only names and members name an import, so `default` covers the rest.
 	switch (node.type) {
 		case 'Identifier':
-			return namedFunction(sourceCode, node);
+			return namedFunction(bindings, node);
 		case 'MemberExpression':
-			return memberFunction(sourceCode, node);
+			return memberFunction(bindings, node);
 		default:
 			return null;
 	}
 }
 
 /** The function that a named import binds, such as `union` in `import { union } from 'valibot'`. */
-function namedFunction(sourceCode: SourceCode, identifier: ESTree.IdentifierReference) {
-	const specifier = importSpecifier(sourceCode, identifier);
+function namedFunction(bindings: BindingIndex, identifier: ESTree.IdentifierReference) {
+	const specifier = importSpecifier(bindings, identifier);
 	if (specifier?.type !== 'ImportSpecifier') return null;
 
 	const library = libraryOf(specifier);
@@ -31,12 +31,12 @@ function namedFunction(sourceCode: SourceCode, identifier: ESTree.IdentifierRefe
 
 /** The function that a member of an imported namespace names, such as `v.union` or `z.union`. */
 function memberFunction(
-	sourceCode: SourceCode,
+	bindings: BindingIndex,
 	{ object, property, computed }: ESTree.MemberExpression,
 ) {
 	if (object.type !== 'Identifier' || property.type !== 'Identifier' || computed) return null;
 
-	const specifier = importSpecifier(sourceCode, object);
+	const specifier = importSpecifier(bindings, object);
 	if (specifier === null) return null;
 	// `z` is the only named import that holds the functions of its library.
 	if (specifier.type === 'ImportSpecifier' && importedName(specifier) !== 'z') return null;
@@ -46,8 +46,8 @@ function memberFunction(
 }
 
 /** The import specifier that binds an identifier, or `null` when the identifier is no import. */
-function importSpecifier(sourceCode: SourceCode, identifier: ESTree.IdentifierReference) {
-	const variable = resolvedVariable(sourceCode, identifier);
+function importSpecifier(bindings: BindingIndex, identifier: ESTree.IdentifierReference) {
+	const variable = bindings.resolve(identifier);
 	if (variable === null) return null;
 
 	const definition = onlyElement(variable.defs);
@@ -70,9 +70,11 @@ function importedName({ imported }: ESTree.ImportSpecifier) {
 }
 
 function libraryOf({ parent }: ESTree.Node) {
-	if (parent?.type !== 'ImportDeclaration') return null;
+	return parent?.type === 'ImportDeclaration' ? schemaLibrary(parent) : null;
+}
 
-	const { value } = parent.source;
+/** The schema library that a declaration imports, or `null` for any other module. */
+export function schemaLibrary({ source: { value } }: ESTree.ImportDeclaration) {
 	if (value === 'valibot') return 'valibot' as const;
 	return ZOD_PACKAGE_REGEX.test(value) ? ('zod' as const) : null;
 }

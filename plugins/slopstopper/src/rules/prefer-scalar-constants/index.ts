@@ -58,13 +58,26 @@ function checkVariable(context: Context, scope: Scope, variable: Variable) {
 
 	const { parent: declaration } = definition;
 	const { name } = variable;
-	const constants = scalarFields(sourceCode, name, init);
-	const [example] = constants?.values() ?? [];
-	if (constants === null || typeof example === 'undefined') return;
+	const object = unwrap(init);
+	if (object.type !== 'ObjectExpression') return;
 
 	const exported = isExportedVariable(variable);
-	const reads = fieldReads(variable, constants);
+	const reads = fieldReads(variable);
 	if (reads === null || (reads.length === 0 && !exported)) return;
+
+	const fields = scalarFields(sourceCode, object);
+	if (fields === null || !reads.every(({ field }) => fields.has(field))) return;
+
+	const constants = new Map<string, Constant>();
+	for (const [field, value] of fields) {
+		constants.set(field, {
+			name: toConstantCase(`${name}_${field}`),
+			text: sourceCode.getText(value),
+		});
+	}
+
+	const [example] = constants.values();
+	if (typeof example === 'undefined') return;
 
 	const diagnostic = {
 		node: id,
@@ -89,34 +102,8 @@ function checkVariable(context: Context, scope: Scope, variable: Variable) {
 	}
 }
 
-/** The constant that replaces each field of an object literal of scalars, or `null` for any other expression. */
-function scalarFields(sourceCode: SourceCode, objectName: string, init: ESTree.Expression) {
-	const object = unwrap(init);
-	if (object.type !== 'ObjectExpression') return null;
-
-	const constants = new Map<string, Constant>();
-	for (const property of object.properties) {
-		if (property.type === 'SpreadElement') return null;
-
-		const field = propertyName(property.key, property.computed);
-		if (
-			field === null ||
-			field === '__proto__' ||
-			constants.has(field) ||
-			!isScalarConstant(sourceCode, property.value)
-		) {
-			return null;
-		}
-		constants.set(field, {
-			name: toConstantCase(`${objectName}_${field}`),
-			text: sourceCode.getText(property.value),
-		});
-	}
-	return constants;
-}
-
-/** The reads of known fields, or `null` when a reference uses the object as a whole or changes it. */
-function fieldReads({ references }: Variable, constants: ReadonlyMap<string, Constant>) {
+/** The reads of static fields, or `null` when a reference uses the object as a whole or changes it. */
+function fieldReads({ references }: Variable) {
 	const reads: Read[] = [];
 	for (const { identifier, init } of references) {
 		if (init || isExportSpecifier(identifier)) continue;
@@ -126,11 +113,31 @@ function fieldReads({ references }: Variable, constants: ReadonlyMap<string, Con
 		if (parent.property.type === 'PrivateIdentifier' || isChanged(parent)) return null;
 
 		const field = propertyName(parent.property, parent.computed);
-		const constant = field === null ? null : constants.get(field);
-		if (constant === null || typeof constant === 'undefined') return null;
-		reads.push({ member: parent, replacement: constant.name });
+		if (field === null) return null;
+		reads.push({ member: parent, field });
 	}
 	return reads;
+}
+
+/** The value of each field of an object literal, or `null` when a field is no scalar constant. */
+function scalarFields(sourceCode: SourceCode, { properties }: ESTree.ObjectExpression) {
+	const fields = new Map<string, ESTree.Expression>();
+	for (const property of properties) {
+		if (property.type === 'SpreadElement') return null;
+
+		const { key, computed, value } = property;
+		const field = propertyName(key, computed);
+		if (
+			field === null ||
+			field === '__proto__' ||
+			fields.has(field) ||
+			!isScalarConstant(sourceCode, value)
+		) {
+			return null;
+		}
+		fields.set(field, value);
+	}
+	return fields;
 }
 
 /** Whether a member is assigned, updated, deleted, or bound by a destructuring pattern. */
@@ -211,8 +218,11 @@ function splitFixes(
 		.toArray()
 		.join(separator);
 	const fixes: Fix[] = [{ range, text }];
-	for (const { member, replacement } of reads) {
-		fixes.push({ range: member.range, text: replacement });
+	for (const { member, field } of reads) {
+		const constant = constants.get(field);
+		if (typeof constant !== 'undefined') {
+			fixes.push({ range: member.range, text: constant.name });
+		}
 	}
 	return fixes;
 }
@@ -224,7 +234,7 @@ interface Constant {
 
 interface Read {
 	readonly member: ESTree.MemberExpression;
-	readonly replacement: string;
+	readonly field: string;
 }
 
 interface Split {

@@ -1,10 +1,11 @@
-import { defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
+import { type Context, defineRule, type ESTree } from '@oxlint/plugins';
 
-import { firstConstInitializer, resolvedVariable } from '#ast/bindings.ts';
+import { BindingIndex, firstConstInitializer } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { outermostUse, outermostWrapper } from '#ast/members.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
 
-import { schemaFunction } from './library.ts';
+import { schemaFunction, schemaLibrary } from './library.ts';
 
 /** Reports a Valibot or Zod union of object schemas that a shared literal property tells apart. */
 export const PREFER_DISCRIMINATED_UNION = defineRule({
@@ -22,48 +23,87 @@ export const PREFER_DISCRIMINATED_UNION = defineRule({
 		schema: [],
 	},
 	create(context) {
-		const { sourceCode } = context;
+		const bindings = new BindingIndex(context.sourceCode);
 		return {
-			CallExpression({ callee, arguments: [first] }) {
-				if (typeof first === 'undefined' || first.type === 'SpreadElement') return;
-
-				const union = schemaFunction(sourceCode, callee);
-				if (union === null) return;
-
-				const { library, name, member } = union;
-				const target = discriminatedName(library, name);
-				if (target === null) return;
-
-				const tag = sharedTag(sourceCode, first);
-				if (tag === null) return;
-
-				const data = { name, target, tag };
-				context.report({
-					node: callee,
-					messageId: 'discriminate',
-					data,
-					// A named import would need a second import, so only a namespace member has a rewrite.
-					suggest:
-						member === null
-							? []
-							: [
-									{
-										messageId: 'rewrite',
-										data,
-										fix: fixer => [
-											fixer.replaceText(member, target),
-											fixer.insertTextBefore(
-												first,
-												`${JSON.stringify(tag)}, `,
-											),
-										],
-									},
-								],
-				});
+			ImportDeclaration(node) {
+				if (schemaLibrary(node) === null) return;
+				for (const { references } of context.sourceCode.getDeclaredVariables(node)) {
+					for (const { identifier } of references) {
+						const call = calledFrom(identifier);
+						if (call !== null) checkCall(context, bindings, call);
+					}
+				}
 			},
 		};
 	},
 });
+
+/** The call whose callee is an identifier, or its member that names a union, as in `union(...)` or `v.union(...)`. */
+function calledFrom(identifier: ESTree.Node) {
+	const { parent } = identifier;
+	if (parent?.type !== 'MemberExpression' || parent.object !== identifier) {
+		return callOf(outermostUse(identifier));
+	}
+
+	// Most members of a schema library build other schemas, so skip them before resolving anything.
+	const { property } = parent;
+	return property.type === 'Identifier' && isUnion(property.name)
+		? callOf(outermostWrapper(parent))
+		: null;
+}
+
+/** The call whose callee is a node, or `null` when the node is used in any other way. */
+function callOf(callee: ESTree.Node) {
+	const { parent } = callee;
+	return parent?.type === 'CallExpression' && parent.callee === callee ? parent : null;
+}
+
+function isUnion(name: string) {
+	switch (name) {
+		case 'union':
+		case 'unionAsync':
+			return true;
+		default:
+			return false;
+	}
+}
+
+function checkCall(
+	context: Context,
+	bindings: BindingIndex,
+	{ callee, arguments: [first] }: ESTree.CallExpression,
+) {
+	const union = schemaFunction(bindings, callee);
+	if (union === null || typeof first === 'undefined' || first.type === 'SpreadElement') return;
+
+	const { library, name, member } = union;
+	const target = discriminatedName(library, name);
+	if (target === null) return;
+
+	const tag = sharedTag(bindings, first);
+	if (tag === null) return;
+
+	const data = { name, target, tag };
+	context.report({
+		node: callee,
+		messageId: 'discriminate',
+		data,
+		// A named import would need a second import, so only a namespace member has a rewrite.
+		suggest:
+			member === null
+				? []
+				: [
+						{
+							messageId: 'rewrite',
+							data,
+							fix: fixer => [
+								fixer.replaceText(member, target),
+								fixer.insertTextBefore(first, `${JSON.stringify(tag)}, `),
+							],
+						},
+					],
+	});
+}
 
 /** The discriminated counterpart of a union function, or `null` when the function is no union. */
 function discriminatedName(library: 'valibot' | 'zod', name: string) {
@@ -78,15 +118,15 @@ function discriminatedName(library: 'valibot' | 'zod', name: string) {
 }
 
 /** The property that holds a different literal in every option of a union, or `null` when no property does. */
-function sharedTag(sourceCode: SourceCode, options: ESTree.Expression) {
-	const array = constantValue(sourceCode, options);
+function sharedTag(bindings: BindingIndex, options: ESTree.Expression) {
+	const array = constantValue(bindings, options);
 	if (array.type !== 'ArrayExpression' || array.elements.length < 2) return null;
 
 	const branches: Map<string, Tag>[] = [];
 	for (const element of array.elements) {
 		if (element === null || element.type === 'SpreadElement') return null;
 
-		const tags = literalTags(sourceCode, element);
+		const tags = literalTags(bindings, element);
 		if (tags === null) return null;
 		branches.push(tags);
 	}
@@ -106,11 +146,11 @@ function sharedTag(sourceCode: SourceCode, options: ESTree.Expression) {
 }
 
 /** The literal properties of an object schema by name, or `null` when the expression is no such schema. */
-function literalTags(sourceCode: SourceCode, expression: ESTree.Expression) {
-	const call = constantValue(sourceCode, expression);
+function literalTags(bindings: BindingIndex, expression: ESTree.Expression) {
+	const call = constantValue(bindings, expression);
 	if (call.type !== 'CallExpression') return null;
 
-	const schema = schemaFunction(sourceCode, call.callee);
+	const schema = schemaFunction(bindings, call.callee);
 	if (schema === null || !isObjectSchema(schema.name)) return null;
 
 	// oxlint-disable-next-line slopstopper/require-array-rest -- Only the first argument holds the properties.
@@ -128,18 +168,18 @@ function literalTags(sourceCode: SourceCode, expression: ESTree.Expression) {
 		const key = propertyName(property.key, property.computed);
 		if (key === null) continue;
 
-		const tag = literalTag(sourceCode, property.value);
+		const tag = literalTag(bindings, property.value);
 		if (tag !== null) tags.set(key, tag);
 	}
 	return tags;
 }
 
 /** The value of a `literal('a')` or `literal(Enum.Member)` schema, or `null` for any other schema. */
-function literalTag(sourceCode: SourceCode, expression: ESTree.Expression): Tag | null {
-	const call = constantValue(sourceCode, expression);
+function literalTag(bindings: BindingIndex, expression: ESTree.Expression): Tag | null {
+	const call = constantValue(bindings, expression);
 	if (call.type !== 'CallExpression') return null;
 
-	const schema = schemaFunction(sourceCode, call.callee);
+	const schema = schemaFunction(bindings, call.callee);
 	if (schema?.name !== 'literal') return null;
 
 	// oxlint-disable-next-line slopstopper/require-array-rest -- Only the first argument holds the value.
@@ -150,13 +190,18 @@ function literalTag(sourceCode: SourceCode, expression: ESTree.Expression): Tag 
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only literals and enum members have a value that the file fixes, so `default` covers the rest.
 	switch (value.type) {
 		case 'Literal':
-			return { owner: null, value: literalKey(value.value) ?? sourceCode.getText(value) };
+			return {
+				owner: null,
+				value: literalKey(value.value) ?? bindings.sourceCode.getText(value),
+			};
 		case 'MemberExpression': {
 			const { object, property, computed } = value;
 			if (property.type === 'PrivateIdentifier') return null;
 
 			const member = propertyName(property, computed);
-			return member === null ? null : { owner: sourceCode.getText(object), value: member };
+			return member === null
+				? null
+				: { owner: bindings.sourceCode.getText(object), value: member };
 		}
 		default:
 			return null;
@@ -164,11 +209,11 @@ function literalTag(sourceCode: SourceCode, expression: ESTree.Expression): Tag 
 }
 
 /** The initializer of a `const` that an expression names, or the expression itself. */
-function constantValue(sourceCode: SourceCode, expression: ESTree.Expression) {
+function constantValue(bindings: BindingIndex, expression: ESTree.Expression) {
 	const node = unwrap(expression);
 	if (node.type !== 'Identifier') return node;
 
-	const variable = resolvedVariable(sourceCode, node);
+	const variable = bindings.resolve(node);
 	const init = variable === null ? null : firstConstInitializer(variable);
 	return init === null ? node : unwrap(init);
 }

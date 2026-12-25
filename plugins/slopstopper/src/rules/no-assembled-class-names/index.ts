@@ -1,8 +1,9 @@
 import { type Context, defineRule, type ESTree, type Variable } from '@oxlint/plugins';
 
-import { firstConstInitializer, unvisitedVariable } from '#ast/bindings.ts';
+import { BindingIndex, firstConstInitializer } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { methodName } from '#ast/known-arrays.ts';
+import { isSvelteComponent } from '#ast/svelte.ts';
 
 /** Matches the word `class` or `classes` in a name, as in `className`, `inputClass`, `class:list`, or `active-class`. */
 const CLASS_NAME_REGEX = /(?:^|[-:])class(?:es)?(?=$|[-:A-Z])|Class(?:es)?(?=$|[-:A-Z])/u;
@@ -20,43 +21,48 @@ export const NO_ASSEMBLED_CLASS_NAMES = defineRule({
 	},
 	create(context) {
 		const walk = new ClassWalk(context);
-		return {
-			JSXAttribute({ name, value }) {
-				if (value?.type !== 'JSXExpressionContainer') return;
+		return isSvelteComponent(context.filename)
+			? {
+					// Several values mix text and expressions, as in `class="a {b}"`.
+					'SvelteAttribute[key.name=/class/i][value.length>1]'(node: ESTree.Node) {
+						walk.report(node);
+					},
+					'SvelteAttribute[key.name=/class/i][value.length=1] > SvelteMustacheTag > .expression'(
+						node: ESTree.Expression,
+					) {
+						walk.visit(node);
+					},
+				}
+			: {
+					JSXAttribute({ name, value }) {
+						if (value?.type !== 'JSXExpressionContainer') return;
 
-				const label =
-					name.type === 'JSXIdentifier'
-						? name.name
-						: `${name.namespace.name}:${name.name.name}`;
-				if (CLASS_NAME_REGEX.test(label)) walk.visit(value.expression);
-			},
-			// `astro-eslint-parser` gives an attribute such as class=`a ${b}` a node of its own.
-			'AstroTemplateLiteralAttribute[name.name=/class/i] > JSXExpressionContainer > TemplateLiteral'(
-				node: ESTree.Node,
-			) {
-				if (node.type === 'TemplateLiteral') walk.visit(node);
-			},
-			// In `svelte-eslint-parser`, several values mix text and expressions, as in `class="a {b}"`.
-			'SvelteAttribute[key.name=/class/i][value.length>1]'(node: ESTree.Node) {
-				walk.report(node);
-			},
-			'SvelteAttribute[key.name=/class/i][value.length=1] > SvelteMustacheTag > .expression'(
-				node: ESTree.Expression,
-			) {
-				walk.visit(node);
-			},
-		};
+						const label =
+							name.type === 'JSXIdentifier'
+								? name.name
+								: `${name.namespace.name}:${name.name.name}`;
+						if (CLASS_NAME_REGEX.test(label)) walk.visit(value.expression);
+					},
+					// `astro-eslint-parser` gives an attribute such as class=`a ${b}` a node of its own.
+					'AstroTemplateLiteralAttribute[name.name=/class/i] > JSXExpressionContainer > TemplateLiteral'(
+						node: ESTree.Node,
+					) {
+						if (node.type === 'TemplateLiteral') walk.visit(node);
+					},
+				};
 	},
 });
 
 /** Follows the expressions that supply class names. Each string is reported once, whichever attributes read it. */
 class ClassWalk {
 	readonly #context: Context;
+	readonly #bindings: BindingIndex;
 	readonly #reported = new Set<ESTree.Node>();
-	readonly #followed: Variable[] = [];
+	readonly #followed = new Set<Variable>();
 
 	constructor(context: Context) {
 		this.#context = context;
+		this.#bindings = new BindingIndex(context.sourceCode);
 	}
 
 	visit(expression: ESTree.Expression | ESTree.JSXEmptyExpression) {
@@ -131,8 +137,9 @@ class ClassWalk {
 	}
 
 	#visitConstant(identifier: ESTree.IdentifierReference) {
-		const variable = unvisitedVariable(this.#context.sourceCode, this.#followed, identifier);
-		if (variable === null) return;
+		const variable = this.#bindings.resolve(identifier);
+		if (variable === null || this.#followed.has(variable)) return;
+		this.#followed.add(variable);
 
 		const init = firstConstInitializer(variable);
 		if (init !== null) this.visit(init);

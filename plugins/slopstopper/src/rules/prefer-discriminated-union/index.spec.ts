@@ -38,6 +38,21 @@ OXLINT_RULE_TESTER.run('prefer-discriminated-union', PREFER_DISCRIMINATED_UNION,
 			],
 		},
 		{
+			// A parenthesized optional chain wraps the callee.
+			code: `${VALIBOT} (v?.union)([v.object({ type: v.literal("a") }), v.object({ type: v.literal("b") })]);`,
+			errors: [
+				{
+					messageId: 'discriminate',
+					suggestions: [
+						{
+							messageId: 'rewrite',
+							output: `${VALIBOT} (v?.variant)("type", [v.object({ type: v.literal("a") }), v.object({ type: v.literal("b") })]);`,
+						},
+					],
+				},
+			],
+		},
+		{
 			// Options and enum members behind constants, and a shared property that is no tag.
 			code: `${VALIBOT} const Ok = v.strictObject({ ...base, v: v.literal(1), status: v.literal(Status.Ok) }); const Bad = v.looseObject({ v: v.literal(1), status: v.literal(Status.Bad) }); v.unionAsync([Ok, Bad]);`,
 			errors: [
