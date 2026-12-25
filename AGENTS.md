@@ -2,6 +2,10 @@
 
 A monorepo of strict, composable lint, format, and TypeScript configurations for combating sloppy code from coding agents.
 
+## Core Principle
+
+This project is opinionated by design. Rules take no options. Consumers supply only project-specific details such as file paths. Every rule is either enforced or absent. Rules for a library or a framework ship in an entry for that library.
+
 ## Typical Workflow
 
 After implementing a feature, fixing a bug, refactoring modules, or any other notable change to the codebase:
