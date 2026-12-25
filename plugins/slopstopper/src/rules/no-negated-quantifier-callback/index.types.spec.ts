@@ -3,7 +3,7 @@ import { eslintRule, TYPED_RULE_TESTER, UNTYPED_RULE_TESTER } from '#testing/esl
 import { NO_NEGATED_QUANTIFIER_CALLBACK } from './index.ts';
 
 const RULE = eslintRule(NO_NEGATED_QUANTIFIER_CALLBACK);
-const data = { quantifier: 'every', dual: 'some' };
+const DATA = { quantifier: 'every', dual: 'some' };
 
 TYPED_RULE_TESTER.run('no-negated-quantifier-callback', RULE, {
 	valid: [],
@@ -12,7 +12,7 @@ TYPED_RULE_TESTER.run('no-negated-quantifier-callback', RULE, {
 		{
 			code: 'declare const xs: readonly number[]; const v = xs.every(x => !x);',
 			output: 'declare const xs: readonly number[]; const v = !xs.some(x => x);',
-			errors: [{ messageId: 'negatedQuantifierCallback', data }],
+			errors: [{ messageId: 'negatedQuantifierCallback', data: DATA }],
 		},
 	],
 });
@@ -27,11 +27,11 @@ UNTYPED_RULE_TESTER.run('no-negated-quantifier-callback', RULE, {
 			errors: [
 				{
 					messageId: 'negatedQuantifierCallback',
-					data,
+					data: DATA,
 					suggestions: [
 						{
 							messageId: 'rewriteWithDual',
-							data,
+							data: DATA,
 							output: 'declare const xs: readonly number[]; const v = !xs.some(x => x);',
 						},
 					],

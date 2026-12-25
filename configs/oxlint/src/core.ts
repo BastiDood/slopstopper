@@ -333,6 +333,7 @@ export const CORE = {
 			'slopstopper/prefer-typeof-undefined': 'error',
 			'slopstopper/prefer-while-true': 'error',
 			'slopstopper/require-array-rest': 'error',
+			'slopstopper/require-constant-case': 'error',
 			'slopstopper/stepdown-order': 'error',
 			'sort-keys': 'off',
 			'symbol-description': 'error',

@@ -2,8 +2,8 @@ import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
 import { PREFER_SHADOWING } from './index.ts';
 
-const shadow = { messageId: 'shadow' };
-const rename = { messageId: 'rename' };
+const SHADOW = { messageId: 'shadow' };
+const RENAME = { messageId: 'rename' };
 OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 	valid: [
 		'const x=1; try{}catch({x:innerX}){const x=2;}',
@@ -30,17 +30,17 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 		{
 			code: 'const x=a; function f(){const {x:innerX}=row; /** @type {typeof innerX} */ let current;}',
 			output: null,
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const user=a; function f(){const innerUser2=row; use(innerUser2);}',
 			output: null,
 			errors: [
 				{
-					...shadow,
+					...SHADOW,
 					suggestions: [
 						{
-							...rename,
+							...RENAME,
 							output: 'const user=a; function f(){const user=row; use(user);}',
 						},
 					],
@@ -50,47 +50,47 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 		{
 			code: 'const x=a; function f(){const {x:innerX}=b;{use(innerX);const {x:localX}=c;use(localX)}}',
 			output: 'const x=a; function f(){const {x}=b;{use(x);const {x:localX}=c;use(localX)}}',
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const async = a; { let {async: innerAsync} = row; for (innerAsync of rows) use(innerAsync); }',
 			output: null,
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const x=1; {let {x:innerX}=row; innerX! = () => 1;}',
 			output: null,
 			errors: [
 				{
-					...shadow,
-					suggestions: [{ ...rename, output: 'const x=1; {let {x}=row; x! = () => 1;}' }],
+					...SHADOW,
+					suggestions: [{ ...RENAME, output: 'const x=1; {let {x}=row; x! = () => 1;}' }],
 				},
 			],
 		},
 		{
 			code: 'const user = a; rows.map(({user: innerUser}) => ({innerUser}));',
 			output: 'const user = a; rows.map(({user}) => ({innerUser: user}));',
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const user = a; { let {nested: {["user"]: user2 = fallback}} = row; user2++; ({user2} = obj); }',
 			output: 'const user = a; { let {nested: {user = fallback}} = row; user++; ({user2: user} = obj); }',
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const user = a; for (const {user: localUser} of rows) run(() => localUser.id);',
 			output: 'const user = a; for (const {user} of rows) run(() => user.id);',
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const range = a; { const {range: commentRange} = b; use(commentRange); }',
 			output: null,
 			errors: [
 				{
-					...shadow,
+					...SHADOW,
 					suggestions: [
 						{
-							...rename,
+							...RENAME,
 							output: 'const range = a; { const {range} = b; use(range); }',
 						},
 					],
@@ -102,9 +102,9 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 			output: null,
 			errors: [
 				{
-					...shadow,
+					...SHADOW,
 					suggestions: [
-						{ ...rename, output: 'const user = a; rows.map((user: User) => user.id);' },
+						{ ...RENAME, output: 'const user = a; rows.map((user: User) => user.id);' },
 					],
 				},
 			],
@@ -114,10 +114,10 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 			output: null,
 			errors: [
 				{
-					...shadow,
+					...SHADOW,
 					suggestions: [
 						{
-							...rename,
+							...RENAME,
 							output: 'const error = a; try {} catch (error) { log(error); }',
 						},
 					],
@@ -129,9 +129,9 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 			output: null,
 			errors: [
 				{
-					...shadow,
+					...SHADOW,
 					suggestions: [
-						{ ...rename, output: 'const user = a; function f({user = () => 1}) {}' },
+						{ ...RENAME, output: 'const user = a; function f({user = () => 1}) {}' },
 					],
 				},
 			],
@@ -139,12 +139,12 @@ OXLINT_RULE_TESTER.run('prefer-shadowing', PREFER_SHADOWING, {
 		{
 			code: 'const user = a; function f({user: /* keep */ innerUser}) {}',
 			output: null,
-			errors: [shadow],
+			errors: [SHADOW],
 		},
 		{
 			code: 'const user = a; function f({user: left}, {user: right}) {}',
 			output: null,
-			errors: [shadow, shadow],
+			errors: [SHADOW, SHADOW],
 		},
 	],
 });

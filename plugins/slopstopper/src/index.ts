@@ -65,6 +65,7 @@ import { PREFER_TABLE_ATOMS } from './rules/prefer-table-atoms/index.ts';
 import { PREFER_TYPEOF_UNDEFINED } from './rules/prefer-typeof-undefined/index.ts';
 import { PREFER_WHILE_TRUE } from './rules/prefer-while-true/index.ts';
 import { REQUIRE_ARRAY_REST } from './rules/require-array-rest/index.ts';
+import { REQUIRE_CONSTANT_CASE } from './rules/require-constant-case/index.ts';
 import { REQUIRE_EXCLUSIVE_INDETERMINATE } from './rules/require-exclusive-indeterminate/index.ts';
 import { REQUIRE_TABLE_STATE_PAIRS } from './rules/require-table-state-pairs/index.ts';
 import { STEPDOWN_ORDER } from './rules/stepdown-order/index.ts';
@@ -134,6 +135,7 @@ function createPlugin() {
 			'prefer-table-atoms': PREFER_TABLE_ATOMS,
 			'prefer-typeof-undefined': PREFER_TYPEOF_UNDEFINED,
 			'prefer-while-true': PREFER_WHILE_TRUE,
+			'require-constant-case': REQUIRE_CONSTANT_CASE,
 			'require-exclusive-indeterminate': REQUIRE_EXCLUSIVE_INDETERMINATE,
 			'require-table-state-pairs': REQUIRE_TABLE_STATE_PAIRS,
 			'require-array-rest': REQUIRE_ARRAY_REST,
