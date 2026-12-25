@@ -319,6 +319,9 @@ importers:
       '@bastidood/eslint-config':
         specifier: workspace:^
         version: link:../eslint
+      '@bastidood/eslint-plugin-slopstopper':
+        specifier: workspace:^
+        version: link:../../plugins/slopstopper
       eslint-plugin-astro:
         specifier: ^3.2.1
         version: 3.2.3(@typescript-eslint/parser@8.77.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))(eslint@10.17.0)(typescript-eslint@8.77.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))

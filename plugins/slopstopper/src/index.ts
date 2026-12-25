@@ -21,6 +21,7 @@ import { NO_AD_HOC_RETURN_TYPE } from './rules/no-ad-hoc-return-type/index.ts';
 import { NO_ALIAS_OBJECT_TYPE } from './rules/no-alias-object-type/index.ts';
 import { NO_ARRAY_FILTER_MAP } from './rules/no-array-filter-map/index.ts';
 import { NO_ARRAY_INDEXING } from './rules/no-array-indexing/index.ts';
+import { NO_ASSEMBLED_CLASS_NAMES } from './rules/no-assembled-class-names/index.ts';
 import { NO_CONDITIONAL_SPREAD } from './rules/no-conditional-spread/index.ts';
 import { NO_DEFAULTED_QUERY_KEY } from './rules/no-defaulted-query-key/index.ts';
 import { NO_EMPTY_ITERATION_FALLBACK } from './rules/no-empty-iteration-fallback/index.ts';
@@ -94,6 +95,7 @@ function createPlugin() {
 			'no-alias-object-type': intersections(NO_ALIAS_OBJECT_TYPE),
 			'no-array-filter-map': NO_ARRAY_FILTER_MAP,
 			'no-array-indexing': NO_ARRAY_INDEXING,
+			'no-assembled-class-names': NO_ASSEMBLED_CLASS_NAMES,
 			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
 			'no-empty-iteration-fallback': operands(NO_EMPTY_ITERATION_FALLBACK),

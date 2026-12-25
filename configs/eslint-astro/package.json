@@ -30,6 +30,7 @@
 		"check": "tsrs"
 	},
 	"dependencies": {
+		"@bastidood/eslint-plugin-slopstopper": "workspace:^",
 		"eslint-plugin-astro": "^3.2.1",
 		"typescript-eslint": "catalog:"
 	},

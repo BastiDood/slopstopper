@@ -3,6 +3,7 @@ import type { Entry } from '#compose/index.ts';
 export const REACT = {
 	config: {
 		plugins: ['react', 'react-perf'],
+		jsPlugins: [{ name: 'slopstopper', specifier: '@bastidood/eslint-plugin-slopstopper' }],
 		rules: {
 			'react-perf/jsx-no-jsx-as-prop': 'error',
 			'react-perf/jsx-no-new-array-as-prop': 'error',
@@ -99,6 +100,7 @@ export const REACT = {
 			'react/use-memo': 'error',
 			'react/void-dom-elements-no-children': 'error',
 			'react/void-use-memo': 'error',
+			'slopstopper/no-assembled-class-names': 'error',
 		},
 	},
 	restrictions: {

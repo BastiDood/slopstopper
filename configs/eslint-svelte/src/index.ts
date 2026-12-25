@@ -35,7 +35,11 @@ export const SVELTE: SvelteEntry = {
 				},
 			},
 			// `svelte/prefer-const` replaces the base rule, which reports runes such as `$derived`.
-			rules: { 'prefer-const': 'off', 'svelte/prefer-const': 'error' },
+			rules: {
+				'prefer-const': 'off',
+				'svelte/prefer-const': 'error',
+				'slopstopper/no-assembled-class-names': 'error',
+			},
 		},
 	],
 	extraFileExtensions: ['.svelte'],

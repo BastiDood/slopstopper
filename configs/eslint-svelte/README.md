@@ -31,7 +31,7 @@ If you also lint Astro, add `ignores: ['**/*.astro/**']` to this block to exclud
 
 | Entry point                                      | Contents                                                                                                      |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `@bastidood/eslint-config-svelte`                | Svelte rules and type-aware parsing; bans `$effect`                                                           |
+| `@bastidood/eslint-config-svelte`                | Svelte rules and type-aware parsing; bans `$effect` and class names assembled from parts                      |
 | `@bastidood/eslint-config-svelte/tanstack/table` | Reserved for Svelte Table rules; compose with `TANSTACK_TABLE` from `@bastidood/eslint-config/tanstack/table` |
 
 ## Limitations
