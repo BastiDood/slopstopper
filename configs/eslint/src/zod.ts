@@ -10,4 +10,5 @@ writeEslintRules(RULES, OXLINT_ZOD.config.rules);
 /** Zod schema rules, generated from the Oxlint `zod` entry point. */
 export const ZOD: Entry = {
 	configs: [{ name: '@bastidood/eslint-config/zod', rules: RULES }],
+	restrictions: OXLINT_ZOD.restrictions,
 };
