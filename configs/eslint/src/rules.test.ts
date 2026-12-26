@@ -133,6 +133,26 @@ const results = (items ?? []).map(render);`;
 	]);
 });
 
+test('CORE reports each inconsistent re-export once', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];
+	const code = `import { A, B, E } from './x.js';
+
+export { B, E };
+export { A, C } from './x.js';
+export { D } from './x.js';
+use(A, E);`;
+	const reports = linter.verify(code, config, 'probe.js');
+	expect(reports.map(({ line, messageId }) => [line, messageId])).toEqual([
+		[3, 'passedAlong'],
+		[4, 'repeatedSource'],
+	]);
+
+	const { output, messages } = linter.verifyAndFix(code, config, 'probe.js');
+	expect(messages).toEqual([]);
+	expect(output).toContain("export { B } from './x.js';");
+});
+
 test('CORE separates duplicate union branches from repeated expressions in distinct branches', () => {
 	const linter = new Linter({ cwd: import.meta.dirname });
 	const config = [{ files: ['**/*.ts'] }, ...compose(CORE)];

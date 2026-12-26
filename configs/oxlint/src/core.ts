@@ -286,6 +286,7 @@ export const CORE = {
 			radix: 'error',
 			'require-unicode-regexp': 'error',
 			'require-yield': 'error',
+			'slopstopper/consistent-re-exports': 'error',
 			'slopstopper/destructure-on-sight': 'error',
 			'slopstopper/group-related-statements': 'error',
 			'slopstopper/handle-or-rethrow': 'error',
@@ -572,7 +573,8 @@ export const CORE = {
 			'unicorn/prefer-dom-node-remove': 'error',
 			'unicorn/prefer-dom-node-text-content': 'error',
 			'unicorn/prefer-event-target': 'error',
-			'unicorn/prefer-export-from': 'error',
+			// `slopstopper/consistent-re-exports` decides per name, while this rule also reports names that the file uses.
+			'unicorn/prefer-export-from': 'off',
 			'unicorn/prefer-global-this': 'error',
 			'unicorn/prefer-import-meta-properties': 'error',
 			'unicorn/prefer-keyboard-event-key': 'error',
