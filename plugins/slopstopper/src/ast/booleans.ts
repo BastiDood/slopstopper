@@ -1,5 +1,11 @@
-import type { ESTree, SourceCode } from '@oxlint/plugins';
+import type { ESTree, SourceCode, Variable } from '@oxlint/plugins';
 
+import {
+	bindingAnnotation,
+	constInitializer,
+	resolvedVariable,
+	unwrittenDefinition,
+} from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { isUndefined } from '#ast/literals.ts';
 import { isComparison } from '#ast/operators.ts';
@@ -44,6 +50,50 @@ export function isVisiblyNonBoolean(sourceCode: SourceCode, node: ESTree.Express
 			return isUndefined(sourceCode, node);
 		default:
 			return false;
+	}
+}
+
+/**
+ * Whether an expression is a boolean by its syntax alone: a comparison, a `!`, a boolean literal, a binding with a
+ * `boolean` annotation, a `const` with such an initializer, or an `&&` or `||` of such operands.
+ */
+export function isVisiblyBoolean(sourceCode: SourceCode, expression: ESTree.Expression) {
+	const visited = new Set<Variable>();
+	return isBoolean(expression);
+
+	function isBoolean(value: ESTree.Expression): boolean {
+		const node = unwrap(value);
+		// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Any other expression can hold another value.
+		switch (node.type) {
+			case 'Literal':
+				return typeof node.value === 'boolean';
+			case 'UnaryExpression':
+				return !yieldsNonBoolean(node.operator);
+			case 'BinaryExpression':
+				return isComparison(node.operator);
+			case 'LogicalExpression':
+				return node.operator !== '??' && isBoolean(node.left) && isBoolean(node.right);
+			case 'Identifier': {
+				const variable = resolvedVariable(sourceCode, node);
+				if (variable === null) return false;
+				// The first visit decides. A repeated one adds nothing.
+				if (visited.has(variable)) return true;
+				visited.add(variable);
+
+				const definition = unwrittenDefinition(variable);
+				if (definition === null) return false;
+
+				const annotation = bindingAnnotation(definition);
+				if (annotation !== null) {
+					return annotation.typeAnnotation.type === 'TSBooleanKeyword';
+				}
+
+				const initializer = constInitializer(definition);
+				return initializer !== null && isBoolean(initializer);
+			}
+			default:
+				return false;
+		}
 	}
 }
 

@@ -24,6 +24,7 @@ import { NO_ARRAY_INDEXING } from './rules/no-array-indexing/index.ts';
 import { NO_ASSEMBLED_CLASS_NAMES } from './rules/no-assembled-class-names/index.ts';
 import { NO_CONDITIONAL_SPREAD } from './rules/no-conditional-spread/index.ts';
 import { NO_DEFAULTED_QUERY_KEY } from './rules/no-defaulted-query-key/index.ts';
+import { NO_DILUTED_NARROWING } from './rules/no-diluted-narrowing/index.ts';
 import { NO_EMPTY_ITERATION_FALLBACK } from './rules/no-empty-iteration-fallback/index.ts';
 import { NO_GROUPED_OPERANDS } from './rules/no-grouped-operands/index.ts';
 import { NO_INFERRABLE_RETURN_TYPE } from './rules/no-inferrable-return-type/index.ts';
@@ -99,6 +100,7 @@ function createPlugin() {
 			'no-assembled-class-names': NO_ASSEMBLED_CLASS_NAMES,
 			'no-conditional-spread': NO_CONDITIONAL_SPREAD,
 			'no-defaulted-query-key': NO_DEFAULTED_QUERY_KEY,
+			'no-diluted-narrowing': NO_DILUTED_NARROWING,
 			'no-empty-iteration-fallback': operands(NO_EMPTY_ITERATION_FALLBACK),
 			'no-grouped-operands': operands(NO_GROUPED_OPERANDS),
 			'no-inferrable-return-type': contracts(NO_INFERRABLE_RETURN_TYPE),

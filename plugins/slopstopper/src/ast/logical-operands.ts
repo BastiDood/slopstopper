@@ -56,6 +56,11 @@ function addOperands(
 	}
 }
 
+/** The operator whose outcome settles both of its operands: a truthy `&&` or a falsy `||`. */
+export function settlingOperator(holds: boolean) {
+	return holds ? '&&' : '||';
+}
+
 /** Whether an expression without wrappers (see `unwrap`) is an `&&` or `||`. */
 export function isAndOr(node: ESTree.Expression) {
 	return node.type === 'LogicalExpression' && node.operator !== '??';

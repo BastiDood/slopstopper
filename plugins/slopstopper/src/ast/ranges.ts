@@ -1,4 +1,4 @@
-import type { Comment, ESTree, Range, SourceCode } from '@oxlint/plugins';
+import type { ESTree, Range, SourceCode } from '@oxlint/plugins';
 
 import { assertDefined } from '#assert.ts';
 
@@ -12,7 +12,7 @@ interface Replaced {
 export function dropsComment(sourceCode: SourceCode, { range, kept }: Replaced) {
 	const comments = sourceCode.getAllComments();
 	const [start, end] = range;
-	for (let index = firstCommentFrom(comments, start); index < comments.length; ++index) {
+	for (let index = firstFrom(comments, start); index < comments.length; ++index) {
 		const { range } = assertDefined(comments[index]);
 		if (range[0] >= end) return false;
 		if (range[1] <= end && !isWithinAny(range, kept)) return true;
@@ -20,13 +20,23 @@ export function dropsComment(sourceCode: SourceCode, { range, kept }: Replaced) 
 	return false;
 }
 
-/** The index of the first comment that starts at or after `offset`. Expects the comments in source order. */
-function firstCommentFrom(comments: readonly Comment[], offset: number) {
+/** The nodes that lie within a range. Expects the nodes in source order, as a visitor enters them. */
+export function* nodesWithin<T extends ESTree.Node>(nodes: readonly T[], [start, end]: Range) {
+	for (let index = firstFrom(nodes, start); index < nodes.length; ++index) {
+		const node = assertDefined(nodes[index]);
+		const [first, last] = node.range;
+		if (first >= end) return;
+		if (last <= end) yield node;
+	}
+}
+
+/** The index of the first item that starts at or after `offset`. Expects the items in source order. */
+function firstFrom(items: readonly { readonly range: Range }[], offset: number) {
 	let low = 0;
-	let high = comments.length;
+	let high = items.length;
 	while (low < high) {
 		const middle = Math.floor((low + high) / 2);
-		const { range } = assertDefined(comments[middle]);
+		const { range } = assertDefined(items[middle]);
 		if (range[0] < offset) low = middle + 1;
 		else high = middle;
 	}

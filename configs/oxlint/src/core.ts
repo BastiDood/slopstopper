@@ -296,6 +296,7 @@ export const CORE = {
 			'slopstopper/no-array-filter-map': 'error',
 			'slopstopper/no-array-indexing': 'error',
 			'slopstopper/no-conditional-spread': 'error',
+			'slopstopper/no-diluted-narrowing': 'error',
 			'slopstopper/no-empty-iteration-fallback': 'error',
 			'slopstopper/no-grouped-operands': 'error',
 			'slopstopper/no-inferrable-return-type': 'error',

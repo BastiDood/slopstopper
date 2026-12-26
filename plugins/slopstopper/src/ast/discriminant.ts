@@ -213,14 +213,19 @@ export function referenceKey(target: ESTree.Expression): string | null {
 	}
 }
 
+/** The static key of the property that a member expression reads (see `staticKey`). */
+export function memberKey({ property, computed }: ESTree.MemberExpression) {
+	return staticKey(property.type === 'PrivateIdentifier' ? property : unwrap(property), computed);
+}
+
 /**
- * The static key of a member expression's property: `#name` for a private name, and a length-prefixed `propertyName`
+ * A key that differs for every property name: `#name` for a private name, and a length-prefixed `propertyName`
  * otherwise. Returns `null` when the property is computed from a non-literal key.
  */
-function memberKey({ property, computed }: ESTree.MemberExpression) {
+export function staticKey(property: ESTree.PropertyKey, computed: boolean) {
 	if (property.type === 'PrivateIdentifier') return `#${property.name}`;
 
-	const name = propertyName(unwrap(property), computed);
+	const name = propertyName(property, computed);
 	return name === null ? null : `${name.length}:${name}`;
 }
 
