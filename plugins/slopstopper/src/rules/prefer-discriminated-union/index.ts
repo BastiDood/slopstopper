@@ -2,7 +2,7 @@ import { type Context, defineRule, type ESTree } from '@oxlint/plugins';
 
 import { BindingIndex, firstConstInitializer } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
-import { outermostUse, outermostWrapper } from '#ast/members.ts';
+import { callOf, outermostUse, outermostWrapper } from '#ast/members.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
 
 import { schemaFunction, schemaLibrary } from './library.ts';
@@ -50,12 +50,6 @@ function calledFrom(identifier: ESTree.Node) {
 	return property.type === 'Identifier' && isUnion(property.name)
 		? callOf(outermostWrapper(parent))
 		: null;
-}
-
-/** The call whose callee is a node, or `null` when the node is used in any other way. */
-function callOf(callee: ESTree.Node) {
-	const { parent } = callee;
-	return parent?.type === 'CallExpression' && parent.callee === callee ? parent : null;
 }
 
 function isUnion(name: string) {

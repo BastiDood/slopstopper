@@ -99,6 +99,17 @@ export function unvisitedVariable(
 	return variable;
 }
 
+/** The variable that a declaration binds through an identifier. */
+export function declaredVariable(
+	sourceCode: SourceCode,
+	declaration: ESTree.Node,
+	id: ESTree.BindingIdentifier,
+) {
+	return sourceCode
+		.getDeclaredVariables(declaration)
+		.find(({ identifiers }) => identifiers.includes(id));
+}
+
 /** Resolve a single reference without retaining the scope. */
 export function resolvedVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference) {
 	const { references } = sourceCode.getScope(identifier);

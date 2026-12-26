@@ -32,6 +32,12 @@ export function isCallee(wrapper: ESTree.Node) {
 	}
 }
 
+/** The call whose callee is a node, or `null` when the node is used in any other way. */
+export function callOf(callee: ESTree.Node) {
+	const { parent } = callee;
+	return parent?.type === 'CallExpression' && parent.callee === callee ? parent : null;
+}
+
 /**
  * The outermost of the TypeScript assertions around an identifier (see `outermostWrapper`), or the identifier itself
  * when none wraps it. An optional chain never wraps a bare identifier.

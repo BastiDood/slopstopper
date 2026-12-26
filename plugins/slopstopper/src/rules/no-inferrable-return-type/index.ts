@@ -1,6 +1,7 @@
 import type { Context, CreateRule, ESTree, Range, SourceCode, Variable } from '@oxlint/plugins';
 
 import { AssertionError, assertDefined } from '#assert.ts';
+import { declaredVariable } from '#ast/bindings.ts';
 import { functionLabel, messageLabel } from '#ast/labels.ts';
 import { literalKey, propertyName } from '#ast/property-keys.ts';
 import { dropsComment, isWithin } from '#ast/ranges.ts';
@@ -183,7 +184,7 @@ function hasOverloads(
 ) {
 	if (node.type === 'FunctionDeclaration' && node.id !== null) {
 		return (
-			bindingOf(sourceCode, node, node.id)?.defs.some(
+			declaredVariable(sourceCode, node, node.id)?.defs.some(
 				({ node }) => node.type === 'TSDeclareFunction',
 			) === true
 		);
@@ -278,7 +279,10 @@ function isSelfReferencing(
 	node: ESTree.Function | ESTree.ArrowFunctionExpression,
 	{ range }: ESTree.Node,
 ) {
-	if (node.id !== null && isReferencedWithin(bindingOf(sourceCode, node, node.id), range)) {
+	if (
+		node.id !== null &&
+		isReferencedWithin(declaredVariable(sourceCode, node, node.id), range)
+	) {
 		return true;
 	}
 
@@ -287,15 +291,8 @@ function isSelfReferencing(
 		parent.type === 'VariableDeclarator' &&
 		parent.init === node &&
 		parent.id.type === 'Identifier' &&
-		isReferencedWithin(bindingOf(sourceCode, parent, parent.id), range)
+		isReferencedWithin(declaredVariable(sourceCode, parent, parent.id), range)
 	);
-}
-
-/** The variable that `declarator` binds through `id`. */
-function bindingOf(sourceCode: SourceCode, declarator: ESTree.Node, id: ESTree.BindingIdentifier) {
-	return sourceCode
-		.getDeclaredVariables(declarator)
-		.find(({ identifiers }) => identifiers.includes(id));
 }
 
 function isReferencedWithin(variable: Variable | undefined, range: Range) {
