@@ -3,6 +3,7 @@ import type { ESTree } from '@oxlint/plugins';
 import { onlyElement } from '#arrays.ts';
 import type { BindingIndex } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
+import { moduleExportName } from '#ast/names.ts';
 
 const ZOD_PACKAGE_REGEX = /^zod(?:\/|$)/u;
 
@@ -26,7 +27,9 @@ function namedFunction(bindings: BindingIndex, identifier: ESTree.IdentifierRefe
 	if (specifier?.type !== 'ImportSpecifier') return null;
 
 	const library = libraryOf(specifier);
-	return library === null ? null : { library, name: importedName(specifier), member: null };
+	return library === null
+		? null
+		: { library, name: moduleExportName(specifier.imported), member: null };
 }
 
 /** The function that a member of an imported namespace names, such as `v.union` or `z.union`. */
@@ -39,7 +42,9 @@ function memberFunction(
 	const specifier = importSpecifier(bindings, object);
 	if (specifier === null) return null;
 	// `z` is the only named import that holds the functions of its library.
-	if (specifier.type === 'ImportSpecifier' && importedName(specifier) !== 'z') return null;
+	if (specifier.type === 'ImportSpecifier' && moduleExportName(specifier.imported) !== 'z') {
+		return null;
+	}
 
 	const library = libraryOf(specifier);
 	return library === null ? null : { library, name: property.name, member: property };
@@ -63,10 +68,6 @@ function importSpecifier(bindings: BindingIndex, identifier: ESTree.IdentifierRe
 		default:
 			return null;
 	}
-}
-
-function importedName({ imported }: ESTree.ImportSpecifier) {
-	return imported.type === 'Literal' ? imported.value : imported.name;
 }
 
 function libraryOf({ parent }: ESTree.Node) {

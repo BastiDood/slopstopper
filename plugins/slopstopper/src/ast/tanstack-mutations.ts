@@ -4,6 +4,7 @@ import { onlyElement } from '#arrays.ts';
 import { firstConstInitializer, resolvedVariable, unvisitedVariable } from '#ast/bindings.ts';
 import { unwrap } from '#ast/discriminant.ts';
 import { methodName } from '#ast/known-arrays.ts';
+import { moduleExportName } from '#ast/names.ts';
 import { propertyName } from '#ast/property-keys.ts';
 
 /** Matches the name of a TanStack Query adapter package, such as `@tanstack/react-query` or `@tanstack/svelte-query`. */
@@ -153,7 +154,7 @@ function isFactoryImport(node: ESTree.Node) {
 	return (
 		parent.type === 'ImportDeclaration' &&
 		TANSTACK_QUERY_PACKAGE_REGEX.test(parent.source.value) &&
-		isFactoryName(imported.type === 'Literal' ? imported.value : imported.name)
+		isFactoryName(moduleExportName(imported))
 	);
 }
 

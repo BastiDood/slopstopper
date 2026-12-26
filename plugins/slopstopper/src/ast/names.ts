@@ -1,3 +1,5 @@
+import type { ESTree } from '@oxlint/plugins';
+
 /** Matches a name that a destructuring can spell out: an ASCII identifier. */
 export const BINDABLE_NAME_REGEX = /^[$A-Z_a-z][\w$]*$/u;
 
@@ -56,4 +58,9 @@ export function isReservedWord(name: string) {
 		default:
 			return false;
 	}
+}
+
+/** The name that a module export name spells, as an identifier or a string literal. */
+export function moduleExportName(name: ESTree.ModuleExportName) {
+	return name.type === 'Literal' ? name.value : name.name;
 }

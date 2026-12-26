@@ -15,7 +15,7 @@ import { referenceKey, unwrap } from '#ast/discriminant.ts';
 import { hasNode } from '#ast/has-node.ts';
 import { listLabel, messageLabel } from '#ast/labels.ts';
 import { isCallee, outermostWrapper } from '#ast/members.ts';
-import { BINDABLE_NAME_REGEX } from '#ast/names.ts';
+import { BINDABLE_NAME_REGEX, moduleExportName } from '#ast/names.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { dropsComment } from '#ast/ranges.ts';
 import { isTableJsxObject, isTableReference, isTableType } from '#ast/tanstack-table.ts';
@@ -548,11 +548,6 @@ function isReactStoreModule(module: string) {
 /** Whether a module is TanStack Store's Svelte adapter, whose `useSelector` subscribes to an atom or a store. */
 function isSvelteStoreModule(module: string) {
 	return module === '@tanstack/svelte-store';
-}
-
-/** The name that an import specifier imports: an identifier or a string literal. */
-function moduleExportName(name: ESTree.ModuleExportName) {
-	return name.type === 'Literal' ? name.value : name.name;
 }
 
 /** Reports a `.store` member of a table, suggesting slice atom reads where the store read names its slices. */

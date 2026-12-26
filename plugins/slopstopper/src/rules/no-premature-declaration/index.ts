@@ -14,9 +14,8 @@ import { indentation } from '#ast/layout.ts';
 import { isStrictEquality } from '#ast/operators.ts';
 import { controlOf, type Entry, ParagraphIndex } from '#ast/paragraphs.ts';
 import { dropsComment, isWithin } from '#ast/ranges.ts';
+import { canContinueExpression } from '#ast/semicolons.ts';
 import { typeAtLocation, typeServicesOf, type TypeServices, unionMembers } from '#type-services.ts';
-
-const EXPRESSION_CONTINUATION_REGEX = /^(?:[([`+\-/<.!]|as$|satisfies$)/u;
 
 export const NO_PREMATURE_DECLARATION = {
 	meta: {
@@ -364,9 +363,4 @@ function hasAdjacentCommentBefore(sourceCode: SourceCode, node: ESTree.Node) {
 
 function lineStart(sourceCode: SourceCode, line: number) {
 	return sourceCode.getIndexFromLoc({ line, column: 0 });
-}
-
-/** Whether the token could attach to an expression on the preceding line through ASI. */
-function canContinueExpression({ value }: ESTree.Token) {
-	return EXPRESSION_CONTINUATION_REGEX.test(value);
 }
