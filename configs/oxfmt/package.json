@@ -39,7 +39,7 @@
 		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
-		"@astrojs/compiler-rs": "^0.5.3",
+		"@astrojs/compiler-rs": "^0.5.3 || ^0.6.0",
 		"oxfmt": "catalog:",
 		"svelte": "^5.0.0"
 	},
