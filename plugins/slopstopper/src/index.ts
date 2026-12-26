@@ -12,6 +12,7 @@ import { IntersectionIndex } from '#ast/extendable.ts';
 import { ParagraphIndex } from '#ast/paragraphs.ts';
 import { ReturnContracts } from '#ast/return-types.ts';
 
+import { CONSISTENT_RE_EXPORTS } from './rules/consistent-re-exports/index.ts';
 import { DESTRUCTURE_ON_SIGHT } from './rules/destructure-on-sight/index.ts';
 import { GROUP_RELATED_STATEMENTS } from './rules/group-related-statements/index.ts';
 import { HANDLE_OR_RETHROW } from './rules/handle-or-rethrow/index.ts';
@@ -88,6 +89,7 @@ function createPlugin() {
 	return definePlugin({
 		meta: { name: 'slopstopper' },
 		rules: {
+			'consistent-re-exports': CONSISTENT_RE_EXPORTS,
 			'destructure-on-sight': DESTRUCTURE_ON_SIGHT,
 			'group-related-statements': paragraphs(GROUP_RELATED_STATEMENTS),
 			'handle-or-rethrow': HANDLE_OR_RETHROW,
