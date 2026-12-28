@@ -1,5 +1,6 @@
 import type { ESTree, SourceCode } from '@oxlint/plugins';
 
+import { hasNode } from '#ast/has-node.ts';
 import {
 	expand,
 	fullyExpanded,
@@ -110,7 +111,9 @@ function recordTarget(
 	context: ResolvedType,
 	{ typeArguments }: ESTree.TSTypeReference,
 ) {
-	const [key, , ...rest] = typeArguments?.params ?? [];
+	if (!hasNode(typeArguments)) return 'open dictionary';
+
+	const [key, , ...rest] = typeArguments.params;
 	if (rest.length > 0) return null;
 	return typeof key === 'undefined' || isBroadKey(sourceCode, within(context, key))
 		? 'open dictionary'

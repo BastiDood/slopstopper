@@ -1,6 +1,7 @@
 import { type Context, defineRule, type ESTree, type SourceCode } from '@oxlint/plugins';
 
 import { unsafeExpansion } from '#ast/dictionary-types.ts';
+import { hasNode } from '#ast/has-node.ts';
 import { messageLabel } from '#ast/labels.ts';
 import {
 	fullyExpanded,
@@ -237,7 +238,9 @@ function referencedValueTypes(
 	const wrapped = transparentArgument(globalName, type);
 	if (wrapped !== null) return valueTypes(sourceCode, within(resolved, wrapped));
 
-	const [first, second, ...rest] = type.typeArguments?.params ?? [];
+	if (!hasNode(type.typeArguments)) return [];
+
+	const [first, second, ...rest] = type.typeArguments.params;
 	if (rest.length > 0) return [];
 
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only these global names declare dictionaries, so `default` covers `null` and every other name.

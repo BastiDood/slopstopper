@@ -3,6 +3,7 @@ import type { ESTree, SourceCode } from '@oxlint/plugins';
 import { onlyElement } from '#arrays.ts';
 import { assertDefined, AssertionError } from '#assert.ts';
 import { BindingIndex } from '#ast/bindings.ts';
+import { hasNode } from '#ast/has-node.ts';
 import {
 	expandReference,
 	type Expansion,
@@ -196,7 +197,9 @@ export class IntersectionIndex {
 
 /** The argument that supplies the keys of a built-in mapped type. */
 function keySource(name: string, reference: ESTree.TSTypeReference) {
-	const [first, second, ...rest] = reference.typeArguments?.params ?? [];
+	if (!hasNode(reference.typeArguments)) return null;
+
+	const [first, second, ...rest] = reference.typeArguments.params;
 	if (rest.length > 0) return null;
 
 	switch (name) {
