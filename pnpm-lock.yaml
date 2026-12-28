@@ -191,8 +191,8 @@ catalogs:
       specifier: ~1.99.0
       version: 1.99.0
     '@tanstack/eslint-plugin-query':
-      specifier: ^5.108.9
-      version: 5.108.9
+      specifier: ^5.108.11
+      version: 5.108.11
     '@types/node':
       specifier: ^26.6.6
       version: 26.6.12
@@ -212,8 +212,8 @@ catalogs:
       specifier: ~1.99.0
       version: 1.99.0
     tsdown:
-      specifier: ^0.23.12
-      version: 0.23.12
+      specifier: ^0.23.13
+      version: 0.23.13
     tsrs:
       specifier: ^7.1.0
       version: 7.1.0
@@ -274,8 +274,8 @@ importers:
         specifier: ~4.20.4
         version: 4.20.4(@typescript-eslint/parser@8.77.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))(@typescript-eslint/utils@8.77.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3))(eslint@10.17.0)
       eslint-plugin-jsdoc:
-        specifier: ^65.10.1
-        version: 65.10.1(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        specifier: ^65.10.3
+        version: 65.10.3(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint-plugin-n:
         specifier: ^18.5.0
         version: 18.6.0(eslint@10.17.0)(typescript@6.0.3)
@@ -309,7 +309,7 @@ importers:
         version: 1.99.0(oxlint@1.99.0)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -340,7 +340,7 @@ importers:
         version: 10.17.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -371,7 +371,7 @@ importers:
         version: 10.17.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -383,7 +383,7 @@ importers:
         version: link:../eslint-svelte
       '@tanstack/eslint-plugin-query':
         specifier: 'catalog:'
-        version: 5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        version: 5.108.11(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       typescript:
         specifier: '>=4.8.4 <6.1.0'
         version: 6.0.3
@@ -399,7 +399,7 @@ importers:
         version: 10.17.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -421,7 +421,7 @@ importers:
         version: 0.84.0(@astrojs/compiler-rs@0.5.3)(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -443,7 +443,7 @@ importers:
         version: 1.99.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -452,7 +452,7 @@ importers:
     dependencies:
       '@tanstack/eslint-plugin-query':
         specifier: 'catalog:'
-        version: 5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
+        version: 5.108.11(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint:
         specifier: ^10.0.0
         version: 10.17.0
@@ -474,7 +474,7 @@ importers:
         version: 1.99.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -507,7 +507,7 @@ importers:
         version: 1.13.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.12(tsrs@7.1.0)(typescript@6.0.3)
+        version: 0.23.13(tsrs@7.1.0)(typescript@6.0.3)
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
@@ -1087,8 +1087,8 @@ packages:
     peerDependencies:
       acorn: ^8.9.0
 
-  '@tanstack/eslint-plugin-query@5.108.9':
-    resolution: {integrity: sha512-rrujhkb+jY5GO1ugGNXBvLokbSQLu9nswvz9bJFmNsseu2ii7fTSDL/tHwPuHZKP4B3567vqomLRo1WjVSYb+Q==}
+  '@tanstack/eslint-plugin-query@5.108.11':
+    resolution: {integrity: sha512-h/K5oF8CSZU56Mw4r/b8ZqviA3yFk6dtBvuZ4GWUNNB0MqcbIx8FebEKvtsmBaj8VcPB6ghkmJvf3ed2iJyIyw==}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: ^5.6.0 || ^6.0.0 || ^7.0.0
@@ -1642,8 +1642,8 @@ packages:
       eslint-import-resolver-node:
         optional: true
 
-  eslint-plugin-jsdoc@65.10.1:
-    resolution: {integrity: sha512-TY1FkiehbH2maB8StpgrJKPpdKADp2HBkIMoH/CM8RU0w/u/ZzlBoXJOKE/uSMNBnbMy0hPUvMudB1ehkke+ew==}
+  eslint-plugin-jsdoc@65.10.3:
+    resolution: {integrity: sha512-jqLpwvSkTbR1Hccwo+YWEHoDbY6gS4vgl9KPmVaXcFFib8+GSRj+G8wID2VJmG5rTjC2zsjkMp2NRj9bDC0DMw==}
     engines: {node: ^22.22.2 || >=24.15.0}
     peerDependencies:
       eslint: ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
@@ -2426,8 +2426,8 @@ packages:
     resolution: {integrity: sha512-Al01C2JIBnO2CXCAPbpAl6sUiOZHeThGtHYNTa51JRw9PyWOCdr+9Ong05R4qg/Sk3+H645E8ov1h2c58ityNw==}
     engines: {node: '>=20.0.0'}
 
-  tinyexec@1.5.1:
-    resolution: {integrity: sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw==}
+  tinyexec@1.6.0:
+    resolution: {integrity: sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw==}
     engines: {node: '>=18'}
 
   tinyglobby@0.2.17:
@@ -2451,14 +2451,14 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4'
 
-  tsdown@0.23.12:
-    resolution: {integrity: sha512-WTzOcIIaQJtrJEgclNUz9pIzBrUZOtb5qjX+0cK+WibMETdwd5GybihvTJkWpqRwtRYB1E6vBs8jCCowKCMCIQ==}
+  tsdown@0.23.13:
+    resolution: {integrity: sha512-7xwZtXbEtvHYRJw72asmg1y3Z4Yv+4g6j6ASt4lfudkyHYOBAXno7AgXxVZZtDV1VP2AesKEKpBsi3UE3rUgrg==}
     engines: {node: ^22.18.0 || ^24.11.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
       '@arethetypeswrong/core': ^0.18.1
-      '@tsdown/css': 0.23.12
-      '@tsdown/exe': 0.23.12
+      '@tsdown/css': 0.23.13
+      '@tsdown/exe': 0.23.13
       '@vitejs/devtools': '*'
       publint: ^0.3.8
       tsx: '*'
@@ -3036,7 +3036,7 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
-  '@tanstack/eslint-plugin-query@5.108.9(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)':
+  '@tanstack/eslint-plugin-query@5.108.11(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/utils': 8.77.0(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3)
       eslint: 10.17.0
@@ -3497,7 +3497,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-jsdoc@65.10.1(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3):
+  eslint-plugin-jsdoc@65.10.3(eslint@10.17.0)(tsrs@7.1.0)(typescript@6.0.3):
     dependencies:
       '@es-joy/escodegen': 5.0.1
       '@es-joy/jsdoccomment': 1.2.13
@@ -4139,7 +4139,7 @@ snapshots:
 
   tinybench@6.2.3: {}
 
-  tinyexec@1.5.1: {}
+  tinyexec@1.6.0: {}
 
   tinyglobby@0.2.17:
     dependencies:
@@ -4159,7 +4159,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  tsdown@0.23.12(tsrs@7.1.0)(typescript@6.0.3):
+  tsdown@0.23.13(tsrs@7.1.0)(typescript@6.0.3):
     dependencies:
       cac: 7.1.1
       defu: 6.1.7
@@ -4170,7 +4170,7 @@ snapshots:
       picomatch: 4.0.7
       rolldown: 1.6.0
       rolldown-plugin-dts: 0.31.3(rolldown@1.6.0)(tsrs@7.1.0)(typescript@6.0.3)
-      tinyexec: 1.5.1
+      tinyexec: 1.6.0
       tinyglobby: 0.2.17
       tinyps: 0.5.2
       unconfig-core: 7.5.0
@@ -4289,7 +4289,7 @@ snapshots:
       picomatch: 4.0.7
       std-env: 4.3.0
       tinybench: 6.2.3
-      tinyexec: 1.5.1
+      tinyexec: 1.6.0
       tinyglobby: 0.2.17
       vite: 8.4.6(@types/node@26.6.12)(yaml@2.9.1)
       why-is-node-running: 3.2.1
