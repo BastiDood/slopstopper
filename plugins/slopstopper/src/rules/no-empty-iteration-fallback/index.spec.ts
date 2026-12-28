@@ -5,6 +5,9 @@ import { NO_EMPTY_ITERATION_FALLBACK } from './index.ts';
 
 OXLINT_RULE_TESTER.run('no-empty-iteration-fallback', NO_EMPTY_ITERATION_FALLBACK, {
 	valid: [
+		'rows.flatMap(async row => await (row.items ?? []));',
+		'rows.flatMap(async row => row.items ?? []);',
+		'rows.flatMap(function* (row) { return row.items ?? []; });',
 		'const recursive = ready ? [] : recursive;',
 		'users.flatMap(user => user.emails);',
 		'users.flatMap(user => user.active ? user.work : user.home);',
@@ -21,8 +24,10 @@ OXLINT_RULE_TESTER.run('no-empty-iteration-fallback', NO_EMPTY_ITERATION_FALLBAC
 		'const flat = xs.flatMap(x => { const items = () => x.items ?? []; return [items]; });',
 		// The function is no callback of `.flatMap`.
 		'const flat = xs.flatMap(identity, x => x ?? []);',
-		'for (const item of items || []) use(item);',
-		'for (const item of ready ? items : []) use(item);',
+		'if (typeof result !== "undefined") { const [head, ...tail] = result.items; use(head, tail); }',
+		'const empty = []; empty.push(item); for (const x of items ?? empty) use(x);',
+		'const [head, ...tail] = items ?? defaults;',
+		'const [head, ...tail] = [];',
 		'for (const key in items ?? []) use(key);',
 		'const copy = [...(items ?? [])];',
 		'const entries = (items ?? []).slice();',
@@ -34,6 +39,52 @@ OXLINT_RULE_TESTER.run('no-empty-iteration-fallback', NO_EMPTY_ITERATION_FALLBAC
 		'const entries = items ?? []; { const entries = defaults; entries.forEach(use); }',
 	],
 	invalid: [
+		{ code: 'xs.flatMap(x=>x.active && []);', errors: [{ messageId: 'flatMapFallback' }] },
+		{
+			code: 'for(const x of (ready ? rows : []) ?? defaults) use(x);',
+			errors: iterationFallback('ready ? rows : []', 'ready'),
+		},
+		{
+			code: 'async function run(){for(const x of await (pending ?? [])) use(x);}',
+			errors: iterationFallback('pending ?? []', 'pending'),
+		},
+		{
+			code: 'for (const item of items || []) use(item);',
+			errors: iterationFallback('items || []', 'items'),
+		},
+		{
+			code: 'for (const item of ready ? items : []) use(item);',
+			errors: iterationFallback('ready ? items : []', 'ready'),
+		},
+		{
+			code: 'for (const item of missing ? [] : items) use(item);',
+			errors: iterationFallback('missing ? [] : items', 'missing'),
+		},
+		{
+			code: 'for (const item of a ?? (b ?? [])) use(item);',
+			errors: iterationFallback('b ?? []', 'b'),
+		},
+		{
+			code: 'for (const item of ok ? get()?.items ?? [] : other) use(item);',
+			errors: iterationFallback('get()?.items ?? []', 'get()'),
+		},
+		{
+			code: 'const empty = [] as const; for (const [i, item] of (groups[key]?.items ?? empty).entries()) use(item);',
+			errors: iterationFallback('groups[key]?.items ?? empty', 'groups[key]'),
+		},
+		{
+			code: 'for (const x of obj.read?.() ?? []) use(x);',
+			errors: iterationFallback('obj.read?.() ?? []', 'obj.read'),
+		},
+		{
+			code: 'const [first,...rest] = reference.typeArguments?.params ?? [];',
+			errors: [{ messageId: 'destructure', data: { value: 'reference.typeArguments' } }],
+		},
+		{ code: '[first,...rest] = items ?? [];', errors: [{ messageId: 'destructure' }] },
+		{
+			code: 'const { rows: [first,...rest] = [] } = result;',
+			errors: [{ messageId: 'defaultPattern' }],
+		},
 		{
 			code: 'const empty = []; users.flatMap(user => user.active ? [user.email] : empty);',
 			errors: [{ messageId: 'flatMapFallback' }],

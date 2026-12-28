@@ -5,7 +5,7 @@ import { unwrap } from '#ast/discriminant.ts';
 import { returnedCallback } from '#ast/functions.ts';
 import { isStandardArrayMethod, methodTarget } from '#ast/known-arrays.ts';
 import { messageLabel } from '#ast/labels.ts';
-import { isAndOr } from '#ast/logical-operands.ts';
+import { isAndOr, type OperandClaims } from '#ast/logical-operands.ts';
 import { outermostWrapper } from '#ast/members.ts';
 import { readsTruthiness } from '#ast/negation.ts';
 import { isLogicalAssignment } from '#ast/operators.ts';
@@ -40,18 +40,37 @@ export const NO_NON_BOOLEAN_LOGICAL = {
 		},
 		schema: [],
 	},
-	create(context, claimed?: WeakSet<ESTree.Node>) {
+	create(context, claims?: OperandClaims) {
 		const services = typeServicesOf(context.sourceCode);
+		const iteration = claims?.iteration;
+		// A later use of a local initializer can identify an iteration fallback.
+		const pending: ESTree.LogicalExpression[] = [];
 		return {
 			LogicalExpression(node) {
-				if (node.operator === '??' || !usesValue(services, node)) return;
-				if (reportNonBoolean(context, services, node)) claimed?.add(node);
+				if (
+					node.operator === '??' ||
+					iteration?.has(node) === true ||
+					!usesValue(services, node)
+				) {
+					return;
+				}
+				if (!hasNonBooleanOperand(context.sourceCode, services, node)) return;
+				claims?.logical.add(node);
+				pending.push(node);
+			},
+			'Program:exit'() {
+				for (const node of pending) {
+					if (iteration?.has(node) !== true) reportNonBoolean(context, node);
+				}
 			},
 			AssignmentExpression(node) {
 				if (!isAndOrAssignment(node)) return;
 				// A statement uses the assignment.
-				if (node.parent.type === 'ExpressionStatement' || usesValue(services, node)) {
-					reportNonBoolean(context, services, node);
+				if (
+					(node.parent.type === 'ExpressionStatement' || usesValue(services, node)) &&
+					hasNonBooleanOperand(context.sourceCode, services, node)
+				) {
+					reportNonBoolean(context, node);
 				}
 			},
 		};
@@ -59,19 +78,28 @@ export const NO_NON_BOOLEAN_LOGICAL = {
 } satisfies CreateRule;
 
 /**
- * Reports an `&&`, `||`, `&&=`, or `||=` whose right operand is no boolean (see `isNonBoolean`). An operand that is
+ * Whether an `&&`, `||`, `&&=`, or `||=` has a non-boolean right operand (see `isNonBoolean`). An operand that is
  * itself an `&&`, `||`, `&&=`, or `||=` is visited on its own.
  */
+function hasNonBooleanOperand(
+	sourceCode: SourceCode,
+	services: TypeServices | null,
+	{ right }: ESTree.LogicalExpression | ESTree.AssignmentExpression,
+) {
+	const operand = unwrap(right);
+	return (
+		!isAndOr(operand) &&
+		!isAndOrAssignment(operand) &&
+		isNonBoolean(sourceCode, services, right)
+	);
+}
+
 function reportNonBoolean(
 	context: Context,
-	services: TypeServices | null,
 	node: ESTree.LogicalExpression | ESTree.AssignmentExpression,
 ) {
 	const { sourceCode } = context;
 	const { operator, right } = node;
-	const operand = unwrap(right);
-	if (isAndOr(operand) || isAndOrAssignment(operand)) return false;
-	if (!isNonBoolean(sourceCode, services, right)) return false;
 	context.report({
 		node,
 		messageId: operator.startsWith('&&') ? 'nonBooleanAnd' : 'nonBooleanOr',
@@ -82,7 +110,6 @@ function reportNonBoolean(
 			nullish: node.type === 'AssignmentExpression' ? '??=' : '??',
 		},
 	});
-	return true;
 }
 
 /** Whether an expression without wrappers is an `&&=` or `||=`. */

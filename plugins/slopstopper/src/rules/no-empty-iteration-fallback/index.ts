@@ -1,126 +1,100 @@
-﻿import type { CreateRule, ESTree, SourceCode } from '@oxlint/plugins';
+import type { CreateRule, ESTree } from '@oxlint/plugins';
 
-import { onlyElement } from '#arrays.ts';
-import { constReads } from '#ast/bindings.ts';
-import { returnedCallback } from '#ast/functions.ts';
-import { callbackCall, methodName } from '#ast/known-arrays.ts';
-import { messageLabel } from '#ast/labels.ts';
-import { isEmptyArray } from '#ast/literals.ts';
-import { outermostUse, outermostWrapper } from '#ast/members.ts';
-import { isSvelteComponent } from '#ast/svelte.ts';
+import { unwrap } from '#ast/discriminant.ts';
+import { functionOf, returnedCallback } from '#ast/functions.ts';
+import { callbackCall } from '#ast/known-arrays.ts';
+import type { OperandClaims } from '#ast/logical-operands.ts';
+import { propertyName } from '#ast/property-keys.ts';
+
+import { IterationChecker } from './iteration.ts';
 
 export const NO_EMPTY_ITERATION_FALLBACK = {
 	meta: {
 		type: 'suggestion',
 		docs: {
 			description:
-				'Disallow empty arrays used to skip iteration or discard elements in `.flatMap`.',
+				'Disallow empty arrays used to skip iteration, default destructuring or discard elements in `.flatMap`.',
 		},
+		hasSuggestions: true,
 		messages: {
+			iterationFallback:
+				'Remove `{{fallback}}`. Evaluate `{{value}}` once and guard it with an explicit `if` before iteration. Check any further optional links separately.',
+			destructure:
+				'Guard `{{value}}` with an explicit `if` before destructuring. Check any further optional links separately.',
+			defaultPattern:
+				'Check the input with an explicit `if` before destructuring it instead of defaulting the pattern to `[]`.',
 			flatMapFallback:
 				'Returning `[]` from `.flatMap` discards an element. Avoid temporary arrays by using `.reduce` with an explicit `if` to push matching results into one accumulator.',
-			iterationFallback:
-				'`{{fallback}}` supplies an empty array to the iteration when `{{value}}` is missing. Evaluate `{{value}}` once and use an explicit `if` guard before iterating.',
+			guardLoop:
+				'Wrap the loop in an explicit presence check. Suppress this diagnostic if the guard would change behavior.',
 		},
 		schema: [],
 	},
-	create(context, claimed?: WeakSet<ESTree.Node>) {
-		const { filename, sourceCode } = context;
-		// Component templates may read bindings outside the script's scope analysis.
-		const followsConsts = !isSvelteComponent(filename) && !filename.endsWith('.astro');
-
-		const reported = new WeakSet<ESTree.Node>();
+	create(context, claims?: OperandClaims) {
+		const checker = new IterationChecker(context, claims);
 		return {
-			ArrayExpression(node) {
-				if (!isEmptyArray(node)) return;
-
-				const use = outermostWrapper(node);
-				const fallback = use.parent;
-				if (
-					fallback.type === 'LogicalExpression' &&
-					fallback.operator === '??' &&
-					fallback.right === use &&
-					isIterationSource(useOf(fallback))
-				) {
-					claimed?.add(fallback);
-					context.report({
-						node: fallback,
-						messageId: 'iterationFallback',
-						data: {
-							fallback: messageLabel(sourceCode.getText(fallback)),
-							value: messageLabel(sourceCode.getText(fallback.left)),
-						},
-					});
-					return;
+			ForOfStatement({ right }) {
+				checker.check(right, 'iterationFallback');
+			},
+			ArrayPattern({ parent }) {
+				// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only direct array sources and pattern defaults.
+				switch (parent.type) {
+					case 'VariableDeclarator':
+						if (parent.init !== null) checker.check(parent.init, 'destructure');
+						break;
+					case 'AssignmentExpression':
+						checker.check(parent.right, 'destructure');
+						break;
+					case 'AssignmentPattern':
+						checker.check(parent.right, 'defaultPattern');
+						break;
 				}
+			},
+			CallExpression({ callee }) {
+				const member = unwrap(callee);
+				if (member.type !== 'MemberExpression') return;
 
-				const empty = useOf(node);
-				let result = empty;
-				for (
-					let branch = resultBranch(result);
-					branch !== null;
-					branch = resultBranch(result)
-				) {
-					result = useOf(branch);
+				const name = propertyName(member.property, member.computed);
+				if (name !== null && isIterationMethod(name)) {
+					checker.check(member.object, 'iterationFallback');
 				}
-
-				const callback = returnedCallback(result);
-				if (
-					callback === null ||
-					reported.has(callback) ||
-					callbackCall(callback, 'flatMap') === null
-				) {
-					return;
-				}
-				reported.add(callback);
-				context.report({ node: empty, messageId: 'flatMapFallback' });
+			},
+			ArrowFunctionExpression({ body }) {
+				if (body.type !== 'BlockStatement') checkReturn(checker, body);
+			},
+			ReturnStatement({ argument }) {
+				if (argument !== null) checkReturn(checker, argument);
 			},
 		};
-		function useOf(expression: ESTree.Expression) {
-			const wrapper = outermostWrapper(expression);
-			return followsConsts ? followConstReads(sourceCode, wrapper) : wrapper;
-		}
 	},
 } satisfies CreateRule;
 
-/** Only value-producing branches can pass the empty array through to the callback result. */
-function resultBranch(use: ESTree.Node) {
-	const { parent } = use;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only conditional and logical branches propagate the result here.
-	switch (parent?.type) {
+function checkReturn(checker: IterationChecker, value: ESTree.Expression) {
+	const result = unwrap(value);
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Skip unrelated returns before looking up their enclosing function.
+	switch (result.type) {
+		case 'ArrayExpression':
+		case 'Identifier':
 		case 'ConditionalExpression':
-			return parent.test === use ? null : parent;
 		case 'LogicalExpression':
-			return parent.right === use ? parent : null;
+			break;
 		default:
-			return null;
+			return;
 	}
-}
 
-/** Whether an expression supplies the iterable of a loop or the receiver of a callback-taking array method. */
-function isIterationSource(expression: ESTree.Node) {
-	const { parent } = expression;
-	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only loops and method receivers are iteration sources.
-	switch (parent?.type) {
-		case 'ForOfStatement':
-			return parent.right === expression;
-		case 'MemberExpression': {
-			if (parent.object !== expression) return false;
+	const callback = returnedCallback(value);
+	if (callback === null || callbackCall(callback, 'flatMap') === null) return;
 
-			const member = outermostWrapper(parent);
-			const call = member.parent;
-			if (call.type !== 'CallExpression' || call.callee !== member) return false;
-
-			const name = methodName(member);
-			return name !== null && isIterationMethod(name);
-		}
-		default:
-			return false;
-	}
+	// Async and generator callbacks return promises or iterators, never the returned array itself.
+	const fn = functionOf(unwrap(callback));
+	if (fn !== null && !fn.async && !fn.generator) checker.check(value, { flatMap: callback });
 }
 
 function isIterationMethod(name: string) {
 	switch (name) {
+		case 'entries':
+		case 'keys':
+		case 'values':
 		case 'every':
 		case 'filter':
 		case 'find':
@@ -137,23 +111,4 @@ function isIterationMethod(name: string) {
 		default:
 			return false;
 	}
-}
-
-/** Follows local, non-exported `const` initializers to their sole uses, through TypeScript assertions. */
-function followConstReads(sourceCode: SourceCode, expression: ESTree.Expression) {
-	let use: ESTree.Node = expression;
-	while (use.parent?.type === 'VariableDeclarator' && use.parent.init === use) {
-		const binding = constReads(sourceCode, use.parent);
-		if (binding === null || binding.exported) break;
-
-		const read = onlyElement(binding.reads);
-		if (read === null || !read.isReadOnly()) break;
-
-		// A self-reference in another branch must not lead back to the same initializer.
-		const [readStart] = read.identifier.range;
-		const [, end] = use.range;
-		if (readStart < end) break;
-		use = outermostUse(read.identifier);
-	}
-	return use;
 }

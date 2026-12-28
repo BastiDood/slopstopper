@@ -133,6 +133,32 @@ const results = (items ?? []).map(render);`;
 	]);
 });
 
+test('Iteration guards take precedence over generic logical and grouping advice', () => {
+	const linter = new Linter({ configType: 'flat' });
+	const code = `const selected = primary ?? (ready ? backup : []);
+for (const item of selected) use(item);
+const rows = input || [];
+for (const row of rows) use(row);
+(items || []).map(use);
+xs.flatMap(({items}) => items || []);
+(ready ? items : []).filter(test);
+for (const item of (await load())?.items ?? []) use(item);`;
+	const reports = linter.verify(code, [{ plugins: PLUGINS, rules: SYNTAX_RULES }], 'probe.js');
+	expect(
+		reports
+			.filter(({ ruleId }) => ruleId?.startsWith('slopstopper/') === true)
+			.map(({ messageId }) => messageId),
+	).toEqual([
+		'iterationFallback',
+		'iterationFallback',
+		'iterationFallback',
+		'flatMapFallback',
+		'iterationFallback',
+		'iterationFallback',
+		'grouped',
+	]);
+});
+
 test('CORE reports each inconsistent re-export once', () => {
 	const linter = new Linter({ configType: 'flat' });
 	const config = [{ plugins: PLUGINS, rules: SYNTAX_RULES }];

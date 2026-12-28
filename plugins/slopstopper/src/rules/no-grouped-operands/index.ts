@@ -1,7 +1,7 @@
 import type { CreateRule, ESTree, Fix, SourceCode } from '@oxlint/plugins';
 
 import { hasNode } from '#ast/has-node.ts';
-import { isAndOr } from '#ast/logical-operands.ts';
+import { isAndOr, type OperandClaims } from '#ast/logical-operands.ts';
 import { openingParenthesis } from '#ast/negation.ts';
 import { propertyName } from '#ast/property-keys.ts';
 import { dropsComment } from '#ast/ranges.ts';
@@ -20,26 +20,33 @@ export const NO_GROUPED_OPERANDS = {
 		schema: [],
 	},
 
-	create(context, claimed?: WeakSet<ESTree.Node>) {
+	create(context, claims?: OperandClaims) {
 		const { sourceCode } = context;
+		const pending: ESTree.Expression[] = [];
 
 		return {
 			AwaitExpression: check,
 			YieldExpression: check,
-			// The fallback rule visits the right operand before we decide whether to report its parent.
-			'LogicalExpression:exit': selection,
+			LogicalExpression: selection,
 			ConditionalExpression: selection,
+			// A later consumer can claim a grouped fallback through a local alias.
+			'Program:exit'() {
+				for (const node of pending) {
+					if (
+						claims?.iteration.has(node) === true ||
+						claims?.logical.has(node) === true
+					) {
+						continue;
+					}
+					context.report({ node, messageId: 'operand' });
+				}
+			},
 		};
 
 		function selection(node: ESTree.LogicalExpression | ESTree.ConditionalExpression) {
-			if (
-				!isOperand(node) ||
-				claimed?.has(node) === true ||
-				openingParenthesis(sourceCode, node) === null
-			) {
-				return;
+			if (isOperand(node) && openingParenthesis(sourceCode, node) !== null) {
+				pending.push(node);
 			}
-			context.report({ node, messageId: 'operand' });
 		}
 
 		function check(node: ESTree.AwaitExpression | ESTree.YieldExpression) {

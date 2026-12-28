@@ -27,6 +27,7 @@ import { NO_CONDITIONAL_SPREAD } from './rules/no-conditional-spread/index.ts';
 import { NO_DEFAULTED_QUERY_KEY } from './rules/no-defaulted-query-key/index.ts';
 import { NO_DILUTED_NARROWING } from './rules/no-diluted-narrowing/index.ts';
 import { NO_EMPTY_ITERATION_FALLBACK } from './rules/no-empty-iteration-fallback/index.ts';
+import { NO_OPTIONAL_TEMPLATE_ITERATION } from './rules/no-empty-iteration-fallback/templates.ts';
 import { NO_GROUPED_OPERANDS } from './rules/no-grouped-operands/index.ts';
 import { NO_INFERRABLE_RETURN_TYPE } from './rules/no-inferrable-return-type/index.ts';
 import { NO_KNOWN_VALUE_WIDENING } from './rules/no-known-value-widening/index.ts';
@@ -84,7 +85,10 @@ function createPlugin() {
 	const intersections = shareAnalysis(sourceCode => new IntersectionIndex(sourceCode));
 	const paragraphs = shareAnalysis(sourceCode => new ParagraphIndex(sourceCode));
 	const contracts = shareAnalysis(sourceCode => new ReturnContracts(sourceCode));
-	const operands = shareAnalysis(() => new WeakSet<ESTree.Node>());
+	const operands = shareAnalysis(() => ({
+		iteration: new WeakSet<ESTree.Node>(),
+		logical: new WeakSet<ESTree.Node>(),
+	}));
 
 	return definePlugin({
 		meta: { name: 'slopstopper' },
@@ -112,6 +116,7 @@ function createPlugin() {
 			'no-negated-group': NO_NEGATED_GROUP,
 			'no-negated-quantifier-callback': NO_NEGATED_QUANTIFIER_CALLBACK,
 			'no-non-boolean-logical': operands(NO_NON_BOOLEAN_LOGICAL),
+			'no-optional-template-iteration': operands(NO_OPTIONAL_TEMPLATE_ITERATION),
 			'no-plain-template-literal': NO_PLAIN_TEMPLATE_LITERAL,
 			'no-positional-scalars': NO_POSITIONAL_SCALARS,
 			'no-premature-declaration': paragraphs(NO_PREMATURE_DECLARATION),

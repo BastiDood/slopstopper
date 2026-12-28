@@ -1,5 +1,13 @@
 import type { ESTree, SourceCode } from '@oxlint/plugins';
 
+type ClaimedNodes = WeakSet<ESTree.Node>;
+
+/** Specific iteration diagnostics take precedence over logical operands, then grouping. */
+export interface OperandClaims {
+	readonly iteration: ClaimedNodes;
+	readonly logical: ClaimedNodes;
+}
+
 /**
  * The operands of a logical chain of `operator` in source order, flattened through nested expressions with the same
  * operator, or the expression alone when it is no such chain.
