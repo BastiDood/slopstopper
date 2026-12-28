@@ -2,6 +2,7 @@ import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
 import { NO_NEGATED_QUANTIFIER_CALLBACK } from './index.ts';
 
+type QuantifierData = typeof EVERY;
 const EVERY = { quantifier: 'every', dual: 'some' };
 const SOME = { quantifier: 'some', dual: 'every' };
 
@@ -46,7 +47,7 @@ OXLINT_RULE_TESTER.run('no-negated-quantifier-callback', NO_NEGATED_QUANTIFIER_C
 	],
 });
 
-function suggested(data: typeof EVERY, output: string) {
+function suggested(data: QuantifierData, output: string) {
 	return [
 		{
 			messageId: 'negatedQuantifierCallback',

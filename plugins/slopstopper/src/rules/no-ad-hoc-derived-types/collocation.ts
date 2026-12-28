@@ -10,7 +10,7 @@ export interface LocalAlias {
 }
 
 /** Remove correctly placed aliases from the pending map. */
-export function removeCollocatedAliases(aliases: Map<ESTree.Statement, LocalAlias>) {
+export function removeCollocatedAliases(aliases: Map<ESTree.Statement, LocalAlias | null>) {
 	const scanned = new Set<ESTree.Node>();
 	for (const { parent } of aliases.keys()) {
 		if (scanned.has(parent)) continue;

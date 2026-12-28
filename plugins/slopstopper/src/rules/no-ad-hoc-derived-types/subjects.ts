@@ -1,4 +1,4 @@
-import type { ESTree, Variable } from '@oxlint/plugins';
+import type { ESTree } from '@oxlint/plugins';
 
 import type { BindingIndex } from '#ast/bindings.ts';
 import { holdsStatements } from '#ast/decisions.ts';
@@ -6,16 +6,15 @@ import { holdsStatements } from '#ast/decisions.ts';
 export interface LocalSubject {
 	kind: 'local';
 	name: string;
-	binding: Variable;
 	owner: ESTree.Statement;
 }
 
-interface NonlocalSubject {
+interface NonLocalSubject {
 	kind: 'imported' | 'global';
 	name: string;
 }
 
-export type Subject = LocalSubject | NonlocalSubject;
+export type Subject = LocalSubject | NonLocalSubject;
 
 /** Find the target of a built-in `ReturnType` that remains after visiting its value queries. */
 export function callableSubject(
@@ -24,10 +23,8 @@ export function callableSubject(
 ): Subject | null {
 	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Only types referencing a declaration can own an alias.
 	switch (target?.type) {
-		case 'TSTypeQuery':
-			return queriedSubject(bindings, target, true);
 		case 'TSTypeReference':
-			return boundSubject(bindings, target.typeName, 'type', true);
+			return boundSubject(bindings, target.typeName, 'type');
 		case 'TSImportType':
 			return importedSubject(target);
 		default:
@@ -35,21 +32,16 @@ export function callableSubject(
 	}
 }
 
-export function queriedSubject(
-	bindings: BindingIndex,
-	{ exprName }: ESTree.TSTypeQuery,
-	reportUnresolved: boolean,
-) {
+export function queriedSubject(bindings: BindingIndex, { exprName }: ESTree.TSTypeQuery) {
 	return exprName.type === 'TSImportType'
 		? importedSubject(exprName)
-		: boundSubject(bindings, exprName, 'value', reportUnresolved);
+		: boundSubject(bindings, exprName, 'value');
 }
 
 function boundSubject(
 	bindings: BindingIndex,
 	name: ESTree.TSTypeName,
 	namespace: 'type' | 'value',
-	reportUnresolved: boolean,
 ): Subject | null {
 	let root = name;
 	while (root.type === 'TSQualifiedName') root = root.left;
@@ -57,8 +49,7 @@ function boundSubject(
 	if (root.type !== 'Identifier') return null;
 
 	const binding = bindings.resolve(root);
-	if (binding === null) return reportUnresolved ? { kind: 'global', name: root.name } : null;
-	if (binding.defs.length === 0) return { kind: 'global', name: root.name };
+	if (binding === null || binding.defs.length === 0) return { kind: 'global', name: root.name };
 	if (binding.defs.some(definition => definition.type === 'ImportBinding')) {
 		return { kind: 'imported', name: root.name };
 	}
@@ -85,7 +76,7 @@ function boundSubject(
 			const [start] = owner.range;
 			if (previous <= start) continue;
 		}
-		subject = { kind: 'local', name: root.name, binding, owner };
+		subject = { kind: 'local', name: root.name, owner };
 	}
 	return subject;
 }
@@ -108,7 +99,7 @@ function declarationOwner(declaration: ESTree.Node, namespace: 'type' | 'value')
 	}
 }
 
-function importedSubject({ qualifier, source }: ESTree.TSImportType): NonlocalSubject {
+function importedSubject({ qualifier, source }: ESTree.TSImportType): NonLocalSubject {
 	return {
 		kind: 'imported',
 		name:

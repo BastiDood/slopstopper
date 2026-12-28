@@ -2,6 +2,7 @@ import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
 import { PREFER_PREFIX_INCREMENT } from './index.ts';
 
+type UpdateData = typeof INCREMENT;
 const INCREMENT = { assignment: '+=', operator: '++' };
 const DECREMENT = { assignment: '-=', operator: '--' };
 
@@ -60,10 +61,10 @@ function prefix(operator: string) {
 	return { messageId: 'preferPrefix', data: { operator } };
 }
 
-function update(data: typeof INCREMENT) {
+function update(data: UpdateData) {
 	return { messageId: 'preferUpdate', data };
 }
 
-function rewrite(data: typeof INCREMENT, output: string) {
+function rewrite(data: UpdateData, output: string) {
 	return { messageId: 'rewriteAsUpdate', data, output };
 }

@@ -1,10 +1,12 @@
 import { eslintRule, UNTYPED_RULE_TESTER } from '#testing/eslint-rule-tester.ts';
 import { OXLINT_RULE_TESTER } from '#testing/oxlint-rule-tester.ts';
 
-import { NO_AD_HOC_RETURN_TYPE } from './index.ts';
+import { NO_AD_HOC_DERIVED_TYPES } from './index.ts';
 
 const cases = {
 	valid: [
+		'export type Pair = [typeof first, typeof second]; export const { first, second } = source;',
+		'function build() { type Options = typeof options; const options = { id: 1 }; return options; }',
 		'switch (kind) { case 1: type Value = typeof value; const value = 1; break; }',
 		'export type Result = ReturnType<typeof load>;\n\n/** Load. */\nexport default function load() { return 1; }',
 		'type Result = NonNullable<Awaited<ReturnType<typeof load>>>; export const load = async () => 1;',
@@ -20,28 +22,50 @@ const cases = {
 		'import { load } from "./data"; function render() { type Result = ReturnType<typeof load>; const load = () => 1; }',
 		'type ReturnType<T> = T; let value: ReturnType<string>;',
 		'import type { ReturnType } from "./types"; let value: ReturnType<string>;',
-		'let value: Custom.ReturnType<typeof load>;',
 		'export type Element = (typeof VALUES)[number]; export const VALUES = ["a", "b"] as const;',
 		'import { z } from "zod"; type Input = z.input<typeof Request>; export type Request = Readonly<z.infer<typeof Request>>; export const Request = z.object({ id: z.string() });',
 		'type Props<T> = T extends keyof typeof Data ? { [K in keyof typeof Data]: [T, typeof Data[K]] } : never; const Data = { id: 1 };',
-		'const left = { a: 1 }; const right = { b: 2 }; type Combined = [typeof left, typeof right];',
-		'type Mixed = [typeof local, typeof absent]; const local = 1;',
-		'type Box = { member: typeof x }; const x = 1;',
-		'function f(x: number) { type Value = typeof x; return typeof x === "number"; }',
-		'const x = 1; const y: typeof x = 2; type Generic<T extends typeof x> = T; type Result = Awaited<Promise<string>>;',
-		'function load() {} function f<T extends ReturnType<typeof load>>() {}',
+		'function f(x: unknown) { return typeof x === "number"; }',
+		'type Left = typeof left; const left = 1; type Right = typeof right; const right = 2; type Combined = [Left, Right];',
+		'type Input = z.input<typeof Configuration>; const Configuration = z.object({}); interface Options extends Input {}',
 		'const base = [1]; type Item = (typeof values)[number]; const values = base;',
 		'const source = { count: 1 }; const other = 0; function read() { type Key = keyof typeof source; const source = { label: "" }; }',
 	],
 	invalid: [
+		invalid('type Read = () => string; type Result = ReturnType<Read>;', 'collocate'),
+		invalid('type Result = ReturnType<() => typeof value>; const value = 1;', 'inline'),
+		invalid('const options = { id: 1 }; function run(input: typeof options) {}', 'inline'),
+		invalid('type Run = (input: typeof options) => void; const options = { id: 1 };', 'inline'),
 		invalid(
-			'import { load } from "./data"; type Mixture = [typeof Promise, typeof load];',
+			'function run() { type Options = typeof options; } const options = { id: 1 };',
+			'collocate',
+		),
+		invalid(
+			'import { Configuration } from "./settings"; export interface ClaudeOptions extends z.input<typeof Configuration> {}',
 			'imported',
 		),
 		invalid(
-			'import { load } from "./data"; type Mixture = [typeof load, typeof Promise];',
+			'import { Configuration } from "./settings"; let options: z.infer<typeof Configuration>;',
 			'imported',
 		),
+		invalid('import { client } from "third-party"; consume<typeof client>();', 'imported'),
+		invalid('const x = 1; const y: typeof x = 1;', 'inline'),
+		invalid('const x = 1; type Generic<T extends typeof x> = T;', 'inline'),
+		invalid('function load() {} function f<T extends ReturnType<typeof load>>() {}', 'inline'),
+		invalid('type Box = { member: typeof x }; const x = 1;', 'inline'),
+		invalid('const xs = [1]; value satisfies (typeof xs)[number];', 'inline'),
+		invalid('function f(x: number) { type Value = typeof x; }', 'unnamed'),
+		invalid(
+			'const left = 1; const right = 2; type Combined = [typeof left, typeof right, typeof left];',
+			'multiple',
+		),
+		invalid('type Mixed = [typeof local, typeof absent]; const local = 1;', 'global'),
+		invalid('let value: Custom.ReturnType<typeof load>;', 'global'),
+
+		{
+			code: 'import { load } from "./data"; type Mixture = [typeof Promise, typeof load];',
+			errors: [{ messageId: 'global' }, { messageId: 'imported' }],
+		},
 		invalid(
 			'export const Response = z.object({ success: z.boolean() }); export type Response = z.infer<typeof Response>;',
 			'collocate',
@@ -115,10 +139,13 @@ const cases = {
 		),
 		invalid('import type * as ns from "#types"; type Members = typeof ns.member;', 'imported'),
 		invalid('import fs = require("node:fs"); type Open = typeof fs.open;', 'imported'),
-		invalid(
-			'const local = { a: 1 }; import { external } from "workspace"; type Combined = [typeof local, typeof external, keyof typeof external];',
-			'imported',
-		),
+		{
+			code: 'const local = 1; import { external } from "vendor";\ntype Combined = [typeof local,\n typeof external];',
+			errors: [
+				{ messageId: 'collocate', line: 2 },
+				{ messageId: 'imported', line: 3 },
+			],
+		},
 		invalid(
 			'class Server { constructor(readonly name: string) {} } type Args = ConstructorParameters<typeof Server>;',
 			'collocate',
@@ -150,8 +177,8 @@ const cases = {
 	],
 };
 
-OXLINT_RULE_TESTER.run('no-ad-hoc-return-type', NO_AD_HOC_RETURN_TYPE, cases);
-UNTYPED_RULE_TESTER.run('no-ad-hoc-return-type', eslintRule(NO_AD_HOC_RETURN_TYPE), cases);
+OXLINT_RULE_TESTER.run('no-ad-hoc-derived-types', NO_AD_HOC_DERIVED_TYPES, cases);
+UNTYPED_RULE_TESTER.run('no-ad-hoc-derived-types', eslintRule(NO_AD_HOC_DERIVED_TYPES), cases);
 
 function invalid(code: string, messageId: string) {
 	return { code, errors: [{ messageId }] };

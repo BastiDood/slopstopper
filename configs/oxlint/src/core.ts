@@ -292,7 +292,7 @@ export const CORE = {
 			'slopstopper/handle-or-rethrow': 'error',
 			'slopstopper/merge-exclusive-branches': 'error',
 			'slopstopper/needless-type-intersection': 'error',
-			'slopstopper/no-ad-hoc-return-type': 'error',
+			'slopstopper/no-ad-hoc-derived-types': 'error',
 			'slopstopper/no-alias-object-type': 'error',
 			'slopstopper/no-array-filter-map': 'error',
 			'slopstopper/no-array-indexing': 'error',
