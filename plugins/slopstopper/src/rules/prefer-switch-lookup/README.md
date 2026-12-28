@@ -4,6 +4,7 @@ Reports a constant lookup that reads better as a `switch` in its own function, w
 
 - An `||` chain of `===` comparisons against one value.
 - An array, `Set`, `Map`, or object literal whose keys a `switch` case can name.
+- A string literal that is only searched for single characters.
 
 The rule sorts each table by what the code does with it: test membership, look up a value, or dispatch to a handler. Each of these operations has a limit on the number of entries.
 
@@ -23,6 +24,8 @@ const isImage = (extension: string) => IMAGE_TYPES.includes(extension);
 const CLASSES = ['regression', 'flaky', 'inconclusive'] as const;
 type TaskClass = (typeof CLASSES)[number];
 const severity = (c: TaskClass) => CLASSES.indexOf(c);
+
+const isEnd = (text: string, at: number) => ' \t\n'.includes(text.charAt(at));
 
 const MIME_TYPES = new Map([
 	['png', 'image/png'],
@@ -45,6 +48,19 @@ function isVowel(c: string) {
 		case 'a':
 		case 'e':
 		case 'i':
+			return true;
+		default:
+			return false;
+	}
+}
+
+// `charAt` returns `''` past the end, which the string search also finds.
+function isEnd(char: string) {
+	switch (char) {
+		case '':
+		case ' ':
+		case '\t':
+		case '\n':
 			return true;
 		default:
 			return false;
@@ -81,7 +97,7 @@ const isKnown = (id: string) => IDS.has(id);
 
 ## Limits
 
-The benchmark below supports fixed limits of 16 entries for membership and value lookups and 24 for dispatch.
+The benchmark below supports fixed limits of 16 entries for membership and value lookups and 24 for dispatch. A [string of characters](#strings-of-characters) has its own limit of 24 distinct characters, `characters`.
 
 | Limit        | Operation                                | Reads                                                                                                                                                                                                                      |
 | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -129,6 +145,25 @@ const caption = (kind: string) => OPTIONS.find(option => option.kind === kind)?.
 ```
 
 A row key must be a case comparand. A search that can expose the whole row requires frozen rows so that callers cannot change future matches. Predicates with additional conditions, dynamic field access, or calls are outside the rule's scope.
+
+### Strings of Characters
+
+A string literal, or a template literal without expressions, is a membership table of its distinct characters when every search looks for a single character. The rule recognizes `S.includes(c)` and the `indexOf` comparisons listed under `membership`, on an inline string or a `const`. A string above the `characters` limit is left alone.
+
+`String.prototype.includes` searches for a substring, so the rule needs evidence that the argument is one character:
+
+| Argument                                                   | Without Type Information                                                               | With Type Information           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------- |
+| `x.charAt(i)`                                              | Always                                                                                 | Always                          |
+| `x[i]`, `x.at(i)`, or `c` in `for (const c of x)`          | `x` is a string literal, or a name annotated as `string` or initialized with a literal | The type of `x` is a string     |
+| A union of single-character literals, such as `'+' \| '-'` | The written annotation, also through a same-file alias                                 | The type of the argument        |
+| A name that is never reassigned                            | Its initializer is one of these                                                        | Its initializer is one of these |
+
+A parameter `char: string` is no evidence, whatever its name. One literal type alone, as in `'a, b'.includes(COMMA)`, names a constant that is searched for in a text.
+
+The rule offers no fix. `'abc'.includes('')` is `true`, while a `switch` over the characters returns `false`. When the argument can be `''`, as with `charAt` past the end of the text, the message says so. Add a `case '':` where the code relies on that result.
+
+A `const` with any other use, such as a substring search, `S[i]`, or `S.indexOf(c)` read as a position, is left alone. An exported string stays for other modules, and each local character search is reported instead.
 
 ### Reads and Dispatch
 
@@ -299,10 +334,31 @@ The limits cost speed in these cases:
 
 A project whose lookups mostly reuse runtime strings, or whose keys share long prefixes, can lower the limits. `{ membership: 2, values: 2, dispatch: 24 }` is not slower on V8 in any scenario except the reused shared-prefix string, and `{ membership: 1, values: 1, dispatch: 6 }` is not slower on V8 in any scenario.
 
+### Single Characters
+
+A second benchmark measured strings used as sets of characters. It ran in December 2026 on V8 only, with Node 26.12.1. The method is the same, with 10 warm-up and 10 measured samples in each of 6 processes, except for these points:
+
+- Each lookup reads one character with `text.charAt(i)` from a text of 4,096 printable ASCII characters. The loop with `charAt` alone takes about 2.2 ns per lookup, which every time below includes.
+- 75% of the characters are in the set in one scenario, and 10% in the other.
+
+Each cell is the median time in nanoseconds per lookup with 75% hits. The ratios carry their 95% interval.
+
+| Characters | `switch` | `S.includes` | `S.indexOf` | `Set.has` | `switch` ÷ `S.includes` | `switch` ÷ `Set.has` | `switch` ÷ `Set.has`, 10% hits |
+| ---------- | -------- | ------------ | ----------- | --------- | ----------------------- | -------------------- | ------------------------------ |
+| 4          | 4.1      | 17.3         | 18.2        | 7.0       | 0.24 (0.18–0.30)        | 0.58 (0.35–0.78)     | 0.39 (0.34–0.45)               |
+| 8          | 4.1      | 19.5         | 20.1        | 7.0       | 0.21 (0.13–0.24)        | 0.58 (0.50–1.07)     | 0.56 (0.49–0.73)               |
+| 16         | 5.7      | 22.2         | 22.5        | 7.4       | 0.26 (0.22–0.46)        | 0.77 (0.67–1.41)     | 0.93 (0.77–1.38)               |
+| 24         | 8.5      | 24.5         | 25.3        | 7.2       | 0.35 (0.31–0.55)        | 1.17 (0.76–1.92)     | 1.10 (0.91–1.19)               |
+| 32         | 10.6     | 27.2         | 27.8        | 7.5       | 0.39 (0.24–0.68)        | 1.42 (0.86–2.47)     | 1.77 (0.83–2.49)               |
+| 48         | 14.1     | 24.3         | 25.7        | 7.7       | 0.58 (0.51–0.73)        | 1.84 (1.05–2.14)     | 1.75 (1.55–2.07)               |
+| 64         | 23.4     | 28.3         | 27.6        | 8.1       | 0.83 (0.76–1.30)        | 2.88 (2.25–3.62)     | 2.64 (2.37–4.24)               |
+
+A `switch` is faster than the string search it replaces at every size up to 48 characters. Against `Set.has`, it is about even at 16 and 24 characters. At 32 characters its median is 1.4 to 1.8 times slower, although the intervals include 1, and from 48 it is slower in both scenarios. So `characters: 24` is the largest measured size at which a `switch` is faster than or about even with a `Set`.
+
 ### Limits of the Benchmark
 
 - One machine with no CPU pinning or frequency lock. Many configurations varied by more than 15% between processes, which the bootstrap intervals include. Differences of 2 times or more hold in every process, while differences near 1.1 times do not.
-- Nothing was measured past 64 keys.
+- Nothing was measured past 64 keys. The single-character benchmark measured no size between 24 and 32, and it did not run on JSC.
 - With new shared-prefix strings, V8's `includes` overtakes a `switch` past 6 keys, by up to 1.5 times at 64 keys. Both compare the keys one after another, so the two stay close.
 - The handlers of the routing benchmark do almost no work. Real handlers that do more shrink every dispatch difference.
 
@@ -310,6 +366,7 @@ A project whose lookups mostly reuse runtime strings, or whose keys share long p
 
 - Without type information, imported constants never count as case comparands. A `let` variable counts only through the type tier, when its type is a single literal type.
 - Only the `Set` rewrite has a fix. A `switch` needs a function name and a place, which the rule cannot choose.
+- A string that contains characters outside the Basic Multilingual Plane, such as emoji, is not reported, because `charAt` and an index read only half of such a character.
 - Only `===` counts in a chain. `==` comparisons and `&&` chains are not reported.
 - The compared value of a chain must be an identifier, `this`, `super.name`, or a member chain with static keys. Calls and dynamic keys such as `a[k]` are not compared.
 - Only contiguous runs count in a chain. An operand that does not fit ends the run, and the next comparison can start a new one, so one chain can hold several runs on different values. Each run is reported once, and nested `||` chains count as one chain.

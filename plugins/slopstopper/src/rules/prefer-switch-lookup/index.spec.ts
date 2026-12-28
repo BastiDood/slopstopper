@@ -106,6 +106,10 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup', PREFER_SWITCH_LOOKUP, {
 	],
 });
 
+function on(discriminant: string, count: number) {
+	return [{ messageId: 'switchChain', data: { discriminant, count } }];
+}
+
 OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 	valid: [
 		'export const T = { a: () => 1 };',
@@ -724,12 +728,108 @@ OXLINT_RULE_TESTER.run('prefer-switch-lookup tables', PREFER_SWITCH_LOOKUP, {
 	],
 });
 
-function on(discriminant: string, count: number) {
-	return [{ messageId: 'switchChain', data: { discriminant, count } }];
-}
-
 function table(messageId: string, kind: string, count: number, { advice = '' } = {}) {
 	return [{ messageId, data: { table: kind, count, advice } }];
+}
+
+const EMPTY_TRAP =
+	" The searched value can be `''`, which the string search finds and no character case matches. Add a `case '':` where the code relies on that.";
+
+OXLINT_RULE_TESTER.run('prefer-switch-lookup strings', PREFER_SWITCH_LOOKUP, {
+	valid: [
+		// Nothing shows that these arguments are single characters, so the searches look for substrings.
+		"const v = 'node_modules'.includes(prefix);",
+		"const f = (char: string) => 'abc'.includes(char);",
+		"const f = (words: string[], i: number) => 'a b c'.includes(words[i]!);",
+		"const f = (words: string[]) => 'a b c'.includes(words.at(-1)!);",
+		"function f(words: string[]) { for (const word of words) if ('a b c'.includes(word)) return word; }",
+		"const f = (unit: 'px' | 'm') => 'px m'.includes(unit);",
+		"const f = (unit: 'a' | (string & {})) => 'abc'.includes(unit);",
+		// A single literal type names a constant, so the search asks about the text.
+		"const f = (comma: ',') => 'a, b'.includes(comma);",
+		// A reassigned name can hold another string later.
+		"function f(text: string) { let c = text.charAt(0); c += 'b'; return 'abc'.includes(c); }",
+		// One substring search, position read, or iteration needs the string itself.
+		"const S = 'abc'; const f = (t: string) => S.includes(t.charAt(0)) || S.includes(t);",
+		"const S = 'abc'; const f = (t: string) => S.indexOf(t.charAt(0));",
+		"const S = 'abc'; const f = (t: string) => S.includes(t.charAt(0)) ? S[i] : S;",
+		// A search from a position is no membership test.
+		"const v = 'abc'.includes(t.charAt(0), 1);",
+		// A string with 25 distinct characters exceeds the `characters` limit.
+		"const v = '0123456789abcdefghijklmno'.includes(t.charAt(0));",
+		// `charAt` reads half of an emoji, which no case of whole characters matches.
+		"const v = 'a😀'.includes(t.charAt(0));",
+		"const v = ''.includes(t.charAt(0));",
+		// oxlint-disable-next-line no-template-curly-in-string -- The case needs a template with an expression.
+		'const v = `ab${c}`.includes(t.charAt(0));',
+	],
+	invalid: [
+		// The 24 characters of this set sit exactly at the limit.
+		{
+			code: "const v = '0123456789abcdefghijklmn'.includes(t.charAt(0));",
+			errors: characters(24, EMPTY_TRAP),
+		},
+		// An exported string has the same limit, which is higher than that of an array.
+		{
+			code: "export const ESCAPES = '01234567abefnrtuvx'; const f = (t: string) => ESCAPES.includes(t[0]!);",
+			errors: exported('ESCAPES', 18, 'that tests membership'),
+		},
+		// `charAt` returns `''` past the end.
+		{
+			code: "const ENDS = ' \\t\\r\\n\"\\'`;,:&<>)]}'; export function endsPath(text: string, at: number) { return at === text.length || ENDS.includes(text.charAt(at)); }",
+			output: null,
+			errors: characters(16, EMPTY_TRAP),
+		},
+		// A `const` holds the character, and the string is written at the search.
+		{
+			code: "const unit = name.charAt(index); const kept = (unit >= 'a' && unit <= 'z') || '_-'.includes(unit);",
+			errors: characters(2, EMPTY_TRAP),
+		},
+		// Repeated characters give one case.
+		{ code: "const v = 'aab'.includes(t.charAt(0));", errors: characters(2, EMPTY_TRAP) },
+		// An index into a string and a loop over one never read an empty string.
+		{
+			code: "const f = (text: string, i: number) => 'abc'.includes(text[i]!);",
+			errors: characters(3),
+		},
+		{
+			code: "const f = (text: string) => 'abc'.includes(text.at(-1)!);",
+			errors: characters(3),
+		},
+		{
+			code: 'function f(text: string) { for (const char of text) if (`abc`.includes(char)) return char; }',
+			errors: characters(3),
+		},
+		// So does a union of single characters, unless it holds the empty string.
+		{
+			code: "type Sign = '+' | '-'; const f = (sign: Sign) => '+-'.includes(sign);",
+			errors: characters(2),
+		},
+		{
+			code: "const f = (sign: '' | '+') => '+-'.includes(sign);",
+			errors: characters(2, EMPTY_TRAP),
+		},
+		// `indexOf` tests membership by the same comparisons as on an array.
+		{
+			code: "const S = 'abc' as const; const f = (t: string) => S.indexOf(t[0]!) !== -1 || 0 <= S.indexOf(t[1]!);",
+			errors: characters(3),
+		},
+		// Other modules can read an exported string, so only its character searches are reported.
+		{
+			code: "export const S = 'abc'; const f = (t: string) => S.includes(t[0]!) || S.includes(t);",
+			errors: [
+				{
+					messageId: 'switchExportedLookup',
+					data: { name: 'S', count: 3, how: 'that tests membership', advice: '' },
+					column: 49,
+				},
+			],
+		},
+	],
+});
+
+function characters(count: number, advice = '') {
+	return [{ messageId: 'switchCharacters', data: { count, advice } }];
 }
 
 function exported(name: string, count: number, how: string) {
