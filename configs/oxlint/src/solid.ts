@@ -13,6 +13,7 @@ export const SOLID = {
 		jsPlugins: [{ name: 'slopstopper', specifier: '@bastidood/eslint-plugin-slopstopper' }],
 		rules: {
 			'slopstopper/no-assembled-class-names': 'error',
+			'slopstopper/no-optional-template-iteration': 'error',
 			'slopstopper/prefer-class-conditions': 'error',
 		},
 	},
